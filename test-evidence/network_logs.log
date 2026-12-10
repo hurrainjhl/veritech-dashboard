@@ -1,0 +1,12 @@
+2024-01-15 10:00:00 INFO Connection established from 192.168.1.100
+2024-01-15 10:00:05 INFO User authentication successful: admin
+2024-01-15 10:00:10 WARN Multiple failed login attempts detected from 203.0.113.42
+2024-01-15 10:00:15 ERROR Port scan detected from 198.51.100.50 targeting ports 20-25
+2024-01-15 10:00:20 CRITICAL Suspicious file download: exploit_kit.exe
+2024-01-15 10:00:25 WARN Outbound connection to known malicious IP: 185.220.101.1
+2024-01-15 10:00:30 INFO Data transfer: 2.5 GB to 10.0.0.1
+2024-01-15 10:00:35 ERROR Firewall rule violation: Unauthorized access attempt
+2024-01-15 10:00:40 CRITICAL Ransomware signature detected in network traffic
+2024-01-15 10:00:45 WARN Encrypted traffic to Tor exit node: 198.98.57.207
+2024-01-15 10:00:50 INFO Connection closed from 192.168.1.100
+2024-01-15 10:00:55 ALERT System compromise suspected - initiating incident response

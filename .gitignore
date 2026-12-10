@@ -1,0 +1,25 @@
+
+# Environment variables
+.env
+.env.local
+.env*.local
+
+# InsForge & AI agent skills
+.insforge
+.agent
+.agents
+.augment
+.claude
+.cline
+.github/copilot*
+.kilocode
+.qoder
+.qwen
+.roo
+.trae
+.windsurf
+
+# Local backend runtime data
+/backend/logs/
+/backend/storage/
+

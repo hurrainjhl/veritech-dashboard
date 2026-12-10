@@ -1,0 +1,78 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: veritech-postgres
+    environment:
+      POSTGRES_USER: veritech
+      POSTGRES_PASSWORD: veritech_secret
+      POSTGRES_DB: veritech_db
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U veritech"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - veritech-network
+
+  # Redis for Celery Task Queue
+  redis:
+    image: redis:7-alpine
+    container_name: veritech-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - veritech-network
+
+  # Neo4j Graph Database (Optional - for Module 3)
+  neo4j:
+    image: neo4j:5-community
+    container_name: veritech-neo4j
+    environment:
+      NEO4J_AUTH: neo4j/veritech_graph_secret
+      NEO4J_PLUGINS: '["apoc"]'
+      NEO4J_dbms_security_procedures_unrestricted: apoc.*
+      NEO4J_dbms_memory_heap_max__size: 1G
+    ports:
+      - "7474:7474"  # HTTP
+      - "7687:7687"  # Bolt
+    volumes:
+      - neo4j_data:/data
+      - neo4j_logs:/logs
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p veritech_graph_secret 'RETURN 1'"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 40s
+    networks:
+      - veritech-network
+
+volumes:
+  postgres_data:
+    name: veritech_postgres_data
+  redis_data:
+    name: veritech_redis_data
+  neo4j_data:
+    name: veritech_neo4j_data
+  neo4j_logs:
+    name: veritech_neo4j_logs
+
+networks:
+  veritech-network:
+    name: veritech-network
+    driver: bridge

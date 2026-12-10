@@ -1,0 +1,6 @@
+{
+    "python.terminal.useEnvFile": true,
+    "r.executablePath": "C:\\Program Files\\R\\R-4.6.2\\bin\\R.exe",
+    "r.consolePath": "C:\\Program Files\\R\\R-4.6.2\\bin\\R.exe",
+    "r.lsp.enabled": true
+}

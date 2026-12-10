@@ -1,0 +1,86 @@
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                   VERITECH INVESTIGATOR DASHBOARD                            ║
+║                         Installation Complete                                ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+PROJECT LOCATION: e:\veritech-dashboard\frontend
+
+📦 QUICK START
+─────────────────────────────────────────────────────────────────────────────
+
+  1. cd e:\veritech-dashboard\frontend
+  2. npm install    (if not already done)
+  3. npm run dev
+  
+  OR simply run: start.bat
+
+🌐 The app will be available at: http://localhost:5173
+
+─────────────────────────────────────────────────────────────────────────────
+
+✨ FEATURES IMPLEMENTED
+─────────────────────────────────────────────────────────────────────────────
+
+  ✓ Dashboard with real-time agent status
+  ✓ Case creation form
+  ✓ Drag-and-drop evidence upload with progress tracking
+  ✓ Interactive knowledge graph (React Flow)
+  ✓ Chronological timeline view
+  ✓ Entity data table with search & filters
+  ✓ AI analyst chat interface
+  ✓ Light/Dark/Cyber theme switcher
+  ✓ Collapsible sidebar navigation
+  ✓ Forensic Yellow (#F5B041) color scheme
+  ✓ 100% offline capable (no CDNs)
+
+─────────────────────────────────────────────────────────────────────────────
+
+📋 BACKEND ENDPOINTS REQUIRED
+─────────────────────────────────────────────────────────────────────────────
+
+  The frontend expects your FastAPI backend running on:
+  http://127.0.0.1:8000
+
+  Required endpoints:
+  • GET    /api/cases                    - Fetch all cases
+  • POST   /api/cases                    - Create new case
+  • POST   /api/cases/{id}/evidence      - Upload evidence
+  • GET    /api/tasks/{task_id}/status   - Poll Celery status
+  • GET    /api/cases/{id}/graph         - Knowledge graph data
+  • GET    /api/cases/{id}/timeline      - Timeline events
+  • GET    /api/cases/{id}/entities      - Entity list
+  • POST   /api/cases/{id}/chat          - Chat with AI
+
+  Note: The app includes mock data fallbacks for offline development.
+
+─────────────────────────────────────────────────────────────────────────────
+
+📁 KEY FILES
+─────────────────────────────────────────────────────────────────────────────
+
+  README.md             - Full documentation
+  SETUP.md              - Quick setup guide
+  PROJECT_SUMMARY.md    - Complete project overview
+  start.bat             - Windows quick start script
+
+─────────────────────────────────────────────────────────────────────────────
+
+🏗️  TECH STACK
+─────────────────────────────────────────────────────────────────────────────
+
+  Framework:  Vite 8.3.8 + React 18 + TypeScript
+  Styling:    Tailwind CSS (@tailwindcss/postcss)
+  Routing:    React Router DOM v6
+  Graphs:     @xyflow/react (React Flow)
+  Icons:      Lucide React
+  State:      React Context API
+
+─────────────────────────────────────────────────────────────────────────────
+
+✅ BUILD STATUS: SUCCESS
+   Bundle size: 515.74 KB (162.02 KB gzipped)
+   Build time:  ~1.6 seconds
+
+─────────────────────────────────────────────────────────────────────────────
+
+Happy investigating! 🔍

@@ -1,0 +1,183 @@
+@import 'tailwindcss';
+
+/* ============================================================
+   VERITECH FORENSIC PLATFORM — Design System
+   Themes: light | dark | cyber
+   ============================================================ */
+
+@theme {
+  /* Dark (default) */
+  --color-background: #0F172A;
+  --color-surface: #1E293B;
+  --color-surface-2: #162033;
+  --color-surface-3: #334155;
+  --color-foreground: #F8FAFC;
+  --color-muted: #64748B;
+  --color-muted-fg: #94A3B8;
+  --color-muted-foreground: #94A3B8;
+  --color-border: #1E293B;
+  --color-border-subtle: #1E293B;
+  --color-input: #334155;
+  --color-ring: #F5B041;
+
+  /* Compatibility tokens for shared UI primitives */
+  --color-card: #1E293B;
+  --color-card-foreground: #F8FAFC;
+  --color-popover: #1E293B;
+  --color-popover-foreground: #F8FAFC;
+  --color-primary: #F5B041;
+  --color-primary-foreground: #0F172A;
+  --color-secondary: #1E293B;
+  --color-secondary-foreground: #F8FAFC;
+  --color-accent: #F5B041;
+  --color-accent-foreground: #0F172A;
+  --color-destructive: #ef4444;
+  --color-destructive-foreground: #ffffff;
+
+  /* Brand */
+  --color-gold: #F5B041;
+  --color-gold-hover: #E5A030;
+  --color-gold-dim: rgba(245, 176, 65, 0.14);
+
+  /* Semantic */
+  --color-success: #22c55e;
+  --color-warning: #f59e0b;
+  --color-danger: #ef4444;
+  --color-info: #3b82f6;
+
+  --radius: 6px;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+/* ---- Light Theme ---- */
+[data-theme="light"] {
+  --color-background: #f4f4f5;
+  --color-surface: #ffffff;
+  --color-surface-2: #f9fafb;
+  --color-surface-3: #f3f4f6;
+  --color-foreground: #111111;
+  --color-card: #ffffff;
+  --color-card-foreground: #111111;
+  --color-popover: #ffffff;
+  --color-popover-foreground: #111111;
+  --color-secondary: #f3f4f6;
+  --color-secondary-foreground: #111111;
+  --color-muted: #e5e7eb;
+  --color-muted-fg: #6b7280;
+  --color-muted-foreground: #6b7280;
+  --color-border: #e5e7eb;
+  --color-border-subtle: #f3f4f6;
+  --color-input: #e5e7eb;
+  --color-gold-dim: rgba(232, 184, 75, 0.12);
+}
+
+/* ---- Cyber Theme ---- */
+[data-theme="cyber"] {
+  --color-background: #060b1a;
+  --color-surface: #0d1526;
+  --color-surface-2: #111c33;
+  --color-surface-3: #162040;
+  --color-foreground: #e2f1ff;
+  --color-card: #0d1526;
+  --color-card-foreground: #e2f1ff;
+  --color-popover: #0d1526;
+  --color-popover-foreground: #e2f1ff;
+  --color-secondary: #111c33;
+  --color-secondary-foreground: #e2f1ff;
+  --color-primary: #e8ff3c;
+  --color-primary-foreground: #060b1a;
+  --color-accent: #e8ff3c;
+  --color-accent-foreground: #060b1a;
+  --color-muted: #162040;
+  --color-muted-fg: #7ba3d0;
+  --color-muted-foreground: #7ba3d0;
+  --color-border: #1e3a6e;
+  --color-border-subtle: #0f1e3a;
+  --color-input: #1e3a6e;
+  --color-ring: #e8ff3c;
+  --color-gold: #e8ff3c;
+  --color-gold-hover: #d4eb2a;
+  --color-gold-dim: rgba(232, 255, 60, 0.12);
+  --color-success: #00ffa3;
+  --color-info: #00cfff;
+}
+
+/* ============================================================
+   Base
+   ============================================================ */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  height: 100%;
+}
+
+body {
+  height: 100%;
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  background-color: var(--color-background);
+  color: var(--color-foreground);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+#root {
+  height: 100%;
+}
+
+/* ---- Typography ---- */
+h1, h2, h3, h4, h5, h6 {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+/* ---- Scrollbar ---- */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--color-surface); }
+::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--color-gold); }
+
+/* ---- Utilities ---- */
+.text-gold { color: var(--color-gold); }
+.bg-gold { background-color: var(--color-gold); }
+.border-gold { border-color: var(--color-gold); }
+
+.bg-surface { background-color: var(--color-surface); }
+.bg-surface-2 { background-color: var(--color-surface-2); }
+.bg-surface-3 { background-color: var(--color-surface-3); }
+.text-muted { color: var(--color-muted); }
+.text-muted-fg { color: var(--color-muted-fg); }
+.border-default { border-color: var(--color-border); }
+
+/* ---- Status badges ---- */
+.badge-success { background: rgba(34,197,94,.15); color: var(--color-success); }
+.badge-warning { background: rgba(245,158,11,.15); color: var(--color-warning); }
+.badge-danger  { background: rgba(239,68,68,.15);  color: var(--color-danger); }
+.badge-info    { background: rgba(59,130,246,.15);  color: var(--color-info); }
+.badge-gold    { background: var(--color-gold-dim); color: var(--color-gold); }
+
+/* ---- React Flow ---- */
+.react-flow__node { background: var(--color-surface); border-color: var(--color-border); }
+.react-flow__edge-path { stroke: var(--color-border); stroke-width: 2; }
+.react-flow__controls { background: var(--color-surface); border-color: var(--color-border); }
+.react-flow__minimap { background: var(--color-surface-2); }
+.react-flow__background { background-color: var(--color-background); }
+
+/* ---- Animations ---- */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes pulseGold {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.4; }
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.animate-fadein { animation: fadeIn 0.25s ease-out; }
+.animate-pulse-gold { animation: pulseGold 2s ease-in-out infinite; }

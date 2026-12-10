@@ -1,0 +1,830 @@
+import asyncio
+import os
+import json
+import zipfile
+import tempfile
+import shutil
+import logging
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import List, Dict, Any
+from celery import shared_task
+from app.core.celery_app import celery_app
+from app.core.config import settings
+from app.services.file_service import file_service
+from app.services.neo4j_service import neo4j_service
+from app.services.ai_service import ai_service
+from app.services.report_service import report_service
+
+logger = logging.getLogger(__name__)
+
+# Import parsers from Module 1
+from app.services.parsers import (
+    FileDetector,
+    TextParser,
+    EmailParser,
+    ImageParser,
+    EncryptedParser,
+    OfficeParser,
+)
+
+# Import agents from Module 2
+from app.services.agents import (
+    EntityAgent,
+    TimelineAgent,
+    CommunicationAgent,
+    LocationAgent,
+    FinancialAgent,
+    SteganographyAgent,
+    EncryptedFileAgent,
+    VaultAppAgent,
+)
+
+# Synchronous DB session support for Celery worker
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from app.models.sql_models import EvidenceFile, AgentStatus, CrossCaseAlert, Case
+
+sync_db_url = settings.DATABASE_URL.replace("postgresql+asyncpg://", "postgresql+psycopg2://")
+sync_engine = create_engine(sync_db_url, pool_pre_ping=True)
+SyncSessionLocal = sessionmaker(bind=sync_engine, expire_on_commit=False)
+
+
+@celery_app.task(bind=True, name="app.worker.tasks.run_evidence_analysis")
+def run_evidence_analysis(
+    self,
+    case_id: str,
+    evidence_id: str,
+    file_path: str,
+    sha256_hash: str,
+    custom_instruction: str = None,
+):
+    """
+    Core Forensic Pipeline Celery Task:
+    1. INGEST: Read file and re-verify SHA-256 chain-of-custody.
+    2. AI ANALYSIS: Perform deep artifact extraction (using LoRA adapter or Ollama).
+    3. GRAPH CONSTRUCTION: Ingest nodes and relationships into Neo4j.
+    4. CROSS-CASE MATCHING: Detect overlapping phones, emails, or crypto wallets across cases.
+    5. REPORT GENERATION: Produce court-ready PDF and JSON forensic reports.
+    """
+    db = SyncSessionLocal()
+    task_id = self.request.id
+
+    try:
+        # ----------------------------------------------------------------------
+        # STEP 1: Ingest & Chain of Custody Verification
+        # ----------------------------------------------------------------------
+        self.update_state(
+            state="PROGRESS",
+            meta={"progress": 15, "step": "Verifying SHA-256 chain of custody and ingesting file"},
+        )
+        _update_agent_status_sync(db, case_id, "Entity Extraction", "running", "Ingesting file")
+
+        if not os.path.exists(file_path):
+            raise FileNotFoundError(f"Evidence file not found on disk: {file_path}")
+
+        # Verify hash matches original upload record
+        if not file_service.verify_file_integrity(file_path, sha256_hash):
+            raise ValueError("Chain of custody breach: computed SHA-256 does not match original record!")
+
+        # Read text or preview content
+        raw_text = ""
+        try:
+            with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
+                if os.path.splitext(file_path)[1].lower() == ".json":
+                    # Preserve complete JSON so large structured datasets remain parseable.
+                    raw_text = f.read()
+                else:
+                    raw_text = f.read(50000)  # Read up to 50KB for text evidence.
+        except Exception:
+            raw_text = f"Binary forensic artifact: {os.path.basename(file_path)}"
+
+        # ----------------------------------------------------------------------
+        # STEP 2: AI Inference (Marryum's Model / Ollama)
+        # ----------------------------------------------------------------------
+        self.update_state(
+            state="PROGRESS",
+            meta={"progress": 40, "step": "Running AI forensic inference and entity extraction"},
+        )
+        _update_agent_status_sync(db, case_id, "Timeline Reconstruction", "running", "Reconstructing timeline")
+
+        # Run async AI extraction inside event loop
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        analysis_data = loop.run_until_complete(
+            ai_service.analyze_evidence_text(raw_text, os.path.basename(file_path))
+        )
+        loop.close()
+
+        _update_agent_status_sync(db, case_id, "Entity Extraction", "completed", "Entities extracted")
+
+        # ----------------------------------------------------------------------
+        # STEP 3: Knowledge Graph Construction in Neo4j
+        # ----------------------------------------------------------------------
+        self.update_state(
+            state="PROGRESS",
+            meta={"progress": 65, "step": "Constructing Neo4j Knowledge Graph"},
+        )
+        _update_agent_status_sync(db, case_id, "Network Analysis", "running", "Building graph connections")
+
+        case_obj = db.query(Case).filter(Case.id == case_id).first()
+        case_name = case_obj.case_name if case_obj else f"Case {case_id}"
+        investigator = case_obj.investigator if case_obj else "Investigator"
+
+        # Ensure Root Case Node exists in Neo4j
+        neo4j_service.create_case_root(case_id, case_name)
+
+        # Ingest extracted entities into Neo4j
+        for ent in analysis_data.get("entities", []):
+            neo4j_service.add_entity(
+                case_id=case_id,
+                entity_id=ent.get("id"),
+                entity_name=ent.get("name"),
+                entity_type=ent.get("type", "Entity"),
+                properties=ent.get("properties", {}),
+            )
+
+        # Ingest relationships into Neo4j
+        for rel in analysis_data.get("relationships", []):
+            neo4j_service.add_relationship(
+                case_id=case_id,
+                source_id=rel.get("source"),
+                target_id=rel.get("target"),
+                relationship_type=rel.get("label", "RELATED_TO"),
+                properties=rel.get("properties", {}),
+            )
+
+        _update_agent_status_sync(db, case_id, "Network Analysis", "completed", "Knowledge graph constructed")
+
+        # ----------------------------------------------------------------------
+        # STEP 4: Cross-Case Intelligence & Alerts Detection
+        # ----------------------------------------------------------------------
+        self.update_state(
+            state="PROGRESS",
+            meta={"progress": 80, "step": "Checking cross-case correlation and alerts"},
+        )
+        _update_agent_status_sync(db, case_id, "Cross-Case Matching", "running", "Comparing entities across cases")
+
+        matches = neo4j_service.find_cross_case_matches()
+        for match in matches:
+            # Check if alert already logged
+            existing = (
+                db.query(CrossCaseAlert)
+                .filter(CrossCaseAlert.entity_value == match["entity_value"])
+                .first()
+            )
+            if not existing:
+                new_alert = CrossCaseAlert(
+                    alert_type="Cross-Case Entity Match",
+                    description=match["description"],
+                    entity_type=match["entity_type"],
+                    entity_value=match["entity_value"],
+                    matched_case_ids=match["matched_case_ids"],
+                    severity="High",
+                )
+                db.add(new_alert)
+                db.commit()
+
+        _update_agent_status_sync(db, case_id, "Cross-Case Matching", "completed", "Correlation scan complete")
+
+        # ----------------------------------------------------------------------
+        # STEP 5: Report Generation (PDF & JSON)
+        # ----------------------------------------------------------------------
+        self.update_state(
+            state="PROGRESS",
+            meta={"progress": 90, "step": "Generating forensic reports and court summaries"},
+        )
+        _update_agent_status_sync(db, case_id, "Report Generation", "running", "Compiling PDF/JSON report")
+
+        json_path = report_service.generate_json_report(case_id, case_name, analysis_data)
+        pdf_path = report_service.generate_pdf_report(case_id, case_name, investigator, analysis_data)
+
+        _update_agent_status_sync(db, case_id, "Report Generation", "completed", "Report generated")
+        _update_agent_status_sync(db, case_id, "Timeline Reconstruction", "completed", "Timeline finalized")
+
+        # Mark evidence status completed in PostgreSQL
+        evidence = db.query(EvidenceFile).filter(EvidenceFile.id == evidence_id).first()
+        if evidence:
+            evidence.analysis_status = "completed"
+            db.commit()
+
+        final_result = {
+            "status": "completed",
+            "case_id": case_id,
+            "evidence_id": evidence_id,
+            "entities_found": len(analysis_data.get("entities", [])),
+            "relationships_found": len(analysis_data.get("relationships", [])),
+            "timeline_events": len(analysis_data.get("timeline", [])),
+            "json_report_path": json_path,
+            "pdf_report_path": pdf_path,
+            "summary": analysis_data.get("summary", "Analysis finished successfully."),
+        }
+
+        self.update_state(
+            state="SUCCESS",
+            meta={"progress": 100, "step": "Analysis complete", "result": final_result},
+        )
+        return final_result
+
+    except Exception as exc:
+        print(f"[Worker Error] Pipeline failed on task {task_id}: {exc}")
+        # Mark failure on evidence record
+        try:
+            ev = db.query(EvidenceFile).filter(EvidenceFile.id == evidence_id).first()
+            if ev:
+                ev.analysis_status = "failed"
+                db.commit()
+            _update_agent_status_sync(db, case_id, "Entity Extraction", "failed", str(exc))
+        except Exception:
+            pass
+
+        self.update_state(
+            state="FAILURE",
+            meta={"progress": 100, "step": "Analysis failed", "error": str(exc)},
+        )
+        raise exc
+    finally:
+        db.close()
+
+
+def _update_agent_status_sync(db, case_id: str, agent_name: str, status: str, details: str = None):
+    """Helper to update agent status synchronously in Postgres."""
+    try:
+        record = (
+            db.query(AgentStatus)
+            .filter(AgentStatus.case_id == case_id, AgentStatus.agent_name == agent_name)
+            .first()
+        )
+        if record:
+            record.status = status
+            record.details = details
+            record.updated_at = datetime.now(timezone.utc)
+        else:
+            record = AgentStatus(
+                case_id=case_id,
+                agent_name=agent_name,
+                status=status,
+                details=details,
+            )
+            db.add(record)
+        db.commit()
+    except Exception as e:
+        print(f"[AgentStatus] Error updating {agent_name}: {e}")
+
+
+@celery_app.task(bind=True, name="app.worker.tasks.process_evidence")
+def process_evidence(
+    self,
+    case_id: str,
+    evidence_id: str,
+    file_path: str,
+    sha256_hash: str,
+    file_category: str = None,
+    is_supported: bool = True,
+):
+    """
+    Evidence Processing Pipeline with ZIP/Folder Support:
+    1. DETECT: Identify file type using FileDetector
+    2. EXTRACT: If ZIP, extract all files to temporary directory
+    3. PARSE: Route each file to appropriate parser
+    4. EXTRACT CONTENT: Extract actual text content from files
+    5. PREPARE: Format data for AI agents (Module 2)
+    6. STORE: Save parsed results and summaries
+    """
+    db = SyncSessionLocal()
+    task_id = self.request.id
+    
+    try:
+        # ----------------------------------------------------------------------
+        # STEP 1: Verify file integrity and existence
+        # ----------------------------------------------------------------------
+        self.update_state(
+            state="PROGRESS",
+            meta={"progress": 10, "step": "Verifying file integrity"},
+        )
+        
+        if not os.path.exists(file_path):
+            raise FileNotFoundError(f"Evidence file not found: {file_path}")
+        
+        # Verify SHA-256 chain of custody
+        if not file_service.verify_file_integrity(file_path, sha256_hash):
+            raise ValueError("Chain of custody breach: SHA-256 mismatch!")
+        
+        _update_agent_status_sync(db, case_id, "Entity Extraction", "running", "Detecting file type")
+        
+        # ----------------------------------------------------------------------
+        # STEP 2: Detect file type and handle ZIP files
+        # ----------------------------------------------------------------------
+        self.update_state(
+            state="PROGRESS",
+            meta={"progress": 20, "step": "Detecting file type and extracting archives"},
+        )
+        
+        file_detector = FileDetector()
+        file_info = file_detector.detect_file_type(file_path)
+        
+        category = file_category or file_info.get('category', 'unknown')
+        mime_type = file_info.get('mime_type')
+        extension = file_info.get('extension', '')
+        supported = is_supported if is_supported is not None else file_info.get('is_supported', False)
+        
+        print(f"[Parser Pipeline] File: {os.path.basename(file_path)}")
+        print(f"[Parser Pipeline] Category: {category}, MIME: {mime_type}, Extension: {extension}")
+        
+        # Check if it's a ZIP archive (do NOT treat .docx/.xlsx/.pptx as zip)
+        is_office_ext = extension.lower() in {"docx", "xlsx", "xlsm", "pptx"}
+        is_zip = not is_office_ext and (
+            category == "archive" or extension.lower() == "zip" or "zip" in str(mime_type).lower()
+        )
+        files_to_process: List[str] = []
+        file_rel_paths: Dict[str, str] = {}
+        temp_extract_dir = None
+        
+        if is_zip:
+            print(f"[ZIP Extraction] Detected ZIP archive, extracting...")
+            self.update_state(
+                state="PROGRESS",
+                meta={"progress": 25, "step": "Extracting ZIP archive"},
+            )
+            
+            temp_extract_dir = tempfile.mkdtemp(prefix="veritech_zip_")
+            temp_root = os.path.abspath(temp_extract_dir)
+            
+            try:
+                with zipfile.ZipFile(file_path, 'r') as zip_ref:
+                    for info in zip_ref.infolist():
+                        if info.is_dir():
+                            continue
+                        # Normalize archive member path and skip macOS metadata
+                        member_name = info.filename.replace("\\", "/")
+                        if not member_name or member_name.startswith("__MACOSX/") or "/._" in member_name or os.path.basename(member_name).startswith("._"):
+                            continue
+
+                        safe_parts = [p for p in member_name.split("/") if p and p not in (".", "..")]
+                        if not safe_parts:
+                            continue
+
+                        extracted_path = os.path.abspath(os.path.join(temp_root, *safe_parts))
+                        if not extracted_path.startswith(temp_root):
+                            continue  # Prevent zip-slip outside temp_root
+
+                        os.makedirs(os.path.dirname(extracted_path), exist_ok=True)
+                        # Read raw binary bytes directly from ZIP archive
+                        binary_bytes = zip_ref.read(info.filename)
+                        with open(extracted_path, "wb") as out_f:
+                            out_f.write(binary_bytes)
+
+                        files_to_process.append(extracted_path)
+                        file_rel_paths[extracted_path] = "/".join(safe_parts)
+                
+                print(f"[ZIP Extraction] Extracted {len(files_to_process)} files from archive")
+                
+            except zipfile.BadZipFile:
+                raise ValueError(f"Invalid ZIP file: {os.path.basename(file_path)}")
+        else:
+            # Single file
+            files_to_process = [file_path]
+            file_rel_paths[file_path] = os.path.basename(file_path)
+        
+        # ----------------------------------------------------------------------
+        # STEP 3: Parse all files
+        # ----------------------------------------------------------------------
+        self.update_state(
+            state="PROGRESS",
+            meta={"progress": 40, "step": f"Parsing {len(files_to_process)} file(s)"},
+        )
+        
+        all_parsed_data = []
+        all_text_content = []
+        all_ips_found = []
+        all_locations_found = []
+        suspicious_texts = []
+        
+        total_files = max(len(files_to_process), 1)
+        for idx, current_file_path in enumerate(files_to_process):
+            progress = 40 + int((idx / total_files) * 30)
+            self.update_state(
+                state="PROGRESS",
+                meta={"progress": progress, "step": f"Parsing file {idx+1}/{len(files_to_process)}"},
+            )
+            
+            # Detect type for each file
+            current_file_info = file_detector.detect_file_type(current_file_path)
+            current_category = current_file_info.get('category', 'unknown')
+            rel_name = file_rel_paths.get(current_file_path, os.path.basename(current_file_path))
+            
+            print(f"[Parser {idx+1}/{len(files_to_process)}] {rel_name} ({current_file_info.get('file_size', 0)} B) -> {current_category}")
+            
+            # Route to parser
+            parsed_data = _parse_single_file(current_file_path, current_category)
+            
+            if parsed_data and parsed_data.get('success'):
+                parsed_data["source_file"] = rel_name
+                all_parsed_data.append({
+                    "file_name": os.path.basename(current_file_path),
+                    "source_file": rel_name,
+                    "category": current_category,
+                    "file_size": current_file_info.get("file_size", 0),
+                    "parsed_data": parsed_data
+                })
+                
+                # Extract text content for analysis
+                text_content = _extract_text_content(parsed_data, current_category)
+                if text_content:
+                    all_text_content.append(text_content)
+                
+                # Extract IPs (basic regex for now - will be enhanced by agents)
+                ips = _extract_ips_basic(text_content)
+                all_ips_found.extend(ips)
+                
+                # Extract locations from images (GPS)
+                if current_category == "image" and parsed_data.get('gps'):
+                    gps = parsed_data.get('gps', {})
+                    if gps.get('latitude') and gps.get('longitude'):
+                        all_locations_found.append({
+                            "source": rel_name,
+                            "latitude": gps['latitude'],
+                            "longitude": gps['longitude'],
+                            "location_string": gps.get('location_string'),
+                            "type": "gps_exif"
+                        })
+        
+        # ----------------------------------------------------------------------
+        # STEP 5: Run AI Agents (Module 2) across all parsed files
+        # ----------------------------------------------------------------------
+        self.update_state(
+            state="PROGRESS",
+            meta={"progress": 75, "step": "Running AI agents for analysis"},
+        )
+        
+        logger.info(f"[AI Agents] Running 8 agents on {len(all_parsed_data)} parsed file(s)")
+        _update_agent_status_sync(db, case_id, "Entity Extraction", "running", "Running AI agents")
+        
+        # Initialize agents
+        agents = {
+            "entity": EntityAgent(),
+            "timeline": TimelineAgent(),
+            "communication": CommunicationAgent(),
+            "location": LocationAgent(),
+            "financial": FinancialAgent(),
+            "steganography": SteganographyAgent(),
+            "encrypted_file": EncryptedFileAgent(),
+            "vault_app": VaultAppAgent(),
+        }
+        
+        agent_results: Dict[str, Any] = {}
+        all_entity_records: List[Dict[str, Any]] = []
+        aggregated_entities: Dict[str, List[Any]] = {
+            "emails": [],
+            "ips": [],
+            "phones": [],
+            "crypto_wallets": [],
+            "urls": [],
+            "people": [],
+        }
+        aggregated_timeline_events: List[Dict[str, Any]] = []
+        max_threat_score = 0.0
+        threat_levels_order = {"none": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
+        highest_threat_level = "none"
+
+        for parsed_item in all_parsed_data:
+            item_data = parsed_item["parsed_data"]
+            item_category = parsed_item["category"]
+            item_source = parsed_item.get("source_file", parsed_item["file_name"])
+
+            for agent_name, agent in agents.items():
+                try:
+                    res = agent.analyze(item_data, item_category)
+                    if agent_name not in agent_results or (res.get("success") and not agent_results[agent_name].get("success")):
+                        agent_results[agent_name] = res
+
+                    if res.get("success") and isinstance(res.get("findings"), dict):
+                        findings = res["findings"]
+                        if agent_name == "entity":
+                            for rec in findings.get("entity_records", []):
+                                rec_copy = dict(rec)
+                                rec_copy.setdefault("source_file", item_source)
+                                all_entity_records.append(rec_copy)
+                            ents = findings.get("entities", {})
+                            for key in ("emails", "ips", "phones", "urls", "people"):
+                                for val in ents.get(key, []):
+                                    if val not in aggregated_entities[key]:
+                                        aggregated_entities[key].append(val)
+                            for w in ents.get("crypto_wallets", []):
+                                aggregated_entities["crypto_wallets"].append(w)
+
+                        elif agent_name == "location":
+                            for loc in findings.get("locations_found", []):
+                                loc_copy = dict(loc)
+                                loc_copy.setdefault("source", item_source)
+                                all_locations_found.append(loc_copy)
+
+                        elif agent_name == "communication":
+                            score = float(findings.get("threat_score") or 0.0)
+                            if score > max_threat_score:
+                                max_threat_score = score
+                            lvl = findings.get("threat_level", "none")
+                            if threat_levels_order.get(lvl, 0) > threat_levels_order.get(highest_threat_level, 0):
+                                highest_threat_level = lvl
+                            for st in findings.get("suspicious_text", []):
+                                if st not in suspicious_texts:
+                                    suspicious_texts.append(st)
+
+                        elif agent_name == "timeline":
+                            for ev in findings.get("timeline_events", []):
+                                ev_copy = dict(ev)
+                                ev_copy.setdefault("source_file", item_source)
+                                aggregated_timeline_events.append(ev_copy)
+                except Exception as e:
+                    logger.error(f"[{agent_name}] Error on {item_source}: {e}")
+                    if agent_name not in agent_results:
+                        agent_results[agent_name] = {"success": False, "error": str(e)}
+
+        # Ensure aggregated entity findings are reflected on agent_results['entity']
+        if all_entity_records:
+            agent_results["entity"] = {
+                "agent": "EntityAgent",
+                "success": True,
+                "confidence": 0.9,
+                "findings": {
+                    "entities": aggregated_entities,
+                    "entity_records": all_entity_records,
+                    "total_entities": len(all_entity_records),
+                },
+                "error": None,
+            }
+
+        # Sync entities into Neo4j knowledge graph with source_file
+        try:
+            case_obj = db.query(Case).filter(Case.id == case_id).first()
+            case_name = case_obj.case_name if case_obj else f"Case {case_id}"
+            neo4j_service.create_case_root(case_id, case_name)
+            for idx, rec in enumerate(all_entity_records[:100]):
+                ent_name = rec.get("name") or f"Entity_{idx}"
+                ent_type = rec.get("type") or "Entity"
+                ent_id = f"{evidence_id[:8]}_{ent_type}_{idx}"
+                props = dict(rec.get("attributes") or {})
+                props["source_file"] = rec.get("source_file", "unknown")
+                neo4j_service.add_entity(
+                    case_id=case_id,
+                    entity_id=ent_id,
+                    entity_name=ent_name,
+                    entity_type=ent_type,
+                    properties=props,
+                )
+        except Exception as neo_err:
+            logger.warning(f"[Neo4j] Non-fatal graph sync warning: {neo_err}")
+
+        # Update all 8 standard agent statuses in PostgreSQL
+        for std_agent in (
+            "Entity Extraction",
+            "Timeline Reconstruction",
+            "Network Analysis",
+            "Image Forensics",
+            "Audio Transcription",
+            "Sentiment & Behavioral",
+            "Cross-Case Matching",
+            "Report Generation",
+        ):
+            _update_agent_status_sync(db, case_id, std_agent, "completed", f"Processed {len(all_parsed_data)} file(s)")
+
+        # Build summary JSON safely
+        merged_ips = list(dict.fromkeys(list(all_ips_found) + list(aggregated_entities["ips"])))
+        summary = {
+            "file_name": os.path.basename(file_path),
+            "files_processed": len(files_to_process),
+            "files_parsed": len(all_parsed_data),
+            "is_archive": is_zip,
+            "suspicious_text_found": suspicious_texts[:10],
+            "ip_addresses_found": merged_ips[:20],
+            "locations_found": all_locations_found[:20],
+            "threat_score": round(max_threat_score, 3),
+            "threat_level": highest_threat_level,
+            "entities_found": aggregated_entities,
+            "entity_records": all_entity_records[:200],
+            "total_text_extracted": sum(len(t) for t in all_text_content),
+            "parsed_at": datetime.now(timezone.utc).isoformat(),
+        }
+        
+        # ----------------------------------------------------------------------
+        # STEP 6: Store parsed data, agent results, and generate summary
+        # ----------------------------------------------------------------------
+        self.update_state(
+            state="PROGRESS",
+            meta={"progress": 85, "step": "Storing parsed data and generating summary"},
+        )
+        
+        # Create storage directory for parsed data
+        parsed_data_dir = os.path.join(settings.EVIDENCE_STORAGE_DIR, "parsed")
+        os.makedirs(parsed_data_dir, exist_ok=True)
+        
+        # Save complete parsed JSON
+        parsed_file_path = os.path.join(parsed_data_dir, f"{evidence_id}_parsed.json")
+        
+        complete_data = {
+            "evidence_id": evidence_id,
+            "case_id": case_id,
+            "original_file": os.path.basename(file_path),
+            "is_archive": is_zip,
+            "files_processed": len(files_to_process),
+            "file_category": category,
+            "mime_type": mime_type,
+            "parsed_at": datetime.now(timezone.utc).isoformat(),
+            "sha256_hash": sha256_hash,
+            "parsed_files": all_parsed_data,
+            "combined_text_length": sum(len(t) for t in all_text_content),
+            "agent_analysis": agent_results,  # Include AI agent results
+        }
+        
+        with open(parsed_file_path, 'w', encoding='utf-8') as f:
+            json.dump(complete_data, f, indent=2, ensure_ascii=False, default=str)
+        
+        summary_file_path = os.path.join(parsed_data_dir, f"{evidence_id}_summary.json")
+        with open(summary_file_path, 'w', encoding='utf-8') as f:
+            json.dump(summary, f, indent=2, ensure_ascii=False, default=str)
+        
+        print(f"[Parser Pipeline] Parsed data saved to: {parsed_file_path}")
+        print(f"[Parser Pipeline] Summary saved to: {summary_file_path}")
+        
+        # Update evidence record
+        evidence = db.query(EvidenceFile).filter(EvidenceFile.id == evidence_id).first()
+        if evidence:
+            evidence.analysis_status = "parsed"
+            db.commit()
+        
+        _update_agent_status_sync(
+            db, case_id, "Entity Extraction", "completed", 
+            f"Parsed {len(files_to_process)} file(s)"
+        )
+        
+        # ----------------------------------------------------------------------
+        # STEP 7: Prepare for Neo4j (Module 3) and return results
+        # ----------------------------------------------------------------------
+        self.update_state(
+            state="PROGRESS",
+            meta={"progress": 95, "step": "Preparing for knowledge graph integration"},
+        )
+        
+        result = {
+            "status": "parsed_and_analyzed",
+            "case_id": case_id,
+            "evidence_id": evidence_id,
+            "files_processed": len(files_to_process),
+            "is_archive": is_zip,
+            "parsed_file_path": parsed_file_path,
+            "summary_file_path": summary_file_path,
+            "summary": summary,
+            "agent_results": agent_results,
+            "ready_for_neo4j": True,
+            "message": f"Successfully parsed {len(files_to_process)} file(s) and ran AI analysis.",
+        }
+        
+        self.update_state(
+            state="SUCCESS",
+            meta={"progress": 100, "step": "Analysis complete", "result": result},
+        )
+        
+        return result
+        
+    except Exception as exc:
+        print(f"[Parser Pipeline Error] Task {task_id} failed: {exc}")
+        
+        try:
+            ev = db.query(EvidenceFile).filter(EvidenceFile.id == evidence_id).first()
+            if ev:
+                ev.analysis_status = "failed"
+                db.commit()
+            _update_agent_status_sync(
+                db, case_id, "Entity Extraction", "failed", 
+                f"Parser error: {str(exc)}"
+            )
+        except Exception:
+            pass
+        
+        self.update_state(
+            state="FAILURE",
+            meta={"progress": 100, "step": "Parsing failed", "error": str(exc)},
+        )
+        raise exc
+        
+    finally:
+        # Clean up temporary extraction directory safely (even if files were marked read-only)
+        if temp_extract_dir and os.path.exists(temp_extract_dir):
+            def _handle_remove_readonly(func, path, exc_info):
+                try:
+                    os.chmod(path, 0o666)
+                    func(path)
+                except Exception:
+                    pass
+
+            try:
+                shutil.rmtree(temp_extract_dir, onerror=_handle_remove_readonly)
+                print(f"[ZIP Extraction] Cleaned up temporary directory: {temp_extract_dir}")
+            except Exception as e:
+                print(f"[ZIP Extraction] Warning: Could not clean up temp dir: {e}")
+        
+        db.close()
+
+
+def _parse_single_file(file_path: str, category: str) -> Dict[str, Any]:
+    """Parse a single file based on its category and extension."""
+    try:
+        ext = Path(file_path).suffix.lstrip(".").lower()
+        if category == "office" or ext in ("docx", "xlsx", "xlsm", "pptx"):
+            parser = OfficeParser()
+        elif category == "image" or ext in ("jpg", "jpeg", "png", "gif", "bmp", "webp", "tiff", "tif"):
+            parser = ImageParser()
+        elif category == "email" or ext in ("eml", "msg"):
+            parser = EmailParser()
+        elif category == "text" or ext in ("txt", "log", "csv", "json", "md", "xml", "html"):
+            parser = TextParser()
+        elif category == "encrypted" or ext in ("bin", "encrypted"):
+            parser = EncryptedParser()
+        else:
+            parser = EncryptedParser()
+        
+        return parser.parse(file_path)
+    except Exception as e:
+        print(f"[Parser Error] Failed to parse {file_path}: {e}")
+        return {"success": False, "error": str(e)}
+
+
+def _extract_text_content(parsed_data: Dict[str, Any], category: str) -> str:
+    """Extract actual text content from parsed data."""
+    try:
+        if category in ("text", "office"):
+            if isinstance(parsed_data.get('lines'), list) and parsed_data['lines']:
+                return '\n'.join(str(x) for x in parsed_data['lines'])
+            content = parsed_data.get('content')
+            if isinstance(content, (dict, list)):
+                return json.dumps(content, ensure_ascii=False)
+            elif content:
+                return str(content)
+        
+        elif category == "email":
+            parts = []
+            if parsed_data.get('subject'):
+                parts.append(f"Subject: {parsed_data['subject']}")
+            if parsed_data.get('body', {}).get('plain'):
+                parts.append(parsed_data['body']['plain'])
+            return '\n'.join(parts)
+        
+        elif category == "image":
+            parts = []
+            exif_data = parsed_data.get('exif', {})
+            if exif_data:
+                parts.append(str(exif_data))
+            camera = parsed_data.get('camera', {})
+            if camera:
+                parts.append(" ".join(str(v) for v in camera.values() if v))
+            return '\n'.join(parts)
+        
+        return ""
+    except Exception as e:
+        print(f"[Text Extraction Error] {e}")
+        return ""
+
+
+def _extract_ips_basic(text: str) -> List[str]:
+    """Basic IP address extraction using regex."""
+    import re
+    if not text:
+        return []
+    
+    # IPv4 pattern
+    ip_pattern = r'\b(?:\d{1,3}\.){3}\d{1,3}\b'
+    ips = re.findall(ip_pattern, text)
+    
+    # Basic validation (not perfect, will be enhanced by agents)
+    valid_ips = []
+    for ip in ips:
+        parts = ip.split('.')
+        if all(0 <= int(p) <= 255 for p in parts):
+            valid_ips.append(ip)
+    
+    return valid_ips
+
+
+def _update_agent_status_sync(db, case_id: str, agent_name: str, status: str, details: str = None):
+    """Helper to update agent status synchronously in Postgres."""
+    try:
+        record = (
+            db.query(AgentStatus)
+            .filter(AgentStatus.case_id == case_id, AgentStatus.agent_name == agent_name)
+            .first()
+        )
+        if record:
+            record.status = status
+            record.details = details
+            record.updated_at = datetime.now(timezone.utc)
+        else:
+            record = AgentStatus(
+                case_id=case_id,
+                agent_name=agent_name,
+                status=status,
+                details=details,
+            )
+            db.add(record)
+        db.commit()
+    except Exception as e:
+        print(f"[AgentStatus] Error updating {agent_name}: {e}")

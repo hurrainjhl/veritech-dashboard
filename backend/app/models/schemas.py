@@ -1,0 +1,312 @@
+from datetime import datetime
+from typing import List, Dict, Any, Optional
+from pydantic import BaseModel, Field, EmailStr, ConfigDict, field_validator
+
+
+# ==============================================================================
+# Authentication Schemas
+# ==============================================================================
+class UserLogin(BaseModel):
+    username: str
+    password: str
+
+
+class UserRegister(BaseModel):
+    username: Optional[str] = Field(None, max_length=50)
+    email: EmailStr
+    password: str = Field(..., min_length=6)
+    full_name: Optional[str] = None
+    role: Optional[str] = "investigator"
+
+
+class UserResponse(BaseModel):
+    id: str
+    username: str
+    email: EmailStr
+    full_name: Optional[str] = None
+    role: str
+    is_active: bool
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class Token(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    expires_in: int
+
+
+class TokenPayload(BaseModel):
+    sub: Optional[str] = None
+    exp: Optional[int] = None
+
+
+# ==============================================================================
+# Case Management Schemas
+# ==============================================================================
+class CaseCreate(BaseModel):
+    case_name: str = Field(..., description="Descriptive title of the case")
+    investigator: str = Field(..., description="Assigned lead forensic investigator")
+    case_type: str = Field(..., description="E.g. Fraud, Homicide, Cybercrime, Narcotics")
+    status: Optional[str] = Field("Active", description="Case status: Active, In Progress, Closed")
+    description: Optional[str] = Field(None, description="Detailed case notes or brief")
+
+
+class CaseUpdate(BaseModel):
+    case_name: Optional[str] = None
+    investigator: Optional[str] = None
+    case_type: Optional[str] = None
+    status: Optional[str] = None
+    description: Optional[str] = None
+
+
+class CaseResponse(BaseModel):
+    id: str
+    case_name: str
+    investigator: str
+    case_type: str
+    status: str
+    description: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class CaseNoteCreate(BaseModel):
+    author: str
+    content: str
+
+
+class CaseNoteResponse(BaseModel):
+    id: str
+    case_id: str
+    author: str
+    content: str
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+# ==============================================================================
+# Evidence & Task Schemas
+# ==============================================================================
+class EvidenceFileResponse(BaseModel):
+    id: str
+    case_id: str
+    filename: str
+    original_filename: str
+    file_size_bytes: int
+    sha256_hash: str
+    mime_type: Optional[str] = None
+    is_read_only: bool
+    analysis_status: str
+    task_id: Optional[str] = None
+    uploaded_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class EvidenceUploadResponse(BaseModel):
+    file_id: str
+    case_id: str
+    original_filename: str
+    sha256_hash: str
+    file_size_bytes: int
+    task_id: Optional[str] = None
+    message: str
+
+
+class AnalyzeRequest(BaseModel):
+    evidence_ids: Optional[List[str]] = None  # None analyzes all pending evidence
+    custom_instruction: Optional[str] = None
+
+
+class AnalyzeResponse(BaseModel):
+    case_id: str
+    task_id: str
+    status: str
+    message: str
+
+
+class TaskStatusResponse(BaseModel):
+    task_id: str
+    status: str  # PENDING, STARTED, PROGRESS, SUCCESS, FAILURE
+    progress: int = 0
+    step: Optional[str] = None
+    result: Optional[Dict[str, Any]] = None
+    error: Optional[str] = None
+
+
+# ==============================================================================
+# React Flow Graph Schemas (For Frontend Graph Visualization)
+# ==============================================================================
+ReactFlowNodePosition = Dict[str, float]
+
+
+class ReactFlowNodeData(BaseModel):
+    label: Optional[str] = None
+    entity_type: Optional[str] = None
+    properties: Optional[Dict[str, Any]] = None
+
+
+class ReactFlowNode(BaseModel):
+    id: Optional[str] = None
+    type: Optional[str] = None
+    data: Optional[ReactFlowNodeData] = None
+    position: Optional[Dict[str, float]] = None
+
+
+class ReactFlowEdge(BaseModel):
+    id: Optional[str] = None
+    source: Optional[str] = None
+    target: Optional[str] = None
+    label: Optional[str] = None
+    animated: Optional[bool] = False
+    data: Optional[Dict[str, Any]] = None
+
+
+class GraphResponse(BaseModel):
+    case_id: str
+    nodes: List[ReactFlowNode] = Field(default_factory=list)
+    edges: List[ReactFlowEdge] = Field(default_factory=list)
+    total_nodes: int = 0
+    total_edges: int = 0
+
+
+# ==============================================================================
+# Timeline & Entities Visualizations
+# ==============================================================================
+class TimelineEvent(BaseModel):
+    id: str
+    timestamp: datetime
+    event_type: str  # Call, SMS, Location, Financial, File Created
+    description: str
+    source: Optional[str] = None
+    entities_involved: List[str] = Field(default_factory=list)
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+
+
+class TimelineResponse(BaseModel):
+    case_id: str
+    total_events: int
+    events: List[TimelineEvent]
+
+
+class EntityItem(BaseModel):
+    id: str
+    name: str
+    type: str  # Person, Device, Account, Location, IP
+    mention_count: int = 1
+    source_file: Optional[str] = None
+    properties: Dict[str, Any] = Field(default_factory=dict)
+
+
+class EntitiesResponse(BaseModel):
+    case_id: str
+    total_entities: int
+    entities: List[EntityItem]
+
+
+class FeedbackCreate(BaseModel):
+    entity_type: str = Field(..., description="Entity type (person, device, transaction, location, account)")
+    entity_name: str = Field(..., description="Extracted entity name")
+    correct_name: Optional[str] = Field(None, description="Corrected entity name if applicable")
+    action: str = Field("confirm", description="'confirm' or 'correct'")
+
+
+class FeedbackResponse(BaseModel):
+    status: str
+    case_id: str
+    entity_type: str
+    entity_name: str
+    correct_name: Optional[str] = None
+    action: str
+    message: str
+
+
+# ==============================================================================
+# GPS & Network Visualizations
+# ==============================================================================
+class GPSCoordinate(BaseModel):
+    id: str
+    latitude: float
+    longitude: float
+    timestamp: datetime
+    device_id: Optional[str] = None
+    label: Optional[str] = None
+    accuracy_meters: Optional[float] = None
+
+
+class GPSResponse(BaseModel):
+    case_id: str
+    total_points: int
+    points: List[GPSCoordinate]
+
+
+class NetworkConnection(BaseModel):
+    id: str
+    source_ip: str
+    target_ip: str
+    protocol: str  # TCP, UDP, HTTPS, SSH
+    port: int
+    packets: Optional[int] = 0
+    bytes: Optional[int] = 0
+    timestamp: Optional[datetime] = None
+    threat_level: Optional[str] = "Normal"  # Normal, Suspicious, Critical
+
+
+class NetworkDataResponse(BaseModel):
+    case_id: str
+    nodes: List[Dict[str, Any]]
+    connections: List[NetworkConnection]
+
+
+# ==============================================================================
+# Agent Statuses Schema
+# ==============================================================================
+class AgentStatusItem(BaseModel):
+    agent_name: str
+    status: str  # pending, running, completed, failed
+    details: Optional[str] = None
+    updated_at: Optional[datetime] = None
+
+
+class AgentsStatusResponse(BaseModel):
+    case_id: str
+    agents: Dict[str, str]  # e.g. {"Entity Extraction": "completed", "Timeline": "running"}
+    details: Optional[List[AgentStatusItem]] = None
+
+
+# ==============================================================================
+# AI Chat & Interaction
+# ==============================================================================
+class ChatRequest(BaseModel):
+    question: str = Field(..., description="User forensic interrogation query")
+    include_context: bool = Field(True, description="Whether to inject graph entities & timeline context")
+
+
+class ChatResponse(BaseModel):
+    case_id: str
+    question: str
+    answer: str
+    model_used: str
+    sources_cited: List[str] = Field(default_factory=list)
+
+
+# ==============================================================================
+# Cross-Case Intelligence & Alerts
+# ==============================================================================
+class AlertResponse(BaseModel):
+    id: str
+    alert_type: str
+    description: str
+    entity_type: str
+    entity_value: str
+    matched_case_ids: List[str]
+    severity: str
+    is_dismissed: bool
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)

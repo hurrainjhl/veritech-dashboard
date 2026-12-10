@@ -1,0 +1,72 @@
+import os
+from typing import List, Union
+from pydantic import AnyHttpUrl, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    # App Settings
+    PROJECT_NAME: str = "VERITECH Local AI Forensic Analyst"
+    ENVIRONMENT: str = "development"
+    API_V1_STR: str = "/api"
+
+    # Security & JWT
+    SECRET_KEY: str = "veritech-super-secure-secret-key-change-in-production-2026"
+    ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 1 day
+
+    # CORS
+    ALLOWED_ORIGINS: Union[str, List[str]] = [
+        "http://localhost:3000",
+        "http://localhost:5173",
+        "http://127.0.0.1:3000",
+        "http://127.0.0.1:5173",
+    ]
+
+    @field_validator("ALLOWED_ORIGINS", mode="before")
+    @classmethod
+    def assemble_cors_origins(cls, v: Union[str, List[str]]) -> List[str]:
+        if isinstance(v, str) and not v.startswith("["):
+            return [i.strip() for i in v.split(",") if i.strip()]
+        elif isinstance(v, list):
+            return v
+        return []
+
+    # PostgreSQL Database
+    DATABASE_URL: str = "postgresql+asyncpg://veritech:veritech_secret@localhost:5432/veritech_db"
+
+    # Celery & Redis
+    CELERY_BROKER_URL: str = "redis://localhost:6379/0"
+    CELERY_RESULT_BACKEND: str = "redis://localhost:6379/0"
+
+    # Neo4j Graph Database
+    NEO4J_URI: str = "bolt://localhost:7687"
+    NEO4J_USER: str = "neo4j"
+    NEO4J_PASSWORD: str = "veritech_graph_secret"
+    NEO4J_DATABASE: str = "neo4j"
+
+    # Evidence & Report Storage
+    EVIDENCE_STORAGE_DIR: str = "./storage/evidence"
+    REPORTS_STORAGE_DIR: str = "./storage/reports"
+
+    # AI Configuration (Local Ollama & Marryum's LoRA Adapter)
+    OLLAMA_BASE_URL: str = "http://localhost:11434"
+    OLLAMA_MODEL: str = "llama3"
+
+    USE_LORA_MODEL: bool = False
+    BASE_MODEL_NAME: str = "meta-llama/Meta-Llama-3-8B-Instruct"
+    LORA_ADAPTER_PATH: str = "./models/marryum-lora-adapter"
+    DEVICE: str = "cuda"
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+
+settings = Settings()
+
+# Ensure critical storage directories exist
+os.makedirs(settings.EVIDENCE_STORAGE_DIR, exist_ok=True)
+os.makedirs(settings.REPORTS_STORAGE_DIR, exist_ok=True)

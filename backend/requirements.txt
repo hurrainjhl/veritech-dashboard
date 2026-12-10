@@ -1,0 +1,49 @@
+# VERITECH Backend Dependencies
+
+# Web Framework
+fastapi>=0.110.0,<1.0.0
+uvicorn[standard]>=0.29.0,<1.0.0
+pydantic[email]>=2.6.0,<3.0.0
+pydantic-settings>=2.2.0,<3.0.0
+python-multipart>=0.0.9
+
+# Relational Database (PostgreSQL)
+sqlalchemy[asyncio]>=2.0.28,<3.0.0
+asyncpg>=0.29.0
+psycopg2-binary>=2.9.9
+alembic>=1.13.1
+
+# Graph Database (Neo4j)
+neo4j>=5.18.0,<6.0.0
+
+# Task Queue & Cache (Celery + Redis)
+celery>=5.3.6,<6.0.0
+redis>=6.1.0,<7.0.0
+
+# Authentication & Security
+python-jose[cryptography]>=3.3.0
+passlib[bcrypt]>=1.7.4
+bcrypt>=4.0.1,<4.1
+
+# AI & LLM Integration
+httpx>=0.27.0
+torch>=2.2.0
+transformers>=4.38.0
+peft>=0.9.0
+accelerate>=0.27.0
+
+# File Processing & Report Generation
+reportlab>=4.1.0
+python-dateutil>=2.9.0
+aiofiles>=23.2.1
+
+# Evidence Parsers
+python-magic>=0.4.27
+python-magic-bin>=0.4.14  # For Windows
+Pillow>=10.2.0
+exifread>=3.0.0
+extract-msg>=0.48.0  # For .msg email files
+python-docx>=1.1.0
+openpyxl>=3.1.2
+python-pptx>=1.0.0
+numpy>=1.26.0
