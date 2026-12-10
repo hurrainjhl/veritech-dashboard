@@ -294,15 +294,7 @@ async def get_case_network_data(case_id: str, db: AsyncSession = Depends(get_db)
 @router.get("/{case_id}/agents", response_model=AgentsStatusResponse)
 async def get_case_agent_statuses(case_id: str, db: AsyncSession = Depends(get_db)):
     """
-    Returns the real-time operational status of all 8 specialized AI forensic agents:
-    - Entity Extraction
-    - Timeline Reconstruction
-    - Network Analysis
-    - Image Forensics
-    - Audio Transcription
-    - Sentiment & Behavioral
-    - Cross-Case Matching
-    - Report Generation
+    Returns persisted status for the eight implemented evidence-analysis agents.
     """
     case_res = await db.execute(select(Case).where(Case.id == case_id))
     if not case_res.scalar_one_or_none():
@@ -313,14 +305,14 @@ async def get_case_agent_statuses(case_id: str, db: AsyncSession = Depends(get_d
 
     # Build agent dictionary map
     agent_map = {
-        "Entity Extraction": "completed",
-        "Timeline Reconstruction": "running",
-        "Network Analysis": "completed",
-        "Image Forensics": "completed",
-        "Audio Transcription": "pending",
-        "Sentiment & Behavioral": "completed",
-        "Cross-Case Matching": "running",
-        "Report Generation": "pending",
+        "Entity Extraction": "pending",
+        "Timeline Reconstruction": "pending",
+        "Communication Analysis": "pending",
+        "Location Analysis": "pending",
+        "Financial Analysis": "pending",
+        "Steganography Analysis": "pending",
+        "Encrypted File Analysis": "pending",
+        "Vault App Analysis": "pending",
     }
 
     detail_items = []

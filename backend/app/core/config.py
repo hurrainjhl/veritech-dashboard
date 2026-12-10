@@ -49,14 +49,12 @@ class Settings(BaseSettings):
     EVIDENCE_STORAGE_DIR: str = "./storage/evidence"
     REPORTS_STORAGE_DIR: str = "./storage/reports"
 
-    # AI Configuration (Local Ollama & Marryum's LoRA Adapter)
+    # Local-only Ollama inference
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_MODEL: str = "llama3"
-
-    USE_LORA_MODEL: bool = False
-    BASE_MODEL_NAME: str = "meta-llama/Meta-Llama-3-8B-Instruct"
-    LORA_ADAPTER_PATH: str = "./models/marryum-lora-adapter"
-    DEVICE: str = "cuda"
+    OLLAMA_TIMEOUT_SECONDS: float = 120.0
+    OLLAMA_NUM_PREDICT: int = 1024
+    LLM_MAX_INPUT_CHARS: int = 16000
 
     model_config = SettingsConfigDict(
         env_file=".env",

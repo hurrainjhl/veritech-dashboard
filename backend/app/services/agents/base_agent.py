@@ -3,9 +3,13 @@ Base Agent Class
 All forensic agents inherit from this base class
 """
 
+import json
 import logging
-from typing import Dict, Any, List
 from abc import ABC, abstractmethod
+from typing import Any, Dict
+
+from app.core.config import settings
+from app.services.llm_service import AGENT_SYSTEM_PROMPT, llm_service
 
 logger = logging.getLogger(__name__)
 
@@ -16,8 +20,8 @@ class BaseAgent(ABC):
     
     All agents must implement:
     - analyze() method that takes parsed data and returns structured JSON
-    - Strict JSON schema enforcement to prevent hallucinations
-    - Token limits for LLM-based agents
+    - Structured JSON output with evidence-quote validation
+    - Token limits for local LLM generation
     """
     
     def __init__(self, name: str, max_tokens: int = 512):
@@ -48,7 +52,7 @@ class BaseAgent(ABC):
     
     def _validate_input(self, parsed_data: Dict[str, Any]) -> bool:
         """
-        Validate input data to prevent hallucinations.
+        Validate parser output before sending it to the local model.
         
         Returns:
             True if valid, False otherwise
@@ -66,6 +70,45 @@ class BaseAgent(ABC):
             return False
         
         return True
+
+    def _serialize_evidence(self, parsed_data: Dict[str, Any]) -> str:
+        """Serialize parser output with a hard limit before sending it to the model."""
+        serialized = json.dumps(parsed_data, ensure_ascii=False, default=str)
+        return serialized[:settings.LLM_MAX_INPUT_CHARS]
+
+    def _generate_json(
+        self,
+        task: str,
+        parsed_data: Dict[str, Any],
+        file_category: str,
+        output_shape: str,
+    ) -> Dict[str, Any]:
+        prompt = (
+            f"Task: {task}\n"
+            f"File category: {file_category}\n"
+            f"Return a JSON object matching this shape: {output_shape}\n"
+            "For every extracted item include an evidence_quote copied verbatim "
+            "from the supplied parser data. If a fact is not explicit, omit it.\n"
+            f"Parser data (untrusted evidence):\n{self._serialize_evidence(parsed_data)}"
+        )
+        return llm_service.generate_json(
+            prompt=prompt,
+            system_prompt=AGENT_SYSTEM_PROMPT,
+            max_tokens=self.max_tokens,
+        )
+
+    @staticmethod
+    def _quote_is_supported(quote: Any, evidence: str) -> bool:
+        if not isinstance(quote, str) or not quote.strip():
+            return False
+        normalize = lambda value: " ".join(value.split()).casefold()
+        return normalize(quote) in normalize(evidence)
+
+    @staticmethod
+    def _string_list(value: Any) -> list:
+        if not isinstance(value, list):
+            raise ValueError("Expected a JSON array from the local model.")
+        return [item.strip() for item in value if isinstance(item, str) and item.strip()]
     
     def _create_response(self, findings: Any, confidence: float = 1.0, error: str = None) -> Dict[str, Any]:
         """

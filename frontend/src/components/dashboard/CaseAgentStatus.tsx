@@ -1,12 +1,12 @@
 import {
   Users,
   Clock,
-  Network,
-  Image as ImageIcon,
-  Mic,
   Brain,
-  GitCompare,
-  FileCheck2,
+  MapPin,
+  Wallet,
+  ScanEye,
+  LockKeyhole,
+  Smartphone,
   CheckCircle2,
   Loader2,
   Circle,
@@ -38,39 +38,39 @@ const DEFAULT_AGENTS: Array<{
   },
   {
     key: 'Network Analysis',
-    name: 'Network Analysis',
-    description: 'Maps connections & graph relations',
-    Icon: Network,
-  },
-  {
-    key: 'Image Forensics',
-    name: 'Image Forensics',
-    description: 'Reads EXIF metadata & GPS tags',
-    Icon: ImageIcon,
-  },
-  {
-    key: 'Audio Transcription',
-    name: 'Audio Transcription',
-    description: 'Transcribes voice & call recordings',
-    Icon: Mic,
-  },
-  {
-    key: 'Sentiment & Behavioral',
-    name: 'Sentiment & Behavioral',
-    description: 'Scores threat language & intent',
+    name: 'Communication Analysis',
+    description: 'Reviews communication with evidence excerpts',
     Icon: Brain,
   },
   {
-    key: 'Cross-Case Matching',
-    name: 'Cross-Case Matching',
-    description: 'Correlates entities across cases',
-    Icon: GitCompare,
+    key: 'Image Forensics',
+    name: 'Location Analysis',
+    description: 'Extracts explicit place and coordinate mentions',
+    Icon: MapPin,
   },
   {
-    key: 'Report Generation',
-    name: 'Report Generation',
-    description: 'Compiles court-ready PDF & JSON',
-    Icon: FileCheck2,
+    key: 'Financial Analysis',
+    name: 'Financial Analysis',
+    description: 'Extracts transactions and evidence-backed anomalies',
+    Icon: Wallet,
+  },
+  {
+    key: 'Steganography Analysis',
+    name: 'Steganography Analysis',
+    description: 'Reviews image-parser indicators only',
+    Icon: ScanEye,
+  },
+  {
+    key: 'Encrypted File Analysis',
+    name: 'Encrypted File Analysis',
+    description: 'Interprets parser entropy statistics',
+    Icon: LockKeyhole,
+  },
+  {
+    key: 'Vault App Analysis',
+    name: 'Vault App Analysis',
+    description: 'Looks for explicit app indicators in parser output',
+    Icon: Smartphone,
   },
 ];
 
@@ -80,7 +80,7 @@ interface CaseAgentStatusProps {
 
 export function CaseAgentStatus({ agentStatuses = {} }: CaseAgentStatusProps) {
   const rows = DEFAULT_AGENTS.map((agent) => {
-    const rawStatus = (agentStatuses[agent.key] || 'completed').toLowerCase();
+    const rawStatus = (agentStatuses[agent.key] || 'pending').toLowerCase();
     return {
       ...agent,
       status: rawStatus,
@@ -153,6 +153,10 @@ export function CaseAgentStatus({ agentStatuses = {} }: CaseAgentStatusProps) {
                   <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#F5B041]">
                     <Loader2 size={12} className="animate-spin" />
                     Running
+                  </span>
+                ) : agent.status === 'failed' ? (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-400">
+                    Failed
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">

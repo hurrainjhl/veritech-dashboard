@@ -1,6 +1,6 @@
 # VERITECH: Local, Offline AI Forensic Analyst — Backend
 
-VERITECH is a modular, asynchronous, and offline-first AI forensic analyst backend built with **FastAPI**, **Celery + Redis**, **PostgreSQL**, **Neo4j**, and local AI models (**Ollama LLaMA 3** & **Marryum's Fine-Tuned PEFT LoRA adapter**).
+VERITECH is a modular, asynchronous, offline-capable forensic analyst backend built with **FastAPI**, **Celery + Redis**, **PostgreSQL**, **Neo4j**, and a local **Ollama** model. The backend's eight evidence-analysis agents and Analyst Chat use the shared loopback-only `llm_service.py`; model weights must be installed locally before an air-gapped run.
 
 ---
 
@@ -28,10 +28,12 @@ backend/
 │   │   ├── sql_models.py     # SQLAlchemy PostgreSQL models
 │   │   └── schemas.py        # Pydantic v2 validation schemas
 │   ├── services/             # Core business logic
-│   │   ├── file_service.py   # SHA-256 computation & chmod 444 read-only enforcement
+│   │   ├── file_service.py   # SHA-256 computation & read-only file handling
+│   │   ├── llm_service.py    # Loopback-only Ollama HTTP client and JSON validation
+│   │   ├── ai_service.py     # Evidence analysis and context-grounded chat orchestration
 │   │   ├── neo4j_service.py  # Graph DB queries & React Flow formatter
-│   │   ├── ai_service.py     # ModelInference (Marryum's LoRA adapter) & Ollama fallback
 │   │   └── report_service.py # Preliminary PDF & JSON forensic summary reports
+│   ├── services/agents/      # Eight Ollama-powered, evidence-grounded analysis agents
 │   ├── worker/
 │   │   └── tasks.py          # Celery pipeline task (Ingest -> AI -> Graph -> Alerts -> Report)
 │   └── main.py               # FastAPI entry point, CORS & lifespan events
@@ -80,7 +82,19 @@ celery -A app.core.celery_app.celery_app worker --loglevel=info
 ```
 *(On Windows, add `--pool=solo` if running Celery natively: `celery -A app.core.celery_app.celery_app worker --loglevel=info --pool=solo`)*
 
-### 5. Start the FastAPI Server
+### 5. Install and prepare the local Ollama model
+
+Install Ollama and download the selected model **before disconnecting from the internet**:
+
+```bash
+ollama pull llama3
+```
+
+The default model setting is `llama3`. To use another model such as Phi-3, pull it before going offline and set `OLLAMA_MODEL=phi3` in `backend/.env`. Ollama must be available locally at `http://127.0.0.1:11434`. The backend rejects non-loopback Ollama URLs and does not download model weights or fall back to a cloud service at runtime.
+
+For an air-gapped installation, transfer Ollama and the already-downloaded model to the target according to your organization's software and model-transfer procedures, then verify the model is listed with `ollama list`.
+
+### 6. Start the FastAPI Server
 ```bash
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
@@ -88,22 +102,25 @@ Interactive API documentation: **[http://localhost:8000/docs](http://localhost:8
 
 ---
 
-## 🧠 Integrating Marryum's Fine-Tuned Model (LoRA Adapter)
+## 🧠 Local LLM Integration
 
-The file `backend/app/services/ai_service.py` contains the `ModelInference` class. 
+`backend/app/services/llm_service.py` sends generation requests to Ollama's local `/api/generate` endpoint. It supports text and JSON-mode responses, applies time/token limits, rejects non-loopback URLs, and raises explicit errors if the service or model is unavailable. The backend does not silently substitute sample or fabricated model results.
 
-To use Marryum's custom model:
-1. Place the LoRA adapter files (e.g. `adapter_model.safetensors`, `adapter_config.json`) in `backend/models/marryum-lora-adapter/`.
-2. In your `.env` file, set:
-   ```env
-   USE_LORA_MODEL=true
-   BASE_MODEL_NAME="meta-llama/Meta-Llama-3-8B-Instruct"
-   LORA_ADAPTER_PATH="./models/marryum-lora-adapter"
-   DEVICE="cuda"
-   ```
-3. Alternatively, you can paste Marryum's custom inference code directly into `ModelInference` in `backend/app/services/ai_service.py`.
+The entity, timeline, communication, location, financial, steganography, encrypted-file, and vault-app agents call this shared service from the Celery pipeline. Extracted values and event excerpts are checked against the supplied parser output before they are stored. These checks reduce unsupported output but do not make LLM analysis infallible.
 
-If `USE_LORA_MODEL=false` or weights are not found, VERITECH automatically uses **Ollama** (`http://localhost:11434` with `llama3`).
+The chat endpoint loads parsed summaries, entities, timelines, and agent findings from server evidence records for registered cases. For the browser's LocalStorage-only cases, it accepts a bounded parsed context from the frontend instead. Its system prompt requires an evidence-only answer and the exact response `Data not found in current case files.` when evidence does not support an answer. Prompt instructions cannot mathematically guarantee that a language model never hallucinates; analysts must verify responses.
+
+Run the model-backed agent smoke test from `backend/` after Ollama and the configured model are available:
+
+```bash
+python -m tests.smoke_test_llm
+```
+
+Unit tests do not require a running Ollama server:
+
+```bash
+python -m unittest tests.test_llm_service
+```
 
 ---
 
@@ -116,7 +133,7 @@ The backend is specifically engineered to feed React components:
 - **`GET /api/cases/{case_id}/timeline`**: Returns chronological events for the timeline viewer.
 - **`GET /api/cases/{case_id}/gps`**: Returns coordinates `(lat, lon, timestamp)` for map components.
 - **`GET /api/cases/{case_id}/network`**: Returns network graph nodes and IP connection traces.
-- **`GET /api/cases/{case_id}/agents`**: Returns the status of the 8 AI agents (Entity Extraction, Timeline, Network, Image, Audio, Sentiment, Cross-Case, Report).
+- **`GET /api/cases/{case_id}/agents`**: Returns persisted outcomes for Entity, Timeline, Communication, Location, Financial, Steganography, Encrypted File, and Vault App Analysis.
 
 ---
 

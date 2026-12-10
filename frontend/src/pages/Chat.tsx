@@ -4,6 +4,8 @@ import { Send, Bot, User, Cpu, Zap, AlertTriangle, Info } from 'lucide-react';
 import { useForensics } from '../context/ForensicsContext';
 import { useCases } from '../context/CaseContext';
 import { askQuestion, checkOllamaStatus, type AnswerSource } from '../lib/chatEngine';
+import type { ParsedResult } from '../lib/forensics';
+import { API_BASE_URL } from '../services/api';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -12,7 +14,66 @@ interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   timestamp: string;
-  source?: AnswerSource;
+  source?: AnswerSource | 'backend';
+}
+
+async function askBackendQuestion(
+  caseId: string,
+  question: string,
+  result: ParsedResult | null
+): Promise<{ answer: string; model: string } | null> {
+  const evidenceContext = result
+    ? {
+        evidence_files: [{
+          source_file: result.fileName,
+          summary: {
+            summary: result.summary,
+            risk_level: result.riskLevel,
+            cross_case_alerts: result.crossCaseAlerts,
+          },
+          entities: result.entities,
+          timeline: result.timeline,
+        }],
+      }
+    : null;
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/api/cases/${encodeURIComponent(caseId)}/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        question,
+        include_context: true,
+        evidence_context: evidenceContext,
+      }),
+    });
+  } catch (error: unknown) {
+    if (error instanceof TypeError) return null;
+    throw error;
+  }
+
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error(`Backend chat failed (${response.status}): ${detail || response.statusText}`);
+  }
+
+  const body: unknown = await response.json();
+  if (
+    typeof body !== 'object'
+    || body === null
+    || !('answer' in body)
+    || typeof body.answer !== 'string'
+  ) {
+    throw new Error('Backend chat returned an invalid response.');
+  }
+
+  return {
+    answer: body.answer,
+    model: 'model_used' in body && typeof body.model_used === 'string'
+      ? body.model_used
+      : 'Local backend LLM',
+  };
 }
 
 // ─── Suggested questions (shown when chat is empty) ───────────────────────────
@@ -30,8 +91,18 @@ const SUGGESTIONS = [
 
 // ─── Source badge ─────────────────────────────────────────────────────────────
 
-function SourceBadge({ source }: { source?: AnswerSource }) {
+function SourceBadge({ source }: { source?: AnswerSource | 'backend' }) {
   if (!source) return null;
+  if (source === 'backend') {
+    return (
+      <span
+        className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded mt-1.5"
+        style={{ background: 'rgba(34,197,94,0.12)', color: '#22c55e' }}
+      >
+        <Cpu size={9} /> Backend · local Ollama
+      </span>
+    );
+  }
   if (source === 'ollama') {
     return (
       <span
@@ -126,26 +197,44 @@ export function Chat() {
     setLoading(true);
 
     try {
-      const answer = await askQuestion(q, result);
+      const backendAnswer = await askBackendQuestion(caseId, q, result);
+      let answerText: string;
+      let source: AnswerSource | 'backend';
 
-      // If Ollama came back but marked unavailable, update the status badge
-      if (answer.ollamaUnavailable && ollamaOnline !== false) {
-        setOllamaOnline(false);
+      if (backendAnswer) {
+        answerText = backendAnswer.answer;
+        source = 'backend';
+      } else {
+        const answer = await askQuestion(q, result);
+        answerText = answer.text;
+        source = answer.source;
+
+        if (answer.ollamaUnavailable && ollamaOnline !== false) {
+          setOllamaOnline(false);
+        }
       }
 
       const assistantMsg: ChatMessage = {
         id: `a-${Date.now()}`,
         role: 'assistant',
-        content: answer.text,
+        content: answerText,
         timestamp: new Date().toISOString(),
-        source: answer.source,
+        source,
+      };
+      setMessages((prev) => [...prev, assistantMsg]);
+    } catch (error: unknown) {
+      const assistantMsg: ChatMessage = {
+        id: `a-${Date.now()}`,
+        role: 'assistant',
+        content: error instanceof Error ? error.message : 'Chat request failed.',
+        timestamp: new Date().toISOString(),
       };
       setMessages((prev) => [...prev, assistantMsg]);
     } finally {
       setLoading(false);
       setTimeout(() => inputRef.current?.focus(), 50);
     }
-  }, [loading, result, ollamaOnline]);
+  }, [caseId, loading, result, ollamaOnline]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

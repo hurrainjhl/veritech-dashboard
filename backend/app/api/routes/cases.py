@@ -57,12 +57,12 @@ async def create_case(case_in: CaseCreate, db: AsyncSession = Depends(get_db)):
     standard_agents = [
         "Entity Extraction",
         "Timeline Reconstruction",
-        "Network Analysis",
-        "Image Forensics",
-        "Audio Transcription",
-        "Sentiment & Behavioral",
-        "Cross-Case Matching",
-        "Report Generation",
+        "Communication Analysis",
+        "Location Analysis",
+        "Financial Analysis",
+        "Steganography Analysis",
+        "Encrypted File Analysis",
+        "Vault App Analysis",
     ]
     for agent_name in standard_agents:
         status_rec = AgentStatus(

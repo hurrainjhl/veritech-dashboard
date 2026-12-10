@@ -5,8 +5,8 @@ Detects gaps and patterns
 """
 
 import logging
-from datetime import datetime
-from typing import Dict, Any, List
+from typing import Dict, Any
+
 from .base_agent import BaseAgent
 
 logger = logging.getLogger(__name__)
@@ -24,48 +24,55 @@ class TimelineAgent(BaseAgent):
             if not self._validate_input(parsed_data):
                 return self._create_response(None, 0.0, "Invalid input")
             
+            model_data = self._generate_json(
+                task=(
+                    "Extract chronological events only when a timestamp and event are "
+                    "explicitly present. Do not invent dates or infer missing events."
+                ),
+                parsed_data=parsed_data,
+                file_category=file_category,
+                output_shape=(
+                    '{"timeline_events":[{"timestamp":"verbatim timestamp",'
+                    '"event_type":"short type","description":"factual description",'
+                    '"evidence_quote":"verbatim supporting excerpt"}]}'
+                ),
+            )
+            evidence_text = self._serialize_evidence(parsed_data)
             timestamps = []
-            
-            # Extract timestamps from text files
-            if file_category == "text" and parsed_data.get('timestamps'):
-                for ts_data in parsed_data['timestamps']:
-                    timestamps.append({
-                        "timestamp": ts_data.get('timestamp'),
-                        "line": ts_data.get('line'),
-                        "content": ts_data.get('full_line', '')[:100],
-                        "source": "log_file"
-                    })
-            
-            # Extract from emails
-            elif file_category == "email":
-                if parsed_data.get('date'):
-                    timestamps.append({
-                        "timestamp": parsed_data['date'],
-                        "content": f"Email: {parsed_data.get('subject', 'No subject')}",
-                        "source": "email_header"
-                    })
-            
-            # Extract from images
-            elif file_category == "image":
-                if parsed_data.get('timestamps'):
-                    for key, value in parsed_data['timestamps'].items():
-                        if value:
-                            timestamps.append({
-                                "timestamp": value,
-                                "content": f"Image metadata: {key}",
-                                "source": "exif"
-                            })
-            
-            # Sort chronologically
-            timestamps.sort(key=lambda x: x.get('timestamp', ''))
-            
-            # Detect gaps (simple version)
-            gaps_detected = self._detect_gaps(timestamps)
+            raw_events = model_data.get("timeline_events", [])
+            if not isinstance(raw_events, list):
+                raise ValueError("TimelineAgent expected timeline_events to be an array.")
+
+            for event in raw_events:
+                if not isinstance(event, dict):
+                    continue
+                timestamp = event.get("timestamp")
+                description = event.get("description")
+                event_type = event.get("event_type", "event")
+                quote = event.get("evidence_quote")
+                if (
+                    not isinstance(timestamp, str)
+                    or not isinstance(description, str)
+                    or not isinstance(event_type, str)
+                    or not self._quote_is_supported(quote, evidence_text)
+                    or not self._quote_is_supported(timestamp, evidence_text)
+                    or not self._quote_is_supported(description, evidence_text)
+                ):
+                    continue
+                timestamps.append({
+                    "timestamp": timestamp,
+                    "event_type": event_type[:80],
+                    "content": description[:300],
+                    "source": parsed_data.get("source_file", "evidence"),
+                    "evidence_quote": quote,
+                })
+
+            timestamps.sort(key=lambda item: item["timestamp"])
             
             findings = {
                 "timeline_events": timestamps[:50],  # Limit to 50
                 "total_events": len(timestamps),
-                "gaps_detected": gaps_detected,
+                "gaps_detected": 0,
                 "earliest": timestamps[0] if timestamps else None,
                 "latest": timestamps[-1] if timestamps else None,
             }
@@ -77,8 +84,3 @@ class TimelineAgent(BaseAgent):
         except Exception as e:
             logger.error(f"[{self.name}] Error: {e}")
             return self._create_response(None, 0.0, str(e))
-    
-    def _detect_gaps(self, timestamps: List[Dict]) -> int:
-        """Detect significant time gaps between events."""
-        # Placeholder - would need proper datetime parsing
-        return 0  # Number of gaps detected

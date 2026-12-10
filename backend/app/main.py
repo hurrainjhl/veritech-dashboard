@@ -46,7 +46,7 @@ app = FastAPI(
         "Features:\n"
         "- Asynchronous Celery AI inference pipeline\n"
         "- Neo4j Knowledge Graph with React Flow format\n"
-        "- Marryum's PEFT LoRA adapter & Ollama local LLM\n"
+        "- Loopback-only Ollama inference for eight evidence-analysis agents and chat\n"
         "- Cryptographic chain-of-custody (SHA-256) & read-only evidence vault\n"
         "- Cross-case intelligence correlation & alerts\n"
     ),

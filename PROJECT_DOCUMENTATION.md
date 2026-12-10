@@ -15,10 +15,10 @@ The project also contains a separately runnable FastAPI backend intended for loc
 The **browser parser and LocalStorage workflow can run without a backend or a language model**. This makes local-only use possible under controlled conditions, but the application as a whole is not guaranteed to be air-gapped:
 
 - Evidence pages attempt to send selected files to the configured FastAPI URL (default `http://127.0.0.1:8000`). If that service is running, file bytes leave the browser and are handled by that service.
-- The chat optionally contacts Ollama at `http://localhost:11434`; if it is unavailable, the chat uses its in-browser deterministic keyword matcher.
+- The chat sends parsed results and questions to the local FastAPI endpoint when reachable; it uses browser Ollama/keyword handling if the backend is unavailable or the case is not registered there.
 - The GPS map loads map tiles from third-party tile services.
 - `frontend/index.html` references Google Fonts.
-- Backend model and adapter configuration can load or download model assets when configured to do so.
+- The backend uses only a local Ollama endpoint at runtime; install the selected model before disconnecting from the internet.
 
 For a genuinely air-gapped deployment, review and disable every applicable outbound path, supply required assets locally, and validate the machine's network controls independently.
 
@@ -33,7 +33,7 @@ For a genuinely air-gapped deployment, review and disable every applicable outbo
 5. **Client-side parsing.** `frontend/src/lib/forensics.ts` reads text files directly and extracts printable text from a limited prefix of binary files. Regular expressions and a simple capitalized-two-word heuristic identify candidate emails, IPv4 addresses, phone numbers, crypto addresses, URLs, hashes, dates, names, and coordinate pairs. This is pattern matching, not general-purpose NLP or a full parser for every file format.
 6. **Derived findings.** The same module counts matches, assigns simple occurrence-based confidence labels, computes a rule-based risk level, checks selected entity types against a LocalStorage cross-case index, builds a synthetic analysis timeline, and constructs graph nodes and links. These generated events and links should not be read as validated evidence correlations.
 7. **Browser persistence.** `ForensicsProvider` stores parsed results and upload-queue metadata in LocalStorage, keyed by case ID. The current browser workflow does not persist original evidence bytes through this provider; the actual `File` objects used by the dashboard exist only in the component's in-memory map until processing finishes or the page is unloaded.
-8. **Visualization and Q&A.** Dashboard, graph, timeline, entity, and chat views read the saved local parsed result. Chat first tries local Ollama (`llama3`) and falls back to local keyword-based responses over that result.
+8. **Visualization and Q&A.** Dashboard, graph, timeline, entity, and chat views read the saved local parsed result. Chat first sends the parsed case context and question to the FastAPI chat route when reachable; if the route is unavailable or the case has no server record, it uses the browser's local Ollama/keyword workflow.
 
 ### 2.2 Optional local backend workflow
 
@@ -72,7 +72,7 @@ This backend path is independent of the frontend's browser LocalStorage database
 - **SQLAlchemy async + asyncpg / PostgreSQL** for backend relational storage.
 - **Celery + Redis** for queued evidence processing and task status.
 - **Neo4j Python driver** for the backend graph store.
-- **Ollama** and optional **Transformers / PEFT / PyTorch** model inference paths.
+- **Ollama** for backend local model inference through the loopback-only `llm_service.py`.
 - File-parsing packages include **python-magic**, **Pillow**, **extract-msg**, **python-docx**, **openpyxl**, **python-pptx**, and NumPy.
 - **ReportLab** for backend PDF report generation.
 - Docker Compose files define local PostgreSQL, Redis, and Neo4j services.
@@ -102,7 +102,7 @@ The frontend implementation lives in `frontend/src/`. The page route table is de
 | `frontend/src/pages/EvidenceUpload.tsx` | Case evidence registry view with drag/drop, multi-file and directory inputs, SHA-256 metadata, status/search filters, and a backend upload attempt followed by browser parsing. |
 | `frontend/src/pages/EvidenceSummary.tsx` | Calls the FastAPI summary endpoint at `127.0.0.1:8000` and displays backend summary records; it does not read the browser's `ParsedResult` as its primary source. |
 | `frontend/src/pages/Entities.tsx` | Loads entities from the backend API, then tries local parsed-result storage; if neither yields records, renders built-in sample entities. Provides search and type filtering. |
-| `frontend/src/pages/Chat.tsx` | Chat UI, suggested questions, Ollama reachability indicator, and calls to the local chat engine using the current case's parsed result. |
+| `frontend/src/pages/Chat.tsx` | Chat UI and suggested questions. Sends the current browser-parsed context to the backend chat route first, then uses the existing local Ollama/keyword engine if the backend is unreachable or the case is not registered there. |
 | `frontend/src/pages/KnowledgeGraph.tsx` | React Flow entity graph with color-coded nodes, category hubs, edges, minimap, detail panel, and fullscreen support. Reads the browser-parsed result. |
 | `frontend/src/pages/NetworkGraph.tsx` | Canvas force-directed graph built from parsed entities. Some communication/financial links are generated heuristically between selected entity types, not derived as proven communications. |
 | `frontend/src/pages/GPSMap.tsx` | Maps coordinates extracted from browser-parsed text. Uses Leaflet with selectable external Carto, OpenTopoMap, and Esri tiles; offline map operation depends on previously cached tiles. |
@@ -124,7 +124,7 @@ The frontend implementation lives in `frontend/src/`. The page route table is de
 | `frontend/src/components/layout/Sidebar.tsx` | Navigation, active-case selector, theme controls, and local sign-out action. |
 | `frontend/src/components/dashboard/UnifiedTimeline.tsx` | Compact horizontal case-dashboard timeline; categorizes event presentation using text heuristics. |
 | `frontend/src/components/dashboard/CaseKnowledgeGraph.tsx` | Case-dashboard React Flow graph with custom person/device/transaction/location nodes and force/radial layout helpers. |
-| `frontend/src/components/dashboard/CaseAgentStatus.tsx` | Renders eight named backend-style agent statuses, using supplied API statuses or a default completed state. Labels in this component do not establish that each analysis capability is implemented. |
+| `frontend/src/components/dashboard/CaseAgentStatus.tsx` | Renders the eight backend agent statuses from API data, showing missing statuses as pending. The backend `process_evidence` worker invokes the corresponding local Ollama agents. |
 | `frontend/src/components/dashboard/ActiveLearningFeedback.tsx` | Sends entity-confirmation/correction feedback to the backend feedback endpoint; this is not connected to an automatic model-training loop. |
 
 ### Context providers
@@ -156,14 +156,15 @@ The `backend/app/` package is a second, local-service-oriented implementation. I
 ### API lifecycle and persistence
 
 - `backend/app/main.py` creates the FastAPI app, enables development CORS, initializes SQLAlchemy tables on startup, checks Neo4j availability, mounts the API router, and provides `/` and `/health`.
-- `backend/app/core/config.py` reads backend settings and defaults, including PostgreSQL, Redis, Neo4j, evidence/report directories, Ollama, and optional LoRA configuration.
+- `backend/app/core/config.py` reads backend settings and defaults, including PostgreSQL, Redis, Neo4j, evidence/report directories, and local Ollama limits/model settings.
 - `backend/app/core/database.py` creates the async SQLAlchemy engine/session and initializes tables from SQLAlchemy metadata.
 - `backend/app/core/security.py` provides backend password hashing, JWT creation, and token decoding; `backend/app/api/deps.py` uses these helpers for protected-route dependencies.
 - `backend/app/core/celery_app.py` configures the Celery application and Redis broker/backend used by `backend/app/worker/tasks.py`.
 - `backend/app/models/sql_models.py` defines backend tables for users, cases, notes, evidence files, agent statuses, cross-case alerts, and audit logs. `backend/app/models/schemas.py` defines API request/response validation shapes.
 - `backend/app/services/file_service.py` streams evidence to disk, hashes bytes with SHA-256, sanitizes the uploaded basename, attempts to make the file read-only, and can recompute the hash for integrity checks.
 - `backend/app/worker/tasks.py` contains Celery processing tasks. The `process_evidence` task selects parsers, runs agent analyzers, writes parsed JSON summaries, updates agent records, and attempts to sync entity nodes to Neo4j. The separate `run_evidence_analysis` task includes model analysis, graph ingestion, cross-case checks, and JSON/PDF report generation.
-- `backend/app/services/ai_service.py` manages the backend's Ollama and optional PEFT/LoRA inference paths, with heuristic or mock fallbacks when model services are unavailable.
+- `backend/app/services/llm_service.py` is the shared loopback-only Ollama client. It supports text and JSON-mode generation, enforces request limits, parses structured output, and raises explicit errors instead of using mock/model-download fallbacks.
+- `backend/app/services/ai_service.py` orchestrates evidence extraction and context-grounded chat using `llm_service.py`; it does not invent fallback evidence when inference fails.
 - `backend/app/services/neo4j_service.py` creates case/entity/relationship records and formats graph/entity responses for the frontend.
 - `backend/app/services/report_service.py` creates preliminary JSON and PDF reports under the configured reports directory.
 - Package `__init__.py` files expose or initialize the API, model, service, parser, agent, and worker packages.
@@ -184,15 +185,15 @@ The `backend/app/` package is a second, local-service-oriented implementation. I
 
 `backend/app/services/agents/` defines an agent interface and eight specialized analyzers:
 
-- `base_agent.py`: common input validation and response format.
-- `entity_agent.py`: regex-based entity patterns and simple capitalized-name heuristics; it does not load spaCy.
-- `timeline_agent.py`: extracts parser-provided timestamps and sorts them; gap detection is currently a placeholder.
-- `communication_agent.py`: keyword analysis and optional DistilBERT sentiment classification. A negative-sentiment model is used as a threat-score proxy, not a domain-validated threat model.
-- `location_agent.py`: uses EXIF GPS where provided and a small fixed list of place-name mentions.
-- `financial_agent.py`: placeholder that currently reports zero transactions/anomalies.
-- `steganography_agent.py`: consumes indicators if the parser supplied them; it does not itself implement a complete steganography detector.
-- `encrypted_file_agent.py`: surfaces entropy/encryption estimates supplied by the encrypted parser.
-- `vault_app_agent.py`: placeholder; vault-app analysis is not implemented.
+- `base_agent.py`: common input validation, bounded parser-data serialization, quote checks, and Ollama JSON requests.
+- `entity_agent.py`: asks the local model for names, emails, IPs, phones, crypto addresses, URLs, and locations; keeps values only when present in parser text.
+- `timeline_agent.py`: asks for explicit events and timestamps and filters entries without supporting excerpts.
+- `communication_agent.py`: local LLM triage of communication excerpts; its score is uncalibrated and not a finding of intent.
+- `location_agent.py`: retains exact EXIF GPS facts and asks the model for explicitly quoted place/coordinate mentions; it does not geocode.
+- `financial_agent.py`: extracts explicitly quoted transaction details and anomaly claims; it does not infer criminality.
+- `steganography_agent.py`: interprets image-parser indicators only; the model does not inspect image pixels.
+- `encrypted_file_agent.py`: interprets parser entropy/type statistics; it does not decrypt files.
+- `vault_app_agent.py`: looks for quoted vault-app references in parser output; it does not decrypt application data.
 - `__init__.py`: exports the agent classes.
 
 ### API route modules
@@ -203,8 +204,8 @@ The `backend/app/` package is a second, local-service-oriented implementation. I
 | `backend/app/api/deps.py` | JWT user dependencies and Neo4j service dependency. |
 | `backend/app/api/routes/auth.py` | Backend PostgreSQL user registration/login, password hashing, JWT issue, and `/me`. |
 | `backend/app/api/routes/cases.py` | Backend case/note CRUD, evidence upload, summary, feedback, and analysis task dispatch. |
-| `backend/app/api/routes/data.py` | Graph, timeline, entities, GPS, network, and agent-status data endpoints. Some timeline/GPS/network and default agent values are hard-coded illustrative examples. |
-| `backend/app/api/routes/chat.py` | Sends case-scoped questions to `AIService`, optionally including Neo4j entity context. |
+| `backend/app/api/routes/data.py` | Graph, timeline, entities, GPS, network, and agent-status data endpoints. Timeline/GPS/network paths can still return illustrative examples; missing agent statuses default to pending. |
+| `backend/app/api/routes/chat.py` | Uses server-parsed evidence for a registered case or bounded browser-parsed context for local-only cases, then sends case context to `AIService`. |
 | `backend/app/api/routes/tasks.py` | Returns Celery task status/progress/result. |
 | `backend/app/api/routes/alerts.py` | Lists/dismisses cross-case alerts; creates a sample fallback alert when no matches exist. |
 
@@ -224,18 +225,15 @@ Risk is a fixed rule set based on the presence of crypto addresses, at least thr
 
 `frontend/src/lib/chatEngine.ts` packages a summary, risk label, up to 60 entities, timeline events, and cross-case alerts into a prompt, then posts to `http://localhost:11434/api/generate` using the `llama3` model name. The call has a 30-second timeout. If Ollama is unavailable or errors, a local keyword-slot engine returns answers for supported categories such as risk, summary, IPs, emails, phones, wallets, URLs, hashes, names, dates, alerts, timelines, counts, and high-confidence entities. Unsupported questions receive a deterministic fallback response.
 
-The separate backend `backend/app/services/ai_service.py` can optionally load a configured PEFT LoRA adapter and otherwise calls Ollama. Adapter resolution can consult a Kaggle cache/download path, and Transformers may need to download the configured base model. The backend chat route invokes this service; it is separate from the frontend `Chat` component's current direct Ollama/local fallback path.
+The backend uses `backend/app/services/llm_service.py` and the configured local Ollama model for its eight analysis agents and chat route. The service rejects non-loopback URLs, performs no runtime model downloads, and returns explicit errors when Ollama or the selected model is unavailable. Download/install the model before disconnecting from the internet. The frontend Chat page sends its current parsed context to this backend route; it retains the browser's local Ollama/keyword path for backend-offline use.
 
 ### Agent statuses and model-assisted backend work
 
-There are multiple different meanings behind the UI's "agents":
+The backend's eight agent classes call the shared Ollama service for structured analysis. Extracted names, event timestamps, suspicious snippets, location mentions, and similar values are retained only when supported by a quote from the supplied parser data. Deterministic parser measurements (such as EXIF coordinates and entropy values) remain sourced from the parser. Image steganography triage only sees parser metadata; it does not inspect image pixels.
 
-- `components/common/AgentStatus.tsx` simulates progress with timers for eight labels; it is presentation-only.
-- `components/dashboard/CaseAgentStatus.tsx` renders status values returned from the backend API but defaults absent entries to completed.
-- The backend worker calls Python agent classes, but some capabilities are basic heuristics and several are explicit placeholders.
-- The optional backend communication analyzer may use a pretrained sentiment classifier, while `FinancialAgent`, `VaultAppAgent`, and timeline gap detection remain incomplete.
+`backend/app/api/routes/chat.py` reads parsed output for evidence records belonging to a registered case, or accepts the bounded parsed context sent by the browser for a local-only case. It passes summaries, extracted entities, timeline events, and agent findings to `AIService`. The system prompt requires evidence-only answers and the exact `Data not found in current case files.` response for unsupported questions. Prompting and quote checks reduce unsupported claims but cannot guarantee that an LLM never hallucinates.
 
-Do not treat an agent badge or a generated link as proof that a specialist model completed an analysis.
+The frontend's separate `components/common/AgentStatus.tsx` still animates its dashboard statuses for presentation. The backend case-agent panel reports persisted outcomes for the eight backend agents and defaults missing status entries to pending.
 
 ## 7. Running the Project
 
@@ -316,8 +314,8 @@ The current implementation is a development-oriented prototype and should not be
 - **Backend access controls require a production review.** Although the backend defines JWT authentication helpers and an InsForge migration with RLS, not all backend routes enforce the current-user dependency, and the browser's active auth does not issue backend JWTs.
 - **The backend stores actual evidence files locally.** When running, the browser's upload attempt may transmit each selected item to the configured API endpoint. Confirm that endpoint and deployment network boundary before handling real evidence.
 - **Read-only flags and hashes are not a complete chain-of-custody system.** A SHA-256 digest and filesystem read-only bit alone do not provide signed audit trails, trusted timestamps, access controls, or immutable storage.
-- **External requests may disclose metadata.** Map tile providers and Google Fonts receive network requests; local model configuration can also require external downloads.
-- **Heuristic output needs analyst validation.** Regex false positives, generated sample/fallback data, approximate relation links, placeholder agents, and model hallucinations are possible. Preserve originals using an independently approved workflow and corroborate every lead.
+- **External requests may disclose metadata.** Map tile providers and Google Fonts receive network requests. Ollama weights must be installed before an air-gapped run, but backend inference is restricted to loopback and performs no runtime downloads.
+- **Heuristic output needs analyst validation.** Regex false positives, generated sample/fallback data, approximate relation links, incomplete specialist capabilities, and model hallucinations are possible. Preserve originals using an independently approved workflow and corroborate every lead.
 - **Backend development defaults are unsafe for production.** Replace default database passwords, Neo4j credentials, and JWT secret; restrict CORS; enable and verify authorization on every route; configure backups and storage permissions; and test data isolation before deployment.
 
 ## 10. Related Documentation

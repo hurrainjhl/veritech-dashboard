@@ -62,7 +62,7 @@ def run_evidence_analysis(
     """
     Core Forensic Pipeline Celery Task:
     1. INGEST: Read file and re-verify SHA-256 chain-of-custody.
-    2. AI ANALYSIS: Perform deep artifact extraction (using LoRA adapter or Ollama).
+    2. AI ANALYSIS: Perform evidence-grounded extraction with local Ollama.
     3. GRAPH CONSTRUCTION: Ingest nodes and relationships into Neo4j.
     4. CROSS-CASE MATCHING: Detect overlapping phones, emails, or crypto wallets across cases.
     5. REPORT GENERATION: Produce court-ready PDF and JSON forensic reports.
@@ -100,7 +100,7 @@ def run_evidence_analysis(
             raw_text = f"Binary forensic artifact: {os.path.basename(file_path)}"
 
         # ----------------------------------------------------------------------
-        # STEP 2: AI Inference (Marryum's Model / Ollama)
+        # STEP 2: Local Ollama evidence extraction
         # ----------------------------------------------------------------------
         self.update_state(
             state="PROGRESS",
@@ -125,8 +125,6 @@ def run_evidence_analysis(
             state="PROGRESS",
             meta={"progress": 65, "step": "Constructing Neo4j Knowledge Graph"},
         )
-        _update_agent_status_sync(db, case_id, "Network Analysis", "running", "Building graph connections")
-
         case_obj = db.query(Case).filter(Case.id == case_id).first()
         case_name = case_obj.case_name if case_obj else f"Case {case_id}"
         investigator = case_obj.investigator if case_obj else "Investigator"
@@ -154,7 +152,7 @@ def run_evidence_analysis(
                 properties=rel.get("properties", {}),
             )
 
-        _update_agent_status_sync(db, case_id, "Network Analysis", "completed", "Knowledge graph constructed")
+        _update_agent_status_sync(db, case_id, "Timeline Reconstruction", "completed", "Timeline extracted")
 
         # ----------------------------------------------------------------------
         # STEP 4: Cross-Case Intelligence & Alerts Detection
@@ -163,8 +161,6 @@ def run_evidence_analysis(
             state="PROGRESS",
             meta={"progress": 80, "step": "Checking cross-case correlation and alerts"},
         )
-        _update_agent_status_sync(db, case_id, "Cross-Case Matching", "running", "Comparing entities across cases")
-
         matches = neo4j_service.find_cross_case_matches()
         for match in matches:
             # Check if alert already logged
@@ -185,8 +181,6 @@ def run_evidence_analysis(
                 db.add(new_alert)
                 db.commit()
 
-        _update_agent_status_sync(db, case_id, "Cross-Case Matching", "completed", "Correlation scan complete")
-
         # ----------------------------------------------------------------------
         # STEP 5: Report Generation (PDF & JSON)
         # ----------------------------------------------------------------------
@@ -194,13 +188,8 @@ def run_evidence_analysis(
             state="PROGRESS",
             meta={"progress": 90, "step": "Generating forensic reports and court summaries"},
         )
-        _update_agent_status_sync(db, case_id, "Report Generation", "running", "Compiling PDF/JSON report")
-
         json_path = report_service.generate_json_report(case_id, case_name, analysis_data)
         pdf_path = report_service.generate_pdf_report(case_id, case_name, investigator, analysis_data)
-
-        _update_agent_status_sync(db, case_id, "Report Generation", "completed", "Report generated")
-        _update_agent_status_sync(db, case_id, "Timeline Reconstruction", "completed", "Timeline finalized")
 
         # Mark evidence status completed in PostgreSQL
         evidence = db.query(EvidenceFile).filter(EvidenceFile.id == evidence_id).first()
@@ -433,7 +422,7 @@ def process_evidence(
                 if text_content:
                     all_text_content.append(text_content)
                 
-                # Extract IPs (basic regex for now - will be enhanced by agents)
+                # Collect parser-derived IP candidates alongside agent findings.
                 ips = _extract_ips_basic(text_content)
                 all_ips_found.extend(ips)
                 
@@ -481,6 +470,7 @@ def process_evidence(
             "crypto_wallets": [],
             "urls": [],
             "people": [],
+            "locations": [],
         }
         aggregated_timeline_events: List[Dict[str, Any]] = []
         max_threat_score = 0.0
@@ -506,7 +496,7 @@ def process_evidence(
                                 rec_copy.setdefault("source_file", item_source)
                                 all_entity_records.append(rec_copy)
                             ents = findings.get("entities", {})
-                            for key in ("emails", "ips", "phones", "urls", "people"):
+                            for key in ("emails", "ips", "phones", "urls", "people", "locations"):
                                 for val in ents.get(key, []):
                                     if val not in aggregated_entities[key]:
                                         aggregated_entities[key].append(val)
@@ -575,18 +565,29 @@ def process_evidence(
         except Exception as neo_err:
             logger.warning(f"[Neo4j] Non-fatal graph sync warning: {neo_err}")
 
-        # Update all 8 standard agent statuses in PostgreSQL
-        for std_agent in (
-            "Entity Extraction",
-            "Timeline Reconstruction",
-            "Network Analysis",
-            "Image Forensics",
-            "Audio Transcription",
-            "Sentiment & Behavioral",
-            "Cross-Case Matching",
-            "Report Generation",
-        ):
-            _update_agent_status_sync(db, case_id, std_agent, "completed", f"Processed {len(all_parsed_data)} file(s)")
+        # Report the outcome of each implemented local-LLM agent accurately.
+        agent_status_names = {
+            "entity": "Entity Extraction",
+            "timeline": "Timeline Reconstruction",
+            "communication": "Communication Analysis",
+            "location": "Location Analysis",
+            "financial": "Financial Analysis",
+            "steganography": "Steganography Analysis",
+            "encrypted_file": "Encrypted File Analysis",
+            "vault_app": "Vault App Analysis",
+        }
+        for agent_key, display_name in agent_status_names.items():
+            agent_result = agent_results.get(agent_key)
+            if agent_result and agent_result.get("success"):
+                status = "completed"
+                details = f"Processed {len(all_parsed_data)} parsed file(s) with local Ollama"
+            elif agent_result:
+                status = "failed"
+                details = str(agent_result.get("error") or "Local analysis failed")
+            else:
+                status = "pending"
+                details = "No parsed evidence was available for this agent"
+            _update_agent_status_sync(db, case_id, display_name, status, details)
 
         # Build summary JSON safely
         merged_ips = list(dict.fromkeys(list(all_ips_found) + list(aggregated_entities["ips"])))
@@ -651,11 +652,6 @@ def process_evidence(
         if evidence:
             evidence.analysis_status = "parsed"
             db.commit()
-        
-        _update_agent_status_sync(
-            db, case_id, "Entity Extraction", "completed", 
-            f"Parsed {len(files_to_process)} file(s)"
-        )
         
         # ----------------------------------------------------------------------
         # STEP 7: Prepare for Neo4j (Module 3) and return results

@@ -20,7 +20,7 @@ The project is designed to support analysts by surfacing leads; its automated ou
 3. **Upload attempt.** Evidence screens attempt to send file contents to the configured API (`VITE_API_URL`, defaulting to `http://127.0.0.1:8000`). If the API is unavailable, the browser workflow can continue; if it is running, it receives the uploaded files.
 4. **Parse locally.** The browser reads supported text and extracts printable text from some binary files. Regular expressions and simple heuristics identify candidate entities; this is not general-purpose NLP or a full parser for every format.
 5. **Build case views.** The app derives heuristic risk labels, cross-case matches, timeline entries, and graph links, then stores parsed results and case data in LocalStorage.
-6. **Review and ask questions.** Dashboard, timeline, entity, and graph views present the derived results. Chat tries Ollama at `http://localhost:11434` first and uses deterministic local keyword matching if Ollama is unavailable.
+6. **Review and ask questions.** Dashboard, timeline, entity, and graph views present the derived results. Chat sends the parsed case context to the local backend chat route when reachable; if the API is unavailable or the case is not registered there, it uses the browser's local Ollama/keyword workflow.
 
 The optional backend is a separate processing and persistence path: FastAPI accepts uploads, stores files and metadata, can queue work with Celery/Redis, and can use PostgreSQL and Neo4j. Backend records are not automatically synchronized with the browser's LocalStorage data.
 
@@ -50,8 +50,9 @@ The frontend can be run without the optional backend. The backend setup, depende
 - **Frontend:** React, TypeScript, Vite, Tailwind CSS, React Router
 - **Visualizations:** React Flow, `react-force-graph-2d`, Leaflet
 - **Local persistence and parsing:** browser LocalStorage, File APIs, Web Crypto, regex and heuristics
-- **Optional AI:** local Ollama; optional backend Transformers/PEFT integrations
+- **Optional AI:** local Ollama for the browser chat and backend agent/chat workflows
 - **Optional backend:** FastAPI, PostgreSQL/SQLAlchemy, Redis/Celery, Neo4j
+- **Backend model service:** Ollama's local HTTP API, restricted by the backend to loopback addresses
 - **InsForge:** a database migration and SDK dependency are present, but the active frontend case/auth workflow currently uses LocalStorage rather than an InsForge client
 
 ## Offline, Privacy, and Limitations
@@ -59,10 +60,11 @@ The frontend can be run without the optional backend. The backend setup, depende
 The browser parser and LocalStorage workflow can operate without the backend or Ollama, but the application is **not guaranteed to be fully air-gapped**:
 
 - Evidence is sent to the configured API whenever that service is reachable.
+- The chat sends parsed case context and questions to the configured local API when reachable.
 - The GPS map uses external map-tile services, and the page loads Google Fonts.
-- Configured model integrations may download model assets.
+- Install the Ollama model before disconnecting; backend inference itself is restricted to loopback and does not download weights.
 - Browser LocalStorage is not encrypted, and the current client-side authentication is for demonstration—not production security.
-- Timeline events and risk scores are heuristic; graph links may be inferred; some backend routes return sample data or use placeholder agents. AI answers can be incorrect.
+- Timeline events and risk scores are heuristic, graph links may be inferred, and some secondary UI/API paths use illustrative fallback data. The backend evidence pipeline invokes eight Ollama-powered agents, but model answers can still be incorrect.
 
 Do not use the application alone to preserve evidence, prove attribution, or establish chain of custody. Validate findings independently and review the deployment and network boundary before using real or sensitive evidence.
 

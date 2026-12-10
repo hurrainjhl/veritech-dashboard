@@ -1,3 +1,4 @@
+import json
 from datetime import datetime
 from typing import List, Dict, Any, Optional
 from pydantic import BaseModel, Field, EmailStr, ConfigDict, field_validator
@@ -283,8 +284,22 @@ class AgentsStatusResponse(BaseModel):
 # AI Chat & Interaction
 # ==============================================================================
 class ChatRequest(BaseModel):
-    question: str = Field(..., description="User forensic interrogation query")
+    question: str = Field(..., max_length=4000, description="User forensic interrogation query")
     include_context: bool = Field(True, description="Whether to inject graph entities & timeline context")
+    evidence_context: Optional[Dict[str, Any]] = Field(
+        None,
+        description="Optional browser-parsed evidence context for local-only cases",
+    )
+
+    @field_validator("evidence_context")
+    @classmethod
+    def limit_evidence_context_size(
+        cls,
+        value: Optional[Dict[str, Any]],
+    ) -> Optional[Dict[str, Any]]:
+        if value is not None and len(json.dumps(value, default=str)) > 32000:
+            raise ValueError("evidence_context must not exceed 32 KB.")
+        return value
 
 
 class ChatResponse(BaseModel):
