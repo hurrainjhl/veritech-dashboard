@@ -284,6 +284,7 @@ class AgentsStatusResponse(BaseModel):
 # AI Chat & Interaction
 # ==============================================================================
 class ChatRequest(BaseModel):
+    case_id: Optional[str] = Field(None, max_length=100, description="Browser-local case identifier")
     question: str = Field(..., max_length=4000, description="User forensic interrogation query")
     include_context: bool = Field(True, description="Whether to inject graph entities & timeline context")
     evidence_context: Optional[Dict[str, Any]] = Field(

@@ -10,11 +10,13 @@
  * Clicking a pin shows a popup with full entity details.
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 // Leaflet CSS must be imported before MapContainer
 import 'leaflet/dist/leaflet.css';
-import { MapContainer, TileLayer, CircleMarker, Popup, ZoomControl, useMap } from 'react-leaflet';
+import * as L from 'leaflet';
+import 'leaflet.markercluster';
+import { MapContainer, TileLayer, ZoomControl, useMap } from 'react-leaflet';
 import { MapPin, Info, Globe, Layers } from 'lucide-react';
 import { useForensics } from '../context/ForensicsContext';
 import { useCases } from '../context/CaseContext';
@@ -53,6 +55,8 @@ interface MapPin {
   type: string;
   details: string;
   color: string;
+  sourceFile?: string;
+  associatedEntities: Array<{ type: string; value: string }>;
 }
 
 const PIN_COLOR = '#14b8a6';
@@ -60,25 +64,130 @@ const PIN_COLOR = '#14b8a6';
 function derivePins(entities: ExtractedEntity[]): MapPin[] {
   return entities.flatMap((entity) => {
     if (entity.type !== 'Location' || !entity.coordinates) return [];
+    const { latitude, longitude } = entity.coordinates;
+    if (
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude) ||
+      latitude < -90 ||
+      latitude > 90 ||
+      longitude < -180 ||
+      longitude > 180
+    ) return [];
+    const associatedEntities = entity.sourceFile
+      ? entities
+        .filter((candidate) =>
+          candidate.sourceFile === entity.sourceFile &&
+          (candidate.type === 'Name' || candidate.type === 'IP Address'))
+        .map(({ type, value }) => ({ type, value }))
+      : [];
     return [{
       id: entity.id,
-      lat: entity.coordinates.latitude,
-      lng: entity.coordinates.longitude,
+      lat: latitude,
+      lng: longitude,
       label: entity.value,
       type: 'Location',
       details: `GPS coordinates parsed from evidence (${entity.occurrences} occurrence${entity.occurrences === 1 ? '' : 's'}).`,
       color: PIN_COLOR,
+      sourceFile: entity.sourceFile,
+      associatedEntities,
     }];
   });
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function MapResizer({ isFullscreen }: { isFullscreen: boolean }) {
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[character] ?? character);
+}
+
+function popupContent(pin: MapPin) {
+  const associated = pin.associatedEntities.length
+    ? `<ul class="vt-gps-popup__list">${pin.associatedEntities.map((entity) =>
+      `<li><strong>${escapeHtml(entity.type)}:</strong> ${escapeHtml(entity.value)}</li>`,
+    ).join('')}</ul><p class="vt-gps-popup__note">These values co-occur in the source file; this does not establish a direct relationship.</p>`
+    : `<p class="vt-gps-popup__note">No person or IP entity from this location's source file was extracted.</p>`;
+
+  return `
+    <div class="vt-gps-popup">
+      <div class="vt-gps-popup__eyebrow">Evidence location</div>
+      <div class="vt-gps-popup__title">${escapeHtml(pin.label)}</div>
+      <div class="vt-gps-popup__coords">${pin.lat.toFixed(5)}, ${pin.lng.toFixed(5)}</div>
+      <div class="vt-gps-popup__detail">${escapeHtml(pin.details)}</div>
+      ${pin.sourceFile ? `<div class="vt-gps-popup__detail"><strong>Source:</strong> ${escapeHtml(pin.sourceFile)}</div>` : ''}
+      ${associated}
+    </div>
+  `;
+}
+
+function ClusteredEvidenceMarkers({
+  pins,
+  onSelect,
+}: {
+  pins: MapPin[];
+  onSelect: (pin: MapPin) => void;
+}) {
+  const map = useMap();
+
+  useEffect(() => {
+    const cluster = L.markerClusterGroup({
+      maxClusterRadius: 56,
+      showCoverageOnHover: false,
+      spiderfyOnMaxZoom: true,
+      iconCreateFunction: (group) => L.divIcon({
+        className: 'vt-gps-cluster',
+        html: `<span class="vt-gps-cluster__count">${group.getChildCount()}</span>`,
+        iconSize: [38, 38],
+        iconAnchor: [19, 19],
+      }),
+    });
+
+    const markers = pins.map((pin) => {
+      const marker = L.marker([pin.lat, pin.lng], {
+        icon: L.divIcon({
+          className: 'vt-gps-marker',
+          html: '<span class="vt-gps-marker__dot"></span>',
+          iconSize: [26, 26],
+          iconAnchor: [13, 13],
+        }),
+        title: pin.label,
+      });
+      marker.bindPopup(popupContent(pin), { maxWidth: 320, className: 'vt-gps-popup-container' });
+      marker.on('click', () => onSelect(pin));
+      return marker;
+    });
+
+    cluster.addLayers(markers);
+    map.addLayer(cluster);
+    return () => {
+      map.removeLayer(cluster);
+    };
+  }, [map, onSelect, pins]);
+
+  return null;
+}
+
+function MapResizer({ isFullscreen, pins }: { isFullscreen: boolean; pins: MapPin[] }) {
   const map = useMap();
   useEffect(() => {
-    setTimeout(() => { map.invalidateSize(); }, 50);
-  }, [isFullscreen, map]);
+    const timer = window.setTimeout(() => {
+      map.invalidateSize();
+      if (pins.length === 1) {
+        map.setView([pins[0].lat, pins[0].lng], Math.max(map.getZoom(), 10));
+      } else if (pins.length > 1) {
+        map.fitBounds(
+          pins.map((pin) => [pin.lat, pin.lng] as [number, number]),
+          { padding: [36, 36], maxZoom: 12 },
+        );
+      }
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [isFullscreen, map, pins]);
   return null;
 }
 
@@ -87,18 +196,19 @@ function MapResizer({ isFullscreen }: { isFullscreen: boolean }) {
 export function GPSMap() {
   const { id } = useParams<{ id: string }>();
   const { activeCase } = useCases();
-  const { getResult }  = useForensics();
+  const { results } = useForensics();
 
   const caseId = id ?? activeCase?.id ?? 'offline-default';
-  const result = getResult(caseId);
+  const result = results[caseId] ?? null;
 
-  const [pins, setPins]           = useState<MapPin[]>([]);
+  const pins = useMemo(() => result ? derivePins(result.entities) : [], [result]);
   const [tileKey, setTileKey]     = useState<TileKey>('dark');
   const [selectedPin, setSelectedPin] = useState<MapPin | null>(null);
 
   useEffect(() => {
-    setPins(result ? derivePins(result.entities) : []);
+    setSelectedPin(null);
   }, [result]);
+  const selectPin = useCallback((pin: MapPin) => setSelectedPin(pin), []);
 
   const tileLayer = TILE_LAYERS[tileKey];
 
@@ -110,14 +220,14 @@ export function GPSMap() {
           style={{ background: '#080810' }}
         >
           <MapPin size={40} style={{ color: '#374151' }} />
-          <p className="text-sm text-muted-foreground">No location data yet.</p>
+          <p className="text-sm text-muted-foreground">No GPS coordinates parsed from this evidence.</p>
           <Link to="/" className="text-sm font-semibold" style={{ color: 'var(--color-gold)' }}>
             Process evidence on the Dashboard →
           </Link>
         </div>
       ) : (
         <MapContainer
-          center={[20, 20]}
+          center={pins.length ? [pins[0].lat, pins[0].lng] : [20, 20]}
           zoom={2}
           style={{ height: '100%', width: '100%', background: '#080810' }}
           zoomControl={false}
@@ -125,39 +235,8 @@ export function GPSMap() {
         >
           <TileLayer url={tileLayer.url} attribution={tileLayer.attribution} />
           <ZoomControl position="bottomright" />
-          <MapResizer isFullscreen={isFullscreen} />
-
-          {pins.map((pin) => (
-            <CircleMarker
-              key={pin.id}
-              center={[pin.lat, pin.lng]}
-              radius={8}
-              pathOptions={{
-                color: pin.color,
-                fillColor: pin.color,
-                fillOpacity: 0.85,
-                weight: 2,
-              }}
-              eventHandlers={{ click: () => setSelectedPin(pin) }}
-            >
-              <Popup>
-                <div style={{ minWidth: 180, fontFamily: 'Inter,sans-serif' }}>
-                  <div
-                    className="font-bold text-sm mb-1"
-                    style={{ color: pin.color }}
-                  >
-                    {pin.type}
-                  </div>
-                  <div className="text-xs font-mono break-all mb-1" style={{ color: '#e5e7eb' }}>
-                    {pin.label}
-                  </div>
-                  <div className="text-[11px]" style={{ color: '#9ca3af' }}>
-                    {pin.details}
-                  </div>
-                </div>
-              </Popup>
-            </CircleMarker>
-          ))}
+          <MapResizer isFullscreen={isFullscreen} pins={pins} />
+          <ClusteredEvidenceMarkers pins={pins} onSelect={selectPin} />
         </MapContainer>
       )}
 
@@ -296,8 +375,8 @@ export function GPSMap() {
           >
             <Info size={13} className="flex-shrink-0 mt-0.5" />
             <span>
-              Map tiles require internet for first load, then cache offline.
-              Pins are shown only for GPS coordinates parsed from evidence.
+              Visited Carto Dark Matter tiles are cached on this device for offline use (up to 300 tiles).
+              Pins are shown only for valid GPS coordinates parsed from evidence.
             </span>
           </div>
         </div>

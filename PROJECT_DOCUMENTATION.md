@@ -15,10 +15,12 @@ The project also contains a separately runnable FastAPI backend intended for loc
 The **browser parser and LocalStorage workflow can run without a backend or a language model**. This makes local-only use possible under controlled conditions, but the application as a whole is not guaranteed to be air-gapped:
 
 - Evidence pages attempt to send selected files to the configured FastAPI URL (default `http://127.0.0.1:8000`). If that service is running, file bytes leave the browser and are handled by that service.
-- The chat sends parsed results and questions to the local FastAPI endpoint when reachable; it uses browser Ollama/keyword handling if the backend is unavailable or the case is not registered there.
+- The chat sends parsed results and questions to the FastAPI `/api/chat` endpoint. The browser never connects directly to Ollama; backend keyword fallback is used if local inference is unavailable.
 - The GPS map loads map tiles from third-party tile services.
 - `frontend/index.html` references Google Fonts.
 - The backend uses only a local Ollama endpoint at runtime; install the selected model before disconnecting from the internet.
+
+When supported, the frontend service worker caches Carto Dark Matter tiles as they are visited, up to 300 tiles. It does not prefetch map regions, so offline coverage is limited to previously loaded tiles; other tile providers are not included.
 
 For a genuinely air-gapped deployment, review and disable every applicable outbound path, supply required assets locally, and validate the machine's network controls independently.
 
@@ -31,9 +33,9 @@ For a genuinely air-gapped deployment, review and disable every applicable outbo
 3. **Evidence selection.** On the default dashboard (`/`), an analyst can choose individual files, select a directory through the browser's directory input, or drop files/folders. `frontend/src/lib/folderReader.ts` traverses dropped directories where the browser supports the File System Entry API and records skipped or unreadable files.
 4. **Optional local API upload attempt.** Before browser parsing, the dashboard calls `api.uploadBinaryEvidence()` for each file. The default destination is the local FastAPI server. A failed request is caught so browser parsing can continue; when the backend is active, it receives the file. The case evidence screen (`/cases/:id/evidence`) also attempts this upload.
 5. **Client-side parsing.** `frontend/src/lib/forensics.ts` reads text files directly and extracts printable text from a limited prefix of binary files. Regular expressions and a simple capitalized-two-word heuristic identify candidate emails, IPv4 addresses, phone numbers, crypto addresses, URLs, hashes, dates, names, and coordinate pairs. This is pattern matching, not general-purpose NLP or a full parser for every file format.
-6. **Derived findings.** The same module counts matches, assigns simple occurrence-based confidence labels, computes a rule-based risk level, checks selected entity types against a LocalStorage cross-case index, builds a synthetic analysis timeline, and constructs graph nodes and links. These generated events and links should not be read as validated evidence correlations.
-7. **Browser persistence.** `ForensicsProvider` stores parsed results and upload-queue metadata in LocalStorage, keyed by case ID. The current browser workflow does not persist original evidence bytes through this provider; the actual `File` objects used by the dashboard exist only in the component's in-memory map until processing finishes or the page is unloaded.
-8. **Visualization and Q&A.** Dashboard, graph, timeline, entity, and chat views read the saved local parsed result. Chat first sends the parsed case context and question to the FastAPI chat route when reachable; if the route is unavailable or the case has no server record, it uses the browser's local Ollama/keyword workflow.
+6. **Derived findings.** The same module counts matches, assigns simple occurrence-based confidence labels, computes a rule-based risk level, checks selected entity types against a LocalStorage cross-case index, builds case-to-category-to-entity graph links, and derives timeline events only from parseable extracted `Date/Time` entities. Risk levels and cross-case matches are heuristic leads, not validated evidence correlations; graph links show grouping only.
+7. **Browser persistence.** `ForensicsProvider` stores parsed results, upload-queue metadata, processing phase, and agent-status state in LocalStorage, keyed by case ID. The current browser workflow does not persist original evidence bytes through this provider; the actual `File` objects used by the dashboard exist only in the component's in-memory map until processing finishes or the page is unloaded.
+8. **Visualization and Q&A.** Dashboard, graph, timeline, entity, and chat views read the saved local parsed result. Chat sends bounded parsed case context and the question to FastAPI `/api/chat`; if the request times out, fails at the network layer, or returns a server error, the browser answers from saved results using its local keyword engine.
 
 ### 2.2 Optional local backend workflow
 
@@ -43,7 +45,7 @@ When the FastAPI services are deliberately started and reachable:
 2. `FileSecurityService` stores the file under the backend's evidence directory, computes SHA-256 while streaming, and attempts to mark the stored file read-only.
 3. Metadata is written to PostgreSQL, and a Celery task is queued through Redis when auto-analysis is enabled.
 4. The worker verifies the stored file's hash, detects the file category, routes files through backend parsers and agents, writes parsed output under backend storage, and attempts to add entity records to Neo4j.
-5. Backend API routes expose case summaries, graph data, entity lists, agent statuses, and chat responses. Some of these routes currently return illustrative/static fallback data; see [Backend Architecture](#5-backend-architecture).
+5. Backend API routes expose case summaries, graph data, entity lists, agent statuses, and chat responses. The local-only `/api/chat` route can answer from browser-parsed context without requiring PostgreSQL; see [Backend Architecture](#5-backend-architecture).
 
 This backend path is independent of the frontend's browser LocalStorage database. A local API upload succeeding does not automatically mean the frontend's LocalStorage case/evidence records and backend PostgreSQL records are synchronized.
 
@@ -57,12 +59,12 @@ This backend path is independent of the frontend's browser LocalStorage database
 - **React Router DOM** for client-side routes and guarded views.
 - **@xyflow/react (React Flow)** for interactive case and knowledge graphs.
 - **react-force-graph-2d** for canvas-based network graphs.
-- **Leaflet and React Leaflet** for GPS maps. Tile URLs currently point to external providers.
+- **Leaflet and React Leaflet** for GPS maps, with `leaflet.markercluster` for clustered evidence markers. Tile URLs currently point to external providers.
 - **Lucide React** for icons.
 - **clsx** and **tailwind-merge** for class construction.
 - **Web Crypto API** for browser-side SHA-256 calculation in the evidence metadata helper.
 - **Browser File, FileReader, File System Entry, and LocalStorage APIs** for local file reading, folder input, and persistence.
-- **Ollama HTTP API** as an optional local chat-model endpoint.
+- **Ollama HTTP API** managed by the backend for local chat and agent inference.
 - **@insforge/sdk** appears in dependencies, but the current `frontend/src/lib/insforge.ts` exports a compatibility stub and the active database/auth helpers do not call the SDK.
 
 ### Backend
@@ -85,9 +87,9 @@ The frontend implementation lives in `frontend/src/`. The page route table is de
 
 | File | Responsibility |
 |---|---|
-| `frontend/src/main.tsx` | Creates the React root, imports global CSS, and renders `App` under React Strict Mode. |
+| `frontend/src/main.tsx` | Creates the React root, registers the GPS tile-caching service worker when supported, imports global CSS, and renders `App` under React Strict Mode. |
 | `frontend/src/App.tsx` | Registers theme, auth, case, and forensic providers; defines public login and private workspace routes; lazy-loads graph-heavy pages. |
-| `frontend/src/index.css` | Tailwind import, theme variables, base styles, scrollbar and animation utilities, and React Flow styling. |
+| `frontend/src/index.css` | Tailwind import, theme variables, base styles, scrollbar and animation utilities, React Flow styling, and custom GPS marker/popup presentation. |
 | `frontend/src/vite-env.d.ts` | Vite environment type declarations and CSS module declarations used by TypeScript. |
 
 ### Pages
@@ -97,29 +99,32 @@ The frontend implementation lives in `frontend/src/`. The page route table is de
 | `frontend/src/pages/Login.tsx` | Login/sign-up form, theme selection, and calls to the local `AuthContext`. |
 | `frontend/src/pages/DashboardV2.tsx` | Default `/` evidence workspace. Handles file/folder selection, parsing progress, result persistence, graph preview, timeline, summary, and cross-case result panels. It attempts to upload bytes to the FastAPI API before parsing locally. |
 | `frontend/src/pages/Dashboard.tsx` | Older dashboard design. Uses static example metrics and mock agent statuses; fetches cases through the legacy `api` helper. |
-| `frontend/src/pages/Cases.tsx` | Creates and lists cases through the browser LocalStorage database and navigates to a selected case's dashboard or evidence page. Some UI copy still refers to InsForge even though this active data path is local. |
+| `frontend/src/pages/Cases.tsx` | Creates, lists, edits, and deletes browser-local cases. Each list row shows the case name/ID, creation date, and status; edit and delete actions use forms and a confirmation dialog. Deleting the active case clears its forensic workspace and returns to the empty dashboard. |
+| `frontend/src/pages/Analytics.tsx` | Recharts dashboard for active-case entity types, risk-level counts across analyzed cases, and processed file size totals. |
 | `frontend/src/pages/CaseDashboard.tsx` | Case-level workspace with unified timeline, graph, agent panel, and feedback form. Tries backend API results, then local results, then embedded illustrative fallback data. |
 | `frontend/src/pages/EvidenceUpload.tsx` | Case evidence registry view with drag/drop, multi-file and directory inputs, SHA-256 metadata, status/search filters, and a backend upload attempt followed by browser parsing. |
-| `frontend/src/pages/EvidenceSummary.tsx` | Calls the FastAPI summary endpoint at `127.0.0.1:8000` and displays backend summary records; it does not read the browser's `ParsedResult` as its primary source. |
-| `frontend/src/pages/Entities.tsx` | Loads entities from the backend API, then tries local parsed-result storage; if neither yields records, renders built-in sample entities. Provides search and type filtering. |
-| `frontend/src/pages/Chat.tsx` | Chat UI and suggested questions. Sends the current browser-parsed context to the backend chat route first, then uses the existing local Ollama/keyword engine if the backend is unreachable or the case is not registered there. |
-| `frontend/src/pages/KnowledgeGraph.tsx` | React Flow entity graph with color-coded nodes, category hubs, edges, minimap, detail panel, and fullscreen support. Reads the browser-parsed result. |
-| `frontend/src/pages/NetworkGraph.tsx` | Canvas force-directed graph built from parsed entities. Some communication/financial links are generated heuristically between selected entity types, not derived as proven communications. |
-| `frontend/src/pages/GPSMap.tsx` | Maps coordinates extracted from browser-parsed text. Uses Leaflet with selectable external Carto, OpenTopoMap, and Esri tiles; offline map operation depends on previously cached tiles. |
+| `frontend/src/pages/EvidenceSummary.tsx` | Requests a FastAPI case summary when available and falls back to a summary from current browser-parsed results if the backend is unavailable or has no evidence. |
+| `frontend/src/pages/Entities.tsx` | Displays entities from the active case's saved local parsed result, supports type/text filtering, and accepts search-query navigation from the Header. |
+| `frontend/src/pages/Chat.tsx` | Chat UI and suggested questions. Uses FastAPI `/api/chat` when reachable and switches to the browser-local keyword engine after network, timeout, or server failures; shows an offline-mode badge for local answers. |
+| `frontend/src/pages/KnowledgeGraph.tsx` | React Flow graph with custom icon cards, permanent entity labels, curved directional grouping edges, neighbor-focused hover, minimap, and fullscreen support. Reads the browser-parsed result; edges indicate grouping, not verified relationships. |
+| `frontend/src/pages/NetworkGraph.tsx` | Canvas graph with a fixed source → entity-category → extracted-value hierarchy, directional arrows, and edge labels. It avoids inferred communications; edges show case/category grouping only. |
+| `frontend/src/pages/GPSMap.tsx` | Maps only valid extracted coordinates with pulsing custom markers and marker clustering. Popups escape evidence text and qualify same-file Name/IP values as co-occurrences, not confirmed links. The service worker caches visited Carto Dark Matter tiles; other tile providers are not cached by it. |
 | `frontend/src/pages/GraphsHub.tsx` | Tab shell combining Knowledge Graph, Network Graph, and GPS Map. |
-| `frontend/src/pages/Timeline.tsx` | Vertical event log for locally derived `TimelineEvent` entries. |
-| `frontend/src/pages/CaseTimeline.tsx` | Horizontal, scrollable timeline with severity/type styling and an event detail log, using the same local parsed timeline. |
+| `frontend/src/pages/Timeline.tsx` | Chronological, horizontally scrollable litigation timeline containing only parseable date/time entities extracted from evidence, with alternating event cards and category styling. |
+| `frontend/src/pages/CaseTimeline.tsx` | Horizontal, scrollable presentation of the same evidence-derived date/time events; it does not plot upload or processing steps. |
+| `frontend/src/pages/Settings.tsx` | Saves the local API endpoint, theme and notification preferences, exports selected LocalStorage case data to JSON, and clears derived analysis cache while preserving case/evidence records. |
+| `frontend/src/pages/Reports.tsx` | Previews the active case report and generates a PDF containing case details, summary, entities, an SVG graph snapshot, and evidence-derived timestamps. |
 
 ### Components
 
 | File | Responsibility |
 |---|---|
-| `frontend/src/components/common/AgentStatus.tsx` | Displays eight UI agent labels and advances their statuses using staggered timers when a processing phase changes. This panel is simulated UI progress, not a live result from eight running client agents. |
+| `frontend/src/components/common/AgentStatus.tsx` | Displays eight analysis labels using per-case status values supplied by the dashboard; browser-side labels do not imply that eight client-side AI models ran. |
 | `frontend/src/components/common/BrandLogo.tsx` | Renders the logo image and a text fallback if the image cannot load. |
 | `frontend/src/components/common/Button.tsx` | Reusable button with primary, secondary, ghost, and danger variants and size options. |
 | `frontend/src/components/common/Card.tsx` | Reusable themed card with optional title and subtitle. |
 | `frontend/src/components/common/FullscreenWrapper.tsx` | Reusable fullscreen portal container with Escape-key handling and body-scroll management. |
-| `frontend/src/components/layout/Header.tsx` | Workspace header showing the active case, user badge, theme selector, and presentation-only search/notification controls. |
+| `frontend/src/components/layout/Header.tsx` | Workspace header with active-case entity search (IP, email, and name), New Case navigation, case edit/delete actions, theme controls, and user badge. Search results navigate to the matching entity view; deletion requires confirmation. |
 | `frontend/src/components/layout/Layout.tsx` | Shared page frame combining sidebar, header, and main content area. |
 | `frontend/src/components/layout/Sidebar.tsx` | Navigation, active-case selector, theme controls, and local sign-out action. |
 | `frontend/src/components/dashboard/UnifiedTimeline.tsx` | Compact horizontal case-dashboard timeline; categorizes event presentation using text heuristics. |
@@ -132,18 +137,21 @@ The frontend implementation lives in `frontend/src/`. The page route table is de
 | File | Responsibility |
 |---|---|
 | `frontend/src/context/AuthContext.tsx` | Local-only account/session state stored in LocalStorage; includes a default analyst account on first visit. See [Security and deployment notes](#9-security-and-deployment-notes). |
-| `frontend/src/context/CaseContext.tsx` | Loads cases through `lib/db.ts`, remembers the active case ID, and exposes refresh/create registration helpers. |
-| `frontend/src/context/ForensicsContext.tsx` | Persists per-case parsed results, upload-queue metadata, and processing phase in LocalStorage. |
+| `frontend/src/context/CaseContext.tsx` | Loads cases through `lib/db.ts`, remembers the active case ID, and exposes create, update, and delete actions. Deleting the active case clears the active selection so the dashboard has no active case until another is selected. |
+| `frontend/src/context/ForensicsContext.tsx` | Persists per-case parsed results, upload-queue metadata, processing phase, and agent statuses in LocalStorage; provides per-case reset and analysis-cache cleanup operations. |
 | `frontend/src/context/ThemeContext.tsx` | Applies Light, Dark, or Cyber theme state to the document and persists the selection. |
+| `frontend/src/context/ToastContext.tsx` | Renders the app-wide, theme-aware toast stack with success, info, warning, error, and persistent loading states; notifications follow the saved notification preference and loading toasts can be dismissed by ID. |
 
 ### Local libraries, service, types, and utility
 
 | File | Responsibility |
 |---|---|
-| `frontend/src/lib/forensics.ts` | Browser parser and derivation engine: text/binary reads, regex extraction, coordinate detection, confidence-by-occurrence labels, LocalStorage cross-case matching, heuristic risk/summary generation, synthetic timeline generation, and graph structure generation. |
+| `frontend/src/lib/forensics.ts` | Browser parser and derivation engine: text/binary reads, regex extraction, coordinate detection, confidence-by-occurrence labels, LocalStorage cross-case matching, heuristic risk/summary generation, evidence-timestamp timeline generation, and case/category/entity grouping links. |
+| `frontend/src/lib/appSettings.ts` | Reads, validates, normalizes, and persists the browser-local VERITECH API endpoint and notification settings. |
+| `frontend/public/service-worker.js` | Caches successfully fetched Carto Dark Matter map tiles for later offline use, removes older cache versions, and limits the cache to 300 visited tiles. It does not pre-download map areas. |
 | `frontend/src/lib/folderReader.ts` | Reads selected or dropped folder contents, preserves relative paths for dashboard queue display, reports skipped/error paths, and skips listed executable/font extensions and files larger than 50 MiB. |
 | `frontend/src/lib/db.ts` | LocalStorage-backed case and evidence metadata CRUD plus Web Crypto SHA-256 calculation. It does not store original evidence bytes in LocalStorage. |
-| `frontend/src/lib/chatEngine.ts` | Builds a prompt from local parsed results, calls Ollama's local `/api/generate` endpoint first, and falls back to ordered deterministic keyword handlers. |
+| `frontend/src/lib/chatEngine.ts` | Sends bounded case context to FastAPI `/api/chat`, enforces a request timeout, and uses the browser-local keyword engine when the backend request fails; it never calls Ollama directly. |
 | `frontend/src/lib/insforge.ts` | Compatibility stub exporting `null` database/storage/auth values; not an active InsForge SDK client. |
 | `frontend/src/services/api.ts` | Legacy API wrapper using `VITE_API_URL` or `http://127.0.0.1:8000`, with selected LocalStorage fallbacks for cases and mock chat/task responses. Other methods make direct backend requests. |
 | `frontend/src/types/index.ts` | Shared theme, case, evidence, agent, graph-node, and graph-edge TypeScript types. |
@@ -155,7 +163,7 @@ The `backend/app/` package is a second, local-service-oriented implementation. I
 
 ### API lifecycle and persistence
 
-- `backend/app/main.py` creates the FastAPI app, enables development CORS, initializes SQLAlchemy tables on startup, checks Neo4j availability, mounts the API router, and provides `/` and `/health`.
+- `backend/app/main.py` creates the FastAPI app, configures CORS from `ALLOWED_ORIGINS`, attempts to start the local Ollama process when needed, initializes SQLAlchemy tables on startup, checks Neo4j availability, mounts the API router, and provides `/` and `/health`.
 - `backend/app/core/config.py` reads backend settings and defaults, including PostgreSQL, Redis, Neo4j, evidence/report directories, and local Ollama limits/model settings.
 - `backend/app/core/database.py` creates the async SQLAlchemy engine/session and initializes tables from SQLAlchemy metadata.
 - `backend/app/core/security.py` provides backend password hashing, JWT creation, and token decoding; `backend/app/api/deps.py` uses these helpers for protected-route dependencies.
@@ -163,8 +171,10 @@ The `backend/app/` package is a second, local-service-oriented implementation. I
 - `backend/app/models/sql_models.py` defines backend tables for users, cases, notes, evidence files, agent statuses, cross-case alerts, and audit logs. `backend/app/models/schemas.py` defines API request/response validation shapes.
 - `backend/app/services/file_service.py` streams evidence to disk, hashes bytes with SHA-256, sanitizes the uploaded basename, attempts to make the file read-only, and can recompute the hash for integrity checks.
 - `backend/app/worker/tasks.py` contains Celery processing tasks. The `process_evidence` task selects parsers, runs agent analyzers, writes parsed JSON summaries, updates agent records, and attempts to sync entity nodes to Neo4j. The separate `run_evidence_analysis` task includes model analysis, graph ingestion, cross-case checks, and JSON/PDF report generation.
-- `backend/app/services/llm_service.py` is the shared loopback-only Ollama client. It supports text and JSON-mode generation, enforces request limits, parses structured output, and raises explicit errors instead of using mock/model-download fallbacks.
+- `backend/app/services/llm_service.py` is the shared loopback-only Ollama client. It supports text and JSON-mode generation, reports local model availability, enforces request limits, and parses structured output.
 - `backend/app/services/ai_service.py` orchestrates evidence extraction and context-grounded chat using `llm_service.py`; it does not invent fallback evidence when inference fails.
+- `backend/app/services/ollama_runtime.py` starts an installed Ollama server detached at FastAPI startup if the configured loopback endpoint is not already responding. It does not configure browser CORS or download model weights.
+- `backend/app/services/chat_fallback.py` provides deterministic keyword answers from the submitted parsed evidence when the configured local model is unavailable.
 - `backend/app/services/neo4j_service.py` creates case/entity/relationship records and formats graph/entity responses for the frontend.
 - `backend/app/services/report_service.py` creates preliminary JSON and PDF reports under the configured reports directory.
 - Package `__init__.py` files expose or initialize the API, model, service, parser, agent, and worker packages.
@@ -205,7 +215,7 @@ The `backend/app/` package is a second, local-service-oriented implementation. I
 | `backend/app/api/routes/auth.py` | Backend PostgreSQL user registration/login, password hashing, JWT issue, and `/me`. |
 | `backend/app/api/routes/cases.py` | Backend case/note CRUD, evidence upload, summary, feedback, and analysis task dispatch. |
 | `backend/app/api/routes/data.py` | Graph, timeline, entities, GPS, network, and agent-status data endpoints. Timeline/GPS/network paths can still return illustrative examples; missing agent statuses default to pending. |
-| `backend/app/api/routes/chat.py` | Uses server-parsed evidence for a registered case or bounded browser-parsed context for local-only cases, then sends case context to `AIService`. |
+| `backend/app/api/routes/chat.py` | Provides `POST /api/chat` for browser-local case context without PostgreSQL, a backend model-status endpoint, and the existing per-case chat route; it falls back to evidence-bounded keyword answers if Ollama is unavailable. |
 | `backend/app/api/routes/tasks.py` | Returns Celery task status/progress/result. |
 | `backend/app/api/routes/alerts.py` | Lists/dismisses cross-case alerts; creates a sample fallback alert when no matches exist. |
 
@@ -219,13 +229,13 @@ The `backend/app/` package is a second, local-service-oriented implementation. I
 
 `frontend/src/lib/forensics.ts` applies regular expressions for email, IPv4, North-American-style phone numbers, several common cryptocurrency address patterns, HTTP(S) URLs, 32/40/64-character hexadecimal hashes, and ISO-like date/time strings. It uses a simple capitalized two-word pattern for possible names and labelled-coordinate patterns for GPS points. Occurrence counts determine the UI confidence labels (one occurrence = Low, two = Medium, three or more = High); these labels are not calibrated probabilities.
 
-Risk is a fixed rule set based on the presence of crypto addresses, at least three extracted IP entities, and cross-case matches. It does not use a trained risk model. Browser-generated timeline entries describe ingestion/extraction and are timestamped around processing time rather than reconstructed from each artifact's actual metadata.
+Risk is a fixed rule set based on the presence of crypto addresses, at least three extracted IP entities, and cross-case matches. It does not use a trained risk model. The primary browser timeline includes only parseable `Date/Time` entities extracted from evidence, sorted chronologically; upload and processing timestamps are not shown as evidence events. Date parsing and entity extraction are heuristic and do not establish that a timestamp is accurate or relevant.
 
 ### Chat Q&A
 
-`frontend/src/lib/chatEngine.ts` packages a summary, risk label, up to 60 entities, timeline events, and cross-case alerts into a prompt, then posts to `http://localhost:11434/api/generate` using the `llama3` model name. The call has a 30-second timeout. If Ollama is unavailable or errors, a local keyword-slot engine returns answers for supported categories such as risk, summary, IPs, emails, phones, wallets, URLs, hashes, names, dates, alerts, timelines, counts, and high-confidence entities. Unsupported questions receive a deterministic fallback response.
+`frontend/src/lib/chatEngine.ts` packages a bounded summary, entities, evidence-derived timestamps, and cross-case alerts, then posts them to FastAPI at `/api/chat`. The browser never calls Ollama directly. If the backend request times out, fails at the network layer, or returns a server error, the frontend answers from its saved parsed results using the local keyword engine and marks the response as offline/local. Backend-provided keyword answers remain distinct from browser-local fallback answers.
 
-The backend uses `backend/app/services/llm_service.py` and the configured local Ollama model for its eight analysis agents and chat route. The service rejects non-loopback URLs, performs no runtime model downloads, and returns explicit errors when Ollama or the selected model is unavailable. Download/install the model before disconnecting from the internet. The frontend Chat page sends its current parsed context to this backend route; it retains the browser's local Ollama/keyword path for backend-offline use.
+The backend uses `backend/app/services/llm_service.py` and the configured local Ollama model for its eight analysis agents and chat route. At FastAPI startup, `backend/app/services/ollama_runtime.py` checks whether Ollama is already listening, then starts the installed `ollama serve` process detached when needed. It does not set `OLLAMA_ORIGINS` because browser CORS is not involved. If Ollama or the configured model is unavailable, `/api/chat` returns an evidence-bounded keyword answer and a clear fallback notice. If FastAPI itself is unavailable, the frontend uses its own local keyword engine and displays an offline-mode badge. Install the model before disconnecting from the internet; model weights are not downloaded automatically.
 
 ### Agent statuses and model-assisted backend work
 
@@ -233,7 +243,7 @@ The backend's eight agent classes call the shared Ollama service for structured 
 
 `backend/app/api/routes/chat.py` reads parsed output for evidence records belonging to a registered case, or accepts the bounded parsed context sent by the browser for a local-only case. It passes summaries, extracted entities, timeline events, and agent findings to `AIService`. The system prompt requires evidence-only answers and the exact `Data not found in current case files.` response for unsupported questions. Prompting and quote checks reduce unsupported claims but cannot guarantee that an LLM never hallucinates.
 
-The frontend's separate `components/common/AgentStatus.tsx` still animates its dashboard statuses for presentation. The backend case-agent panel reports persisted outcomes for the eight backend agents and defaults missing status entries to pending.
+The dashboard persists its per-case display statuses with the browser workspace state; these frontend labels are not proof that eight client-side AI agents ran. The backend case-agent panel reports persisted outcomes for the eight backend agents and defaults missing status entries to pending. Toast notifications are local UI feedback and can be disabled in Settings.
 
 ## 7. Running the Project
 

@@ -17,7 +17,7 @@ import {
   useState,
   ReactNode,
 } from 'react';
-import type { ParsedResult } from '../lib/forensics';
+import { clearCaseEntityIndex, type ParsedResult } from '../lib/forensics';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -38,6 +38,7 @@ export type ProcessingPhase = 'idle' | 'processing' | 'completed';
 interface CaseWorkspace {
   files: FileItem[];
   phase: ProcessingPhase;
+  agentStatuses: Record<string, 'idle' | 'processing' | 'completed' | 'failed'>;
 }
 
 // ─── LocalStorage helpers ─────────────────────────────────────────────────────
@@ -75,15 +76,19 @@ interface ForensicsContextType {
   // ── Per-case workspace (files + phase) ──
   workspaces: Record<string, CaseWorkspace>;
   getWorkspace: (caseId: string) => CaseWorkspace;
+  getAgentStatuses: (caseId: string) => CaseWorkspace['agentStatuses'];
   setFiles: (caseId: string, updater: (prev: FileItem[]) => FileItem[]) => void;
   setPhase: (caseId: string, phase: ProcessingPhase) => void;
+  setAgentStatuses: (caseId: string, statuses: CaseWorkspace['agentStatuses']) => void;
   addFiles: (caseId: string, incoming: FileItem[]) => void;
   clearWorkspace: (caseId: string) => void;
+  resetCase: (caseId: string) => void;
+  clearAnalysisCache: () => void;
 }
 
 const ForensicsContext = createContext<ForensicsContextType | undefined>(undefined);
 
-const EMPTY_WORKSPACE: CaseWorkspace = { files: [], phase: 'idle' };
+const EMPTY_WORKSPACE: CaseWorkspace = { files: [], phase: 'idle', agentStatuses: {} };
 
 // ─── Provider ─────────────────────────────────────────────────────────────────
 
@@ -118,8 +123,18 @@ export function ForensicsProvider({ children }: { children: ReactNode }) {
   // ── Workspaces ────────────────────────────────────────────────────────────
 
   const getWorkspace = useCallback(
-    (caseId: string): CaseWorkspace => workspaces[caseId] ?? EMPTY_WORKSPACE,
+    (caseId: string): CaseWorkspace => {
+      const workspace = workspaces[caseId];
+      return workspace
+        ? { ...EMPTY_WORKSPACE, ...workspace, agentStatuses: workspace.agentStatuses ?? {} }
+        : EMPTY_WORKSPACE;
+    },
     [workspaces],
+  );
+
+  const getAgentStatuses = useCallback(
+    (caseId: string) => getWorkspace(caseId).agentStatuses,
+    [getWorkspace],
   );
 
   const patchWorkspace = useCallback(
@@ -154,6 +169,13 @@ export function ForensicsProvider({ children }: { children: ReactNode }) {
     [patchWorkspace],
   );
 
+  const setAgentStatuses = useCallback(
+    (caseId: string, agentStatuses: CaseWorkspace['agentStatuses']) => {
+      patchWorkspace(caseId, { agentStatuses });
+    },
+    [patchWorkspace],
+  );
+
   const addFiles = useCallback(
     (caseId: string, incoming: FileItem[]) => {
       setFiles(caseId, (prev) => [...prev, ...incoming]);
@@ -172,6 +194,30 @@ export function ForensicsProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const resetCase = useCallback((caseId: string) => {
+    clearCaseEntityIndex(caseId);
+    setResults((prev) => {
+      const updated = { ...prev };
+      delete updated[caseId];
+      writeResults(updated);
+      return updated;
+    });
+    setWorkspaces((prev) => {
+      const updated = { ...prev };
+      delete updated[caseId];
+      writeWorkspaces(updated);
+      return updated;
+    });
+  }, []);
+
+  const clearAnalysisCache = useCallback(() => {
+    setResults({});
+    setWorkspaces({});
+    writeResults({});
+    writeWorkspaces({});
+    localStorage.removeItem('vt_entity_store');
+  }, []);
+
   return (
     <ForensicsContext.Provider
       value={{
@@ -181,10 +227,14 @@ export function ForensicsProvider({ children }: { children: ReactNode }) {
         getResult,
         workspaces,
         getWorkspace,
+        getAgentStatuses,
         setFiles,
         setPhase,
+        setAgentStatuses,
         addFiles,
         clearWorkspace,
+        resetCase,
+        clearAnalysisCache,
       }}
     >
       {children}

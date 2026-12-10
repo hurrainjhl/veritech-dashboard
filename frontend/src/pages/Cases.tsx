@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   FolderPlus,
   FolderOpen,
@@ -11,11 +11,17 @@ import {
   Loader2,
   Shield,
   Calendar,
+  Pencil,
+  Trash2,
+  X,
+  Save,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCases } from '../context/CaseContext';
 import { useTheme } from '../context/ThemeContext';
-import { createCase } from '../lib/db';
+import { useForensics } from '../context/ForensicsContext';
+import { useToast } from '../context/ToastContext';
+import { createCase, type CaseRow } from '../lib/db';
 
 const CASE_TYPES = [
   { value: 'Financial Fraud', label: 'Financial Fraud' },
@@ -28,15 +34,32 @@ const CASE_TYPES = [
 
 export function Cases() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { user } = useAuth();
   const { theme } = useTheme();
-  const { cases, loading: listLoading, error: listError, registerCreatedCase, setActiveCaseId } =
-    useCases();
+  const {
+    cases,
+    activeCase,
+    loading: listLoading,
+    error: listError,
+    registerCreatedCase,
+    setActiveCaseId,
+    updateCaseDetails,
+    deleteCase,
+  } = useCases();
+  const { resetCase } = useForensics();
+  const { notify } = useToast();
 
   const isLight = theme === 'light';
-  const [showForm, setShowForm] = useState(cases.length === 0);
+  const [showForm, setShowForm] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [editingCase, setEditingCase] = useState<CaseRow | null>(null);
+  const [editForm, setEditForm] = useState({ case_name: '', description: '' });
+  const [editError, setEditError] = useState<string | null>(null);
+  const [deletingCase, setDeletingCase] = useState<CaseRow | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [savingAction, setSavingAction] = useState(false);
 
   const [formData, setFormData] = useState({
     case_name: '',
@@ -47,6 +70,10 @@ export function Cases() {
     classification: 'Restricted - Level 2',
     description: '',
   });
+
+  useEffect(() => {
+    if (searchParams.get('new') === '1') setShowForm(true);
+  }, [searchParams]);
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
@@ -73,16 +100,70 @@ export function Cases() {
         description: formData.description,
       });
 
+      resetCase(created.id);
       registerCreatedCase(created);
+      notify(`Case ${created.case_name} created successfully.`, 'success');
       navigate(`/cases/${created.id}/evidence`);
     } catch (err: unknown) {
       setSubmitError(
         err instanceof Error
           ? err.message
-          : 'Failed to create case in InsForge. Ensure your InsForge backend and cases table are active.'
+        : 'Failed to create the local case.'
       );
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const openEditDialog = (caseRow: CaseRow) => {
+    setEditingCase(caseRow);
+    setEditForm({
+      case_name: caseRow.case_name,
+      description: caseRow.description ?? '',
+    });
+    setEditError(null);
+  };
+
+  const handleSaveCase = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editingCase) return;
+
+    setSavingAction(true);
+    setEditError(null);
+    try {
+      await updateCaseDetails(editingCase.id, {
+        case_name: editForm.case_name,
+        description: editForm.description,
+      });
+      notify('Case details updated.', 'info');
+      setEditingCase(null);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Unable to update case details.';
+      setEditError(message);
+      notify(message, 'error');
+    } finally {
+      setSavingAction(false);
+    }
+  };
+
+  const handleDeleteCase = async () => {
+    if (!deletingCase) return;
+
+    const wasActive = activeCase?.id === deletingCase.id;
+    setSavingAction(true);
+    setDeleteError(null);
+    try {
+      await deleteCase(deletingCase.id);
+      resetCase(deletingCase.id);
+      notify(`Case ${deletingCase.case_name} deleted.`, 'warning');
+      setDeletingCase(null);
+      if (wasActive) navigate('/');
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Unable to delete this case.';
+      setDeleteError(message);
+      notify(message, 'error');
+    } finally {
+      setSavingAction(false);
     }
   };
 
@@ -109,7 +190,7 @@ export function Cases() {
             Investigation cases
           </h1>
           <p className="text-xs mt-1" style={{ color: '#6b7280' }}>
-            Create a case workspace in InsForge to ingest evidence and build a chain of custody.
+            Create a local case workspace to organize evidence and analysis.
           </p>
         </div>
 
@@ -146,7 +227,7 @@ export function Cases() {
                   Create New Case
                 </h2>
                 <p className="text-xs" style={{ color: '#6b7280' }}>
-                  Inserts a new investigation record into InsForge `cases` and opens the Evidence Workspace.
+                  Creates a browser-local investigation record and opens its Evidence Workspace.
                 </p>
               </div>
             </div>
@@ -381,7 +462,7 @@ export function Cases() {
                 ) : (
                   <>
                     <FolderPlus size={14} />
-                    <span>Create Case & Upload Evidence</span>
+                    <span>Create Case</span>
                     <ArrowRight size={14} />
                   </>
                 )}
@@ -391,7 +472,7 @@ export function Cases() {
         </div>
       )}
 
-      {/* Existing Cases List (from InsForge DB — empty until created) */}
+      {/* Existing local cases */}
       <div className="rounded-xl p-6" style={cardStyle}>
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
@@ -427,7 +508,7 @@ export function Cases() {
         {listLoading ? (
           <div className="py-12 flex items-center justify-center gap-2 text-xs" style={{ color: '#6b7280' }}>
             <Loader2 size={16} className="animate-spin" />
-            <span>Loading cases from InsForge...</span>
+            <span>Loading local cases...</span>
           </div>
         ) : cases.length === 0 ? (
           <div className="py-12 text-center">
@@ -447,12 +528,13 @@ export function Cases() {
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-border text-[10px] uppercase tracking-wider" style={{ color: '#6b7280' }}>
-                  <th className="py-2.5 pr-4 font-semibold">Case</th>
+                  <th className="py-2.5 pr-4 font-semibold">Case Name</th>
+                  <th className="py-2.5 pr-4 font-semibold">Case ID</th>
                   <th className="py-2.5 pr-4 font-semibold">Type</th>
                   <th className="py-2.5 pr-4 font-semibold">Lead Analyst</th>
-                  <th className="py-2.5 pr-4 font-semibold">Opened</th>
+                  <th className="py-2.5 pr-4 font-semibold">Date Created</th>
                   <th className="py-2.5 pr-4 font-semibold">Status</th>
-                  <th className="py-2.5 text-right font-semibold">Action</th>
+                  <th className="py-2.5 text-right font-semibold">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -465,9 +547,12 @@ export function Cases() {
                       >
                         {c.case_name}
                       </div>
-                      <div className="text-[11px] font-mono" style={{ color: '#6b7280' }}>
-                        {c.case_number || c.id.slice(0, 8)}
-                      </div>
+                    </td>
+                    <td className="py-3 pr-4">
+                      <div className="font-mono text-[11px]" style={{ color: '#9ca3af' }}>{c.id}</div>
+                      {c.case_number && (
+                        <div className="font-mono text-[10px]" style={{ color: '#6b7280' }}>{c.case_number}</div>
+                      )}
                     </td>
                     <td className="py-3 pr-4" style={{ color: '#9ca3af' }}>
                       {c.case_type}
@@ -522,6 +607,29 @@ export function Cases() {
                           Open evidence
                           <ArrowRight size={12} />
                         </button>
+                        <button
+                          type="button"
+                          aria-label={`Edit ${c.case_name}`}
+                          title="Edit case"
+                          onClick={() => openEditDialog(c)}
+                          className="inline-flex items-center justify-center rounded-lg border p-2 transition hover:bg-surface-2"
+                          style={{ borderColor: 'var(--color-border)', color: 'var(--color-foreground)' }}
+                        >
+                          <Pencil size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Delete ${c.case_name}`}
+                          title="Delete case"
+                          onClick={() => {
+                            setDeletingCase(c);
+                            setDeleteError(null);
+                          }}
+                          className="inline-flex items-center justify-center rounded-lg border p-2 text-red-400 transition hover:bg-red-500/10"
+                          style={{ borderColor: 'var(--color-border)' }}
+                        >
+                          <Trash2 size={14} />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -531,6 +639,115 @@ export function Cases() {
           </div>
         )}
       </div>
+
+      {editingCase && (
+        <div className="fixed inset-0 z-[3000] flex items-center justify-center bg-black/70 p-4">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-case-title"
+            className="w-full max-w-lg rounded-xl border p-5 shadow-2xl"
+            style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}
+          >
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <h2 id="edit-case-title" className="text-lg font-semibold text-foreground">Edit Case</h2>
+                <p className="mt-1 text-xs text-muted-foreground">Changes are saved in this browser.</p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close edit case dialog"
+                onClick={() => setEditingCase(null)}
+                className="rounded p-2 text-muted-foreground hover:bg-surface-2"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleSaveCase} className="space-y-4">
+              <label className="block text-xs font-medium text-muted-foreground">
+                Case Name
+                <input
+                  autoFocus
+                  required
+                  value={editForm.case_name}
+                  onChange={(event) => setEditForm((form) => ({ ...form, case_name: event.target.value }))}
+                  className="mt-1 w-full rounded-lg border px-3 py-2.5 text-sm text-foreground outline-none focus:ring-2 focus:ring-amber-400/50"
+                  style={inputStyle}
+                />
+              </label>
+              <label className="block text-xs font-medium text-muted-foreground">
+                Case Description / Details
+                <textarea
+                  rows={4}
+                  value={editForm.description}
+                  onChange={(event) => setEditForm((form) => ({ ...form, description: event.target.value }))}
+                  className="mt-1 w-full resize-y rounded-lg border px-3 py-2.5 text-sm text-foreground outline-none focus:ring-2 focus:ring-amber-400/50"
+                  style={inputStyle}
+                />
+              </label>
+              {editError && <p role="alert" className="text-xs text-red-400">{editError}</p>}
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={savingAction}
+                  onClick={() => setEditingCase(null)}
+                  className="rounded-lg border px-3 py-2 text-xs text-muted-foreground disabled:opacity-50"
+                  style={{ borderColor: 'var(--color-border)' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingAction}
+                  className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-black disabled:opacity-50"
+                  style={{ background: 'var(--color-gold)' }}
+                >
+                  {savingAction ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {deletingCase && (
+        <div className="fixed inset-0 z-[3000] flex items-center justify-center bg-black/70 p-4">
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-case-title"
+            className="w-full max-w-md rounded-xl border p-5 shadow-2xl"
+            style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}
+          >
+            <h2 id="delete-case-title" className="text-lg font-semibold text-foreground">Delete case?</h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Are you sure you want to delete {deletingCase.case_name}? This action cannot be undone.
+            </p>
+            {deleteError && <p role="alert" className="mt-3 text-xs text-red-400">{deleteError}</p>}
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={savingAction}
+                onClick={() => setDeletingCase(null)}
+                className="rounded-lg border px-3 py-2 text-xs text-muted-foreground disabled:opacity-50"
+                style={{ borderColor: 'var(--color-border)' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={savingAction}
+                onClick={() => void handleDeleteCase()}
+                className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+              >
+                {savingAction ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+                Delete Case
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

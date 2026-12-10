@@ -16,6 +16,7 @@ import { useAuth } from '../context/AuthContext';
 import { useCases } from '../context/CaseContext';
 import { useTheme } from '../context/ThemeContext';
 import { useForensics } from '../context/ForensicsContext';
+import { useToast } from '../context/ToastContext';
 import { parseEvidence, parseFolderEvidence } from '../lib/forensics';
 import { readFileAsBinaryBlob } from '../lib/folderReader';
 import { api } from '../services/api';
@@ -51,6 +52,7 @@ export function EvidenceUpload() {
   const { cases, activeCase, setActiveCaseId } = useCases();
   const { theme } = useTheme();
   const { saveResult } = useForensics();
+  const { notify, dismiss } = useToast();
   const isLight = theme === 'light';
 
   const effectiveCaseId = routeCaseId || activeCase?.id || null;
@@ -111,6 +113,7 @@ export function EvidenceUpload() {
     if (fileList.length === 1) {
       const file = fileList[0];
       const tempId = `${file.name}-${Date.now()}-${Math.random()}`;
+      const processingToastId = notify('Processing 1 file... Please wait.', 'loading');
       setPendingUploads((prev) => [
         { tempId, name: file.name, size: file.size, state: 'uploading' },
         ...prev,
@@ -138,11 +141,21 @@ export function EvidenceUpload() {
         const analyzed: EvidenceRow = { ...created, status: 'Analyzed', parsed_at: new Date().toISOString() };
         setPendingUploads((prev) => prev.filter((item) => item.tempId !== tempId));
         setEvidenceList((prev) => [analyzed, ...prev]);
+        dismiss(processingToastId);
+        notify(
+          `Evidence processed! Found ${parsed.entities.length} entities and ${parsed.crossCaseAlerts.length} alerts.`,
+          'success',
+        );
+        if (parsed.crossCaseAlerts.length > 0) {
+          notify('High Priority: Shared entity found in previous investigations!', 'warning');
+        }
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : `Processing failed for ${file.name}`;
         setPendingUploads((prev) =>
           prev.map((item) => item.tempId === tempId ? { ...item, state: 'error', errorMessage: message } : item)
         );
+        dismiss(processingToastId);
+        notify(message, 'error');
       }
       return;
     }
@@ -150,6 +163,10 @@ export function EvidenceUpload() {
     // Multiple files (folder): register each, then parse together
     const tempId = `folder-${Date.now()}`;
     const label = `${fileList.length} files`;
+    const processingToastId = notify(
+      `Processing ${fileList.length} files... Please wait.`,
+      'loading',
+    );
     setPendingUploads((prev) => [
       { tempId, name: label, size: fileList.reduce((s, f) => s + f.size, 0), state: 'uploading' },
       ...prev,
@@ -182,11 +199,21 @@ export function EvidenceUpload() {
       const analyzedRows = rows.map((r) => ({ ...r, status: 'Analyzed' as const, parsed_at: new Date().toISOString() }));
       setPendingUploads((prev) => prev.filter((item) => item.tempId !== tempId));
       setEvidenceList((prev) => [...analyzedRows, ...prev]);
+      dismiss(processingToastId);
+      notify(
+        `Evidence processed! Found ${parsed.entities.length} entities and ${parsed.crossCaseAlerts.length} alerts.`,
+        'success',
+      );
+      if (parsed.crossCaseAlerts.length > 0) {
+        notify('High Priority: Shared entity found in previous investigations!', 'warning');
+      }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Folder processing failed';
       setPendingUploads((prev) =>
         prev.map((item) => item.tempId === tempId ? { ...item, state: 'error', errorMessage: message } : item)
       );
+      dismiss(processingToastId);
+      notify(message, 'error');
     }
   };
 

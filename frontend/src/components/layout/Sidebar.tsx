@@ -13,6 +13,7 @@ import {
   ChevronDown,
   HardDrive,
   LogOut,
+  BarChart3,
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
@@ -48,7 +49,8 @@ export function Sidebar() {
     { path: evidencePath, matchPrefix: '/evidence', icon: Upload, label: 'Evidence' },
     { path: entitiesPath, icon: Users, label: 'Entities' },
     { path: graphPath, matchPrefix: '/graphs', icon: Network, label: 'Graphs' },
-    { path: '/cases', matchPrefix: '/reports', icon: FileText, label: 'Reports' },
+    { path: '/reports', icon: FileText, label: 'Reports' },
+    { path: '/analytics', icon: BarChart3, label: 'Analytics' },
   ];
 
   const caseToolsNav = [
@@ -120,6 +122,7 @@ export function Sidebar() {
                 color: isLight ? '#111827' : 'var(--color-foreground)',
               }}
             >
+              {!activeCase && <option value="">No active case</option>}
               {cases.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.case_name}
@@ -264,7 +267,7 @@ export function Sidebar() {
       {/* Settings Link */}
       <div className="px-3 pb-2">
         <Link
-          to="/cases"
+          to="/settings"
           className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition"
           style={{ color: '#6b7280' }}
         >

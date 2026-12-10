@@ -1,126 +1,174 @@
-/**
- * KnowledgeGraph — upgraded entity-relationship visualisation.
- *
- * Uses @xyflow/react (already installed).
- * Improvements over the previous version:
- *  - Custom node renderer with permanent labels, icons, and glow
- *  - Thick animated edges with inline relationship-type labels
- *  - Node hover highlights (via selectedNode state + style injection)
- *  - Directional arrows on every edge
- *  - Fullscreen toggle via FullscreenWrapper
- *  - Sidebar shows entity breakdown and minimap key
- */
-
-import { useCallback, useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import {
-  ReactFlow,
-  Node,
-  Edge,
   Background,
   Controls,
-  MiniMap,
-  useNodesState,
-  useEdgesState,
+  Edge,
+  Handle,
   MarkerType,
-  NodeMouseHandler,
+  MiniMap,
+  Node,
+  NodeProps,
+  Position,
+  ReactFlow,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
-  Network,
-  Users,
-  Smartphone,
-  MapPin,
   Building2,
-  Mail,
-  Hash,
+  Clock3,
   Globe,
-  Wifi,
-  RefreshCw,
+  Hash,
+  Mail,
+  MapPin,
+  Network,
+  Smartphone,
+  Users,
+  Wallet,
+  type LucideIcon,
 } from 'lucide-react';
 import { useForensics } from '../context/ForensicsContext';
 import { useCases } from '../context/CaseContext';
 import { FullscreenWrapper } from '../components/common/FullscreenWrapper';
 
-// ─── Colour palette ───────────────────────────────────────────────────────────
-
-const GC: Record<string, { bg: string; border: string; text: string; glow: string }> = {
-  case:     { bg: '#1a1a2e', border: '#e8b84b', text: '#e8b84b', glow: 'rgba(232,184,75,0.4)' },
-  email:    { bg: '#0f1e3a', border: '#3b82f6', text: '#93c5fd', glow: 'rgba(59,130,246,0.35)' },
-  ip:       { bg: '#2a1010', border: '#ef4444', text: '#fca5a5', glow: 'rgba(239,68,68,0.35)' },
-  phone:    { bg: '#0f2a1a', border: '#22c55e', text: '#86efac', glow: 'rgba(34,197,94,0.35)' },
-  wallet:   { bg: '#2a1f0a', border: '#f59e0b', text: '#fcd34d', glow: 'rgba(245,158,11,0.35)' },
-  person:   { bg: '#1f1030', border: '#a855f7', text: '#d8b4fe', glow: 'rgba(168,85,247,0.35)' },
-  url:      { bg: '#051a2a', border: '#06b6d4', text: '#67e8f9', glow: 'rgba(6,182,212,0.35)' },
-  hash:     { bg: '#181818', border: '#6b7280', text: '#d1d5db', glow: 'rgba(107,114,128,0.25)' },
-  datetime: { bg: '#120f2a', border: '#8b5cf6', text: '#c4b5fd', glow: 'rgba(139,92,246,0.35)' },
-  location: { bg: '#082a28', border: '#14b8a6', text: '#5eead4', glow: 'rgba(20,184,166,0.35)' },
-  unknown:  { bg: '#141414', border: '#374151', text: '#9ca3af', glow: 'rgba(55,65,81,0.2)'   },
+type GraphNodeData = {
+  label: string;
+  group: string;
+  isHub: boolean;
+  isRoot: boolean;
+  dimmed: boolean;
+  focused: boolean;
 };
 
-function nodeStyle(group: string, isHub: boolean, hovered: boolean) {
-  const c = GC[group] ?? GC.unknown;
-  return {
-    background: c.bg,
-    border: `${hovered ? 3 : 2}px solid ${c.border}`,
-    color: c.text,
-    borderRadius: isHub ? '10px' : '50%',
-    fontSize: isHub ? '11px' : '10px',
-    fontWeight: isHub ? '700' : '500',
-    padding: isHub ? '8px 14px' : '8px',
-    minWidth: isHub ? '120px' : '90px',
-    textAlign: 'center' as const,
-    boxShadow: hovered
-      ? `0 0 20px ${c.glow}, 0 0 6px ${c.border}`
-      : `0 0 10px ${c.glow}`,
-    transition: 'box-shadow 0.15s, border-width 0.1s',
-    cursor: 'pointer',
-  };
+type ForensicsNode = Node<GraphNodeData, 'forensics'>;
+
+const GROUPS: Record<string, { accent: string; icon: LucideIcon; label: string }> = {
+  case: { accent: '#f5b041', icon: Building2, label: 'Case Evidence' },
+  email: { accent: '#38bdf8', icon: Mail, label: 'Email' },
+  ip: { accent: '#22d3ee', icon: Globe, label: 'IP Address' },
+  phone: { accent: '#67e8f9', icon: Smartphone, label: 'Phone Number' },
+  wallet: { accent: '#a3a3a3', icon: Wallet, label: 'Crypto Wallet' },
+  person: { accent: '#f5b041', icon: Users, label: 'Name / Person' },
+  url: { accent: '#22d3ee', icon: Globe, label: 'URL' },
+  hash: { accent: '#9ca3af', icon: Hash, label: 'File Hash' },
+  datetime: { accent: '#a3a3a3', icon: Clock3, label: 'Date / Time' },
+  location: { accent: '#67e8f9', icon: MapPin, label: 'GPS Location' },
+  unknown: { accent: '#9ca3af', icon: Network, label: 'Other' },
+};
+
+function ForensicsNodeView({ data }: NodeProps<ForensicsNode>) {
+  const group = GROUPS[data.group] ?? GROUPS.unknown;
+  const Icon = group.icon;
+  const isPrimary = data.isRoot || data.isHub;
+
+  return (
+    <div
+      title={data.label}
+      className="relative flex items-center gap-2.5 rounded-xl border px-3 py-2.5 transition-all duration-150"
+      style={{
+        width: data.isRoot ? 210 : data.isHub ? 190 : 220,
+        minHeight: 58,
+        background: data.isRoot ? '#201b10' : '#101722',
+        borderColor: data.focused ? group.accent : `${group.accent}88`,
+        boxShadow: data.focused ? `0 0 24px ${group.accent}70` : `0 0 12px ${group.accent}22`,
+        opacity: data.dimmed ? 0.18 : 1,
+        transform: data.focused ? 'scale(1.04)' : undefined,
+      }}
+    >
+      <Handle type="target" position={Position.Top} className="!invisible !h-1 !w-1" />
+      <span
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
+        style={{ color: group.accent, background: `${group.accent}1c` }}
+      >
+        <Icon size={17} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span
+          className="block text-[9px] font-semibold uppercase tracking-[0.12em]"
+          style={{ color: group.accent }}
+        >
+          {isPrimary ? (data.isRoot ? 'Evidence source' : group.label) : group.label}
+        </span>
+        <span className="mt-0.5 block break-all text-[11px] leading-snug text-slate-100">
+          {data.label}
+        </span>
+      </span>
+      <Handle type="source" position={Position.Bottom} className="!invisible !h-1 !w-1" />
+    </div>
+  );
 }
 
-function edgeStyle(hovered: boolean) {
-  return {
-    stroke: hovered ? '#e8b84b' : '#4b5563',
-    strokeWidth: hovered ? 3 : 2,
-  };
-}
-
-// ─── Legend items ─────────────────────────────────────────────────────────────
-
-const LEGEND = [
-  { group: 'case',     label: 'Case Root',      icon: Building2 },
-  { group: 'email',    label: 'Email',          icon: Mail      },
-  { group: 'ip',       label: 'IP Address',     icon: Wifi      },
-  { group: 'phone',    label: 'Phone Number',   icon: Smartphone },
-  { group: 'wallet',   label: 'Crypto Wallet',  icon: Hash      },
-  { group: 'person',   label: 'Name / Person',  icon: Users     },
-  { group: 'url',      label: 'URL',            icon: Globe     },
-  { group: 'hash',     label: 'File Hash',      icon: Hash      },
-  { group: 'datetime', label: 'Date / Time',    icon: MapPin    },
-  { group: 'location', label: 'GPS Location',   icon: MapPin    },
-];
-
-// ─── Graph builder ────────────────────────────────────────────────────────────
+const nodeTypes = { forensics: ForensicsNodeView };
 
 function buildNodes(
   graphNodes: { id: string; label: string; group: string }[],
+  graphLinks: { source: string; target: string; label: string }[],
   hoveredId: string | null,
-): Node[] {
-  return graphNodes.map((n, i) => {
-    const isHub     = n.id.startsWith('hub-');
-    const isCentral = n.id === 'node-case';
-    const angle  = (i / graphNodes.length) * 2 * Math.PI;
-    const radius = isCentral ? 0 : isHub ? 180 : 360;
-    const hovered = hoveredId === n.id;
+): ForensicsNode[] {
+  const hubs = graphNodes.filter((node) => node.id.startsWith('hub-'));
+  const root = graphNodes.find((node) => node.id === 'node-case');
+  const hubPositions = new Map<string, { x: number; y: number }>();
+  const sourceLinks = new Map<string, string>();
+
+  graphLinks.forEach((link) => sourceLinks.set(link.target, link.source));
+  hubs.forEach((hub, index) => {
+    hubPositions.set(hub.id, {
+      x: (index - (hubs.length - 1) / 2) * 340,
+      y: 210,
+    });
+  });
+
+  const membersByHub = new Map<string, string[]>();
+  graphNodes.forEach((node) => {
+    if (node.id === root?.id || node.id.startsWith('hub-')) return;
+    const hubId = sourceLinks.get(node.id);
+    if (!hubId) return;
+    const members = membersByHub.get(hubId) ?? [];
+    members.push(node.id);
+    membersByHub.set(hubId, members);
+  });
+
+  const visibleNeighbors = new Set<string>();
+  if (hoveredId) {
+    visibleNeighbors.add(hoveredId);
+    graphLinks.forEach((link) => {
+      if (link.source === hoveredId) visibleNeighbors.add(link.target);
+      if (link.target === hoveredId) visibleNeighbors.add(link.source);
+    });
+  }
+
+  const memberPositions = new Map<string, { x: number; y: number }>();
+  membersByHub.forEach((members, hubId) => {
+    const hubPosition = hubPositions.get(hubId);
+    if (!hubPosition) return;
+    members.forEach((id, index) => {
+      memberPositions.set(id, {
+        x: hubPosition.x + (index % 2 === 0 ? -116 : 116),
+        y: 390 + Math.floor(index / 2) * 148,
+      });
+    });
+  });
+
+  return graphNodes.map((node) => {
+    const isRoot = node.id === 'node-case';
+    const isHub = node.id.startsWith('hub-');
+    const position = isRoot
+      ? { x: 0, y: -40 }
+      : hubPositions.get(node.id) ?? memberPositions.get(node.id) ?? { x: 0, y: 390 };
+    const focused = hoveredId === node.id || visibleNeighbors.has(node.id);
+
     return {
-      id: n.id,
-      type: 'default',
-      position: {
-        x: 500 + radius * Math.cos(angle),
-        y: 320 + radius * Math.sin(angle),
+      id: node.id,
+      type: 'forensics',
+      position,
+      draggable: false,
+      data: {
+        label: node.label,
+        group: node.group,
+        isHub,
+        isRoot,
+        focused,
+        dimmed: Boolean(hoveredId && !focused),
       },
-      data: { label: n.label, group: n.group },
-      style: nodeStyle(n.group, isHub || isCentral, hovered),
     };
   });
 }
@@ -129,79 +177,60 @@ function buildEdges(
   graphLinks: { source: string; target: string; label: string }[],
   hoveredId: string | null,
 ): Edge[] {
-  return graphLinks.map((l, i) => {
-    const id = `edge-${i}`;
-    const hovered = hoveredId === id;
-    const isContains = l.label === 'contains';
+  return graphLinks.map((link, index) => {
+    const connected = hoveredId === link.source || hoveredId === link.target;
+    const dimmed = Boolean(hoveredId && !connected);
     return {
-      id,
-      source: l.source,
-      target: l.target,
-      label: l.label,
-      type: 'smoothstep',
-      animated: isContains,
-      style: edgeStyle(hovered),
-      labelStyle: {
-        fill: '#9ca3af',
-        fontSize: 9,
-        fontWeight: 600,
-        background: 'transparent',
+      id: `edge-${index}`,
+      source: link.source,
+      target: link.target,
+      label: link.label,
+      type: 'default',
+      animated: !dimmed && link.label === 'contains',
+      style: {
+        stroke: connected ? '#f5b041' : '#667085',
+        strokeWidth: connected ? 2.5 : 1.5,
+        opacity: dimmed ? 0.08 : 0.72,
       },
-      labelBgStyle: { fill: 'rgba(13,13,18,0.85)', rx: 3 },
+      labelStyle: { fill: '#cbd5e1', fontSize: 9, fontWeight: 600 },
+      labelBgStyle: { fill: '#101722', fillOpacity: 0.9 },
       labelBgPadding: [4, 2] as [number, number],
       markerEnd: {
         type: MarkerType.ArrowClosed,
-        color: hovered ? '#e8b84b' : '#4b5563',
-        width: 16,
-        height: 16,
+        color: connected ? '#f5b041' : '#667085',
+        width: 15,
+        height: 15,
       },
     };
   });
 }
 
-// ─── Main component ───────────────────────────────────────────────────────────
+const LEGEND = Object.entries(GROUPS).filter(([group]) => group !== 'case' && group !== 'unknown');
 
 export function KnowledgeGraph() {
   const { id } = useParams<{ id: string }>();
   const { activeCase } = useCases();
-  const { getResult }  = useForensics();
-
+  const { results } = useForensics();
   const caseId = id ?? activeCase?.id ?? 'offline-default';
-  const result = getResult(caseId);
-
-  const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
-  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+  const result = results[caseId] ?? null;
   const [hoveredNode, setHoveredNode] = useState<string | null>(null);
-  const [hoveredEdge, setHoveredEdge] = useState<string | null>(null);
   const [selectedNode, setSelectedNode] = useState<Node | null>(null);
+  const [fitKey, setFitKey] = useState(0);
 
-  const rebuild = useCallback(() => {
-    if (!result) {
-      setNodes([]);
-      setEdges([]);
-      return;
-    }
-    setNodes(buildNodes(result.graphNodes, hoveredNode));
-    setEdges(buildEdges(result.graphLinks, hoveredEdge));
-  }, [result, hoveredNode, hoveredEdge, setNodes, setEdges]);
-
-  useEffect(() => { rebuild(); }, [rebuild]);
-
-  const onNodeMouseEnter: NodeMouseHandler = useCallback((_e, node) => {
-    setHoveredNode(node.id);
-  }, []);
-  const onNodeMouseLeave: NodeMouseHandler = useCallback(() => {
-    setHoveredNode(null);
-  }, []);
-  const onNodeClick: NodeMouseHandler = useCallback((_e, node) => {
-    setSelectedNode((prev) => prev?.id === node.id ? null : node);
-  }, []);
+  const nodes = useMemo(
+    () => result ? buildNodes(result.graphNodes, result.graphLinks, hoveredNode) : [],
+    [result, hoveredNode],
+  );
+  const edges = useMemo(
+    () => result ? buildEdges(result.graphLinks, hoveredNode) : [],
+    [result, hoveredNode],
+  );
 
   const graphContent = (isFullscreen: boolean) => (
-    <div className="w-full h-full" style={{ background: '#0a0a10' }}>
+    <div className="h-full w-full" style={{ background: '#080d15' }}>
       {nodes.length === 0 ? (
-        <div className="flex h-full items-center justify-center flex-col gap-4">
-          <Network size={40} style={{ color: '#374151' }} />
+        <div className="flex h-full flex-col items-center justify-center gap-4">
+          <Network size={40} style={{ color: '#475569' }} />
           <p className="text-sm text-muted-foreground">No graph data yet.</p>
           <Link to="/" className="text-sm font-semibold" style={{ color: 'var(--color-gold)' }}>
             Process evidence on the Dashboard →
@@ -209,26 +238,24 @@ export function KnowledgeGraph() {
         </div>
       ) : (
         <ReactFlow
+          key={fitKey}
           nodes={nodes}
           edges={edges}
-          onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
-          onNodeMouseEnter={onNodeMouseEnter}
-          onNodeMouseLeave={onNodeMouseLeave}
-          onNodeClick={onNodeClick}
-          onEdgeMouseEnter={(_event, edge) => setHoveredEdge(edge.id)}
-          onEdgeMouseLeave={() => setHoveredEdge(null)}
+          nodeTypes={nodeTypes}
           fitView
-          fitViewOptions={{ padding: isFullscreen ? 0.15 : 0.2 }}
+          fitViewOptions={{ padding: isFullscreen ? 0.15 : 0.2, maxZoom: 1.1 }}
           colorMode="dark"
-          style={{ background: '#0a0a10', width: '100%', height: '100%' }}
+          style={{ background: '#080d15', width: '100%', height: '100%' }}
           nodesConnectable={false}
-          elevateEdgesOnSelect
+          nodesDraggable={false}
+          onNodeMouseEnter={(_event, node) => setHoveredNode(node.id)}
+          onNodeMouseLeave={() => setHoveredNode(null)}
+          onNodeClick={(_event, node) => setSelectedNode((current) => current?.id === node.id ? null : node)}
         >
-          <Background color="#1a1f2e" gap={24} size={1} />
+          <Background color="#1e293b" gap={28} size={1} />
           <Controls style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }} />
           <MiniMap
-            nodeColor={(n) => GC[(n.data as { group?: string })?.group ?? 'unknown']?.border ?? '#374151'}
+            nodeColor={(node) => GROUPS[(node.data as GraphNodeData).group]?.accent ?? '#64748b'}
             style={{ background: 'var(--color-surface-2)', border: '1px solid var(--color-border)' }}
           />
         </ReactFlow>
@@ -236,89 +263,63 @@ export function KnowledgeGraph() {
     </div>
   );
 
+  const selectedData = selectedNode?.data as GraphNodeData | undefined;
+  const selectedGroup = GROUPS[selectedData?.group ?? 'unknown'] ?? GROUPS.unknown;
+
   return (
     <div className="space-y-6 animate-fadein">
-      {/* Page header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-foreground tracking-tight">Knowledge Graph</h1>
-          <p className="text-sm text-muted-foreground mt-1 flex items-center gap-2">
+          <h1 className="text-3xl font-bold tracking-tight text-foreground">Knowledge Graph</h1>
+          <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
             <Network size={14} />
-            Entity relationship map · Case #{caseId.slice(0, 8)}
-            {result && (
-              <span className="text-muted-foreground">
-                · {nodes.length} nodes · {edges.length} edges
-              </span>
-            )}
+            Evidence entity map · Case #{caseId.slice(0, 8)}
+            {result && <span>· {nodes.length} nodes · {edges.length} edges</span>}
           </p>
         </div>
         {result && (
           <button
             type="button"
-            onClick={rebuild}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs transition-opacity hover:opacity-70"
-            style={{ borderColor: 'var(--color-border)', color: '#6b7280' }}
+            onClick={() => { setHoveredNode(null); setSelectedNode(null); setFitKey((key) => key + 1); }}
+            className="rounded-lg border px-3 py-1.5 text-xs transition-opacity hover:opacity-70"
+            style={{ borderColor: 'var(--color-border)', color: '#94a3b8' }}
           >
-            <RefreshCw size={12} /> Redraw
+            Recenter graph
           </button>
         )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-5">
-        {/* Graph (3 cols) */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-4">
         <div className="lg:col-span-3">
           <FullscreenWrapper
             title="Knowledge Graph"
-            subtitle={result ? `${nodes.length} nodes · ${edges.length} edges · ${result.riskLevel} risk` : 'No data'}
+            subtitle={result ? `${nodes.length} nodes · ${edges.length} evidence groupings · ${result.riskLevel} risk` : 'No data'}
             normalHeight={620}
           >
             {({ isFullscreen }) => graphContent(isFullscreen)}
           </FullscreenWrapper>
         </div>
 
-        {/* Sidebar (1 col) */}
         <div className="space-y-4">
-          {/* Selected node detail */}
-          {selectedNode && (
-            <div
-              className="rounded-xl border p-4"
-              style={{ background: 'var(--color-surface)', borderColor: GC[(selectedNode.data as { group?: string })?.group ?? 'unknown']?.border + '50' }}
-            >
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                  Selected Node
-                </span>
-                <button type="button" onClick={() => setSelectedNode(null)} className="text-muted-foreground hover:text-foreground text-xs">×</button>
+          {selectedData && (
+            <div className="rounded-xl border p-4" style={{ background: 'var(--color-surface)', borderColor: `${selectedGroup.accent}70` }}>
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Selected Node</span>
+                <button type="button" onClick={() => setSelectedNode(null)} className="text-xs text-muted-foreground hover:text-foreground">×</button>
               </div>
-              <p className="text-sm font-semibold text-foreground break-all">
-                {String(selectedNode.data.label)}
-              </p>
-              <div className="mt-2">
-                <span
-                  className="text-[10px] font-bold px-2 py-0.5 rounded"
-                  style={{
-                    background: GC[(selectedNode.data as { group?: string })?.group ?? 'unknown']?.border + '20',
-                    color: GC[(selectedNode.data as { group?: string })?.group ?? 'unknown']?.border,
-                  }}
-                >
-                  {(selectedNode.data as { group?: string })?.group ?? 'unknown'}
-                </span>
-              </div>
+              <p className="break-all text-sm font-semibold text-foreground">{selectedData.label}</p>
+              <span className="mt-2 inline-block rounded px-2 py-0.5 text-[10px] font-bold" style={{ background: `${selectedGroup.accent}20`, color: selectedGroup.accent }}>
+                {selectedGroup.label}
+              </span>
             </div>
           )}
 
-          {/* Stats */}
           {result && (
-            <div
-              className="rounded-xl border p-4 space-y-2"
-              style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}
-            >
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
-                Graph Stats
-              </p>
+            <div className="space-y-2 rounded-xl border p-4" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+              <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Graph Stats</p>
               {[
-                { label: 'Nodes',    value: nodes.length          },
-                { label: 'Edges',    value: edges.length          },
+                { label: 'Nodes', value: nodes.length },
+                { label: 'Edges', value: edges.length },
                 { label: 'Entities', value: result.entities.length },
               ].map(({ label, value }) => (
                 <div key={label} className="flex justify-between text-sm">
@@ -326,47 +327,34 @@ export function KnowledgeGraph() {
                   <span className="font-semibold text-foreground">{value}</span>
                 </div>
               ))}
-              <div className="flex justify-between text-sm pt-1 border-t" style={{ borderColor: 'var(--color-border)' }}>
+              <div className="flex justify-between border-t pt-2 text-sm" style={{ borderColor: 'var(--color-border)' }}>
                 <span className="text-muted-foreground">Risk</span>
-                <span
-                  className="font-bold text-xs"
-                  style={{
-                    color:
-                      result.riskLevel === 'Critical' ? '#dc2626' :
-                      result.riskLevel === 'High'     ? '#ef4444' :
-                      result.riskLevel === 'Medium'   ? '#f59e0b' : '#22c55e',
-                  }}
-                >
+                <span className="text-xs font-bold" style={{ color: result.riskLevel === 'Critical' || result.riskLevel === 'High' ? '#ef4444' : result.riskLevel === 'Medium' ? '#f59e0b' : '#22c55e' }}>
                   {result.riskLevel}
                 </span>
               </div>
             </div>
           )}
 
-          {/* Legend */}
-          <div
-            className="rounded-xl border p-4"
-            style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}
-          >
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
-              Entity Types
-            </p>
+          <div className="rounded-xl border p-4" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Entity Types</p>
             <div className="space-y-2">
-              {LEGEND.map(({ group, label, icon: Icon }) => {
-                const c = GC[group];
+              {LEGEND.map(([group, item]) => {
+                const Icon = item.icon;
                 return (
                   <div key={group} className="flex items-center gap-2.5">
-                    <div
-                      className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0"
-                      style={{ background: c.bg, border: `1px solid ${c.border}`, color: c.text }}
-                    >
-                      <Icon size={12} />
-                    </div>
-                    <span className="text-xs text-foreground">{label}</span>
+                    <span className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ color: item.accent, background: `${item.accent}1c` }}>
+                      <Icon size={13} />
+                    </span>
+                    <span className="text-xs text-foreground">{item.label}</span>
                   </div>
                 );
               })}
             </div>
+          </div>
+
+          <div className="rounded-xl border p-3 text-xs text-slate-300" style={{ background: 'rgba(59,130,246,0.05)', borderColor: 'rgba(59,130,246,0.2)' }}>
+            Hover a node to highlight its direct connections. Edges show evidence grouping, not a verified real-world relationship.
           </div>
         </div>
       </div>

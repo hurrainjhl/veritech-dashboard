@@ -16,7 +16,7 @@ import { useParams, Link } from 'react-router-dom'
 import { useRef, useState } from 'react'
 import { useForensics } from '../context/ForensicsContext'
 import { useCases } from '../context/CaseContext'
-import type { TimelineEvent } from '../lib/forensics'
+import { getEvidenceTimeline, type TimelineEvent } from '../lib/forensics'
 import {
   UploadCloud,
   FileText,
@@ -212,6 +212,7 @@ export function CaseTimeline() {
 
   const caseId = id ?? activeCase?.id ?? 'offline-default'
   const result = getResult(caseId)
+  const events = result ? getEvidenceTimeline(result.entities) : []
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const [canScrollLeft, setCanScrollLeft]   = useState(false)
@@ -229,7 +230,7 @@ export function CaseTimeline() {
     setTimeout(updateScrollState, 350)
   }
 
-  if (!result || result.timeline.length === 0) {
+  if (!result || events.length === 0) {
     return (
       <div className="space-y-6 animate-fadein">
         <TimelineHeader caseId={caseId} />
@@ -238,7 +239,7 @@ export function CaseTimeline() {
           style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}
         >
           <Clock size={40} style={{ color: '#374151' }} />
-          <p className="text-sm text-muted-foreground">No timeline data yet.</p>
+          <p className="text-sm text-muted-foreground">No evidence timestamps were found.</p>
           <Link
             to="/"
             className="text-sm font-semibold"
@@ -250,8 +251,6 @@ export function CaseTimeline() {
       </div>
     )
   }
-
-  const events = result.timeline
 
   // Build date labels: group events by date and show a marker at the first
   // event of each unique date.

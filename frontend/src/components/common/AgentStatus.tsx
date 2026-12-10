@@ -1,21 +1,23 @@
-import { useEffect, useState } from 'react'
 import { Check, Loader2, Circle } from 'lucide-react'
 
 export const AGENTS = [
-  { name: 'Entity Extraction',          delayMs: 0    },
-  { name: 'Timeline Construction',      delayMs: 400  },
-  { name: 'Communication Analysis',     delayMs: 800  },
-  { name: 'Location Analysis',          delayMs: 1200 },
-  { name: 'Financial Analysis',         delayMs: 1600 },
-  { name: 'Steganography Detection',    delayMs: 2000 },
-  { name: 'Encrypted File Detection',   delayMs: 2400 },
-  { name: 'Vault Application Detection',delayMs: 2800 },
+  { name: 'Entity Extraction' },
+  { name: 'Timeline Reconstruction' },
+  { name: 'Communication Analysis' },
+  { name: 'Location Analysis' },
+  { name: 'Financial Analysis' },
+  { name: 'Steganography Analysis' },
+  { name: 'Encrypted File Analysis' },
+  { name: 'Vault App Analysis' },
 ]
 
 type Phase = 'idle' | 'processing' | 'completed'
-type AgentState = 'idle' | 'processing' | 'completed'
+type AgentState = 'idle' | 'processing' | 'completed' | 'failed'
 
 function StatusBadge({ state }: { state: AgentState }) {
+  if (state === 'failed') {
+    return <span className="text-xs font-medium text-red-400">Failed</span>
+  }
   if (state === 'processing') {
     return (
       <span className="flex items-center gap-1.5 text-xs font-medium" style={{ color: 'var(--color-gold)' }}>
@@ -42,51 +44,16 @@ function StatusBadge({ state }: { state: AgentState }) {
 
 interface AgentStatusProps {
   status: Phase
+  agentStatuses?: Record<string, AgentState>
 }
 
-export default function AgentStatus({ status }: AgentStatusProps) {
-  const [agentStates, setAgentStates] = useState<AgentState[]>(
-    AGENTS.map(() => 'idle')
-  )
-
-  useEffect(() => {
-    // Reset all to idle whenever status changes
-    setAgentStates(AGENTS.map(() => 'idle'))
-
-    if (status === 'idle') return
-
-    const timers: ReturnType<typeof setTimeout>[] = []
-
-    AGENTS.forEach((agent, i) => {
-      // Start processing after staggered delay
-      timers.push(
-        setTimeout(() => {
-          setAgentStates((prev) => {
-            const next = [...prev]
-            next[i] = 'processing'
-            return next
-          })
-        }, agent.delayMs)
-      )
-
-      // Complete 800ms after starting
-      timers.push(
-        setTimeout(() => {
-          setAgentStates((prev) => {
-            const next = [...prev]
-            // If the overall phase went back to idle, don't mark completed
-            next[i] = 'completed'
-            return next
-          })
-        }, agent.delayMs + 800)
-      )
-    })
-
-    return () => timers.forEach(clearTimeout)
-  }, [status])
-
+export default function AgentStatus({ status, agentStatuses = {} }: AgentStatusProps) {
+  const agentStates = AGENTS.map(({ name }) => agentStatuses[name] ?? (
+    status === 'processing' ? 'processing' : status === 'completed' ? 'completed' : 'idle'
+  ))
   const completedCount = agentStates.filter((s) => s === 'completed').length
   const processingCount = agentStates.filter((s) => s === 'processing').length
+  const failedCount = agentStates.filter((s) => s === 'failed').length
 
   return (
     <section
@@ -117,6 +84,14 @@ export default function AgentStatus({ status }: AgentStatusProps) {
               style={{ background: 'rgba(34,197,94,0.12)', color: '#22c55e' }}
             >
               {completedCount}/{AGENTS.length}
+            </span>
+          )}
+          {failedCount > 0 && (
+            <span
+              className="text-[11px] font-semibold px-2 py-0.5 rounded"
+              style={{ background: 'rgba(239,68,68,0.12)', color: '#ef4444' }}
+            >
+              {failedCount} failed
             </span>
           )}
           {processingCount === 0 && completedCount === 0 && (
@@ -172,7 +147,9 @@ export default function AgentStatus({ status }: AgentStatusProps) {
           className="px-5 py-3 text-[11px] border-t"
           style={{ borderColor: 'var(--color-border)', color: '#6b7280' }}
         >
-          {status === 'completed'
+          {failedCount > 0
+            ? `${failedCount} analysis step${failedCount === 1 ? '' : 's'} failed.`
+            : status === 'completed'
             ? `All ${AGENTS.length} agents completed successfully.`
             : `Agents processing evidence — ${completedCount}/${AGENTS.length} done.`}
         </div>

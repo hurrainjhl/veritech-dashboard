@@ -1,149 +1,190 @@
-import { useParams, Link } from 'react-router-dom';
-import { Card } from '../components/common/Card';
-import { Clock, User, FileText, ShieldAlert, Network, Info } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
+import {
+  CalendarDays,
+  Clock3,
+  CircleDollarSign,
+  Info,
+  Mail,
+  MapPin,
+} from 'lucide-react';
 import { useForensics } from '../context/ForensicsContext';
 import { useCases } from '../context/CaseContext';
-import type { TimelineEvent } from '../lib/forensics';
+import { getEvidenceTimeline, type ExtractedEntity, type TimelineEvent } from '../lib/forensics';
 
-function getEventIcon(type: TimelineEvent['type'], severity: TimelineEvent['severity']) {
-  const color =
-    severity === 'critical' ? '#ef4444' :
-    severity === 'warning'  ? '#f59e0b' :
-    'var(--color-gold)';
+type TimelineCategory = 'Email' | 'Location Ping' | 'Financial / Transaction' | 'Event';
 
-  const icons = {
-    upload:     <FileText   size={18} style={{ color }} />,
-    extraction: <User       size={18} style={{ color }} />,
-    alert:      <ShieldAlert size={18} style={{ color: '#ef4444' }} />,
-    analysis:   <Network    size={18} style={{ color }} />,
-    finding:    <Info       size={18} style={{ color }} />,
-  };
-  return icons[type] ?? icons.analysis;
+interface LitigationEvent {
+  event: TimelineEvent;
+  sourceFile?: string;
+  category: TimelineCategory;
+  color: string;
+  Icon: typeof CalendarDays;
 }
 
-function formatTimestamp(timestamp: string) {
-  const date = new Date(timestamp);
+function classifyEvent(event: TimelineEvent, entities: ExtractedEntity[]): LitigationEvent {
+  const entityId = event.id.replace(/^timeline-/, '');
+  const dateEntity = entities.find((entity) => entity.id === entityId);
+  const related = dateEntity?.sourceFile
+    ? entities.filter((entity) => entity.sourceFile === dateEntity.sourceFile)
+    : [];
+  const sourceFile = dateEntity?.sourceFile;
+  const hasType = (type: ExtractedEntity['type']) => related.some((entity) => entity.type === type);
+
+  if (hasType('Location')) {
+    return { event, sourceFile, category: 'Location Ping', color: '#22c55e', Icon: MapPin };
+  }
+  if (hasType('Crypto Wallet')) {
+    return { event, sourceFile, category: 'Financial / Transaction', color: '#eab308', Icon: CircleDollarSign };
+  }
+  if (hasType('Email')) {
+    return { event, sourceFile, category: 'Email', color: '#3b82f6', Icon: Mail };
+  }
+  return { event, sourceFile, category: 'Event', color: '#a855f7', Icon: CalendarDays };
+}
+
+function formatEvidenceDate(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return { date: value, time: '' };
   return {
-    date: date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-    time: date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+    date: date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }),
+    time: date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
   };
 }
 
-const SEVERITY_STYLES: Record<TimelineEvent['severity'], { border: string; bg: string }> = {
-  info:     { border: 'var(--color-border)',           bg: 'var(--color-surface)'        },
-  warning:  { border: 'rgba(245,158,11,0.3)',          bg: 'rgba(245,158,11,0.04)'       },
-  critical: { border: 'rgba(239,68,68,0.35)',          bg: 'rgba(239,68,68,0.06)'        },
-};
+function EventCard({ item }: { item: LitigationEvent }) {
+  const { date, time } = formatEvidenceDate(item.event.timestamp);
+  const Icon = item.Icon;
+
+  return (
+    <article
+      className="w-full rounded-xl border p-4 shadow-lg"
+      style={{
+        background: 'linear-gradient(145deg, var(--color-surface), var(--color-surface-2))',
+        borderColor: `${item.color}66`,
+        boxShadow: `0 8px 26px ${item.color}12`,
+      }}
+    >
+      <div className="mb-3 flex items-start justify-between gap-2">
+        <span
+          className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold"
+          style={{ background: `${item.color}1c`, color: item.color }}
+        >
+          <Icon size={12} />
+          {item.category}
+        </span>
+        <span className="rounded border px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-muted-foreground" style={{ borderColor: 'var(--color-border)' }}>
+          Evidence
+        </span>
+      </div>
+      <h2 className="text-sm font-semibold text-foreground">Evidence timestamp</h2>
+      <p className="mt-2 text-lg font-bold leading-tight" style={{ color: item.color }}>{date}</p>
+      {time && <p className="mt-0.5 font-mono text-xs text-muted-foreground">{time}</p>}
+      {item.sourceFile && <p className="mt-3 break-all text-[11px] text-muted-foreground">Source file: {item.sourceFile}</p>}
+      <p className="mt-3 border-t pt-2 text-[10px] leading-relaxed text-muted-foreground" style={{ borderColor: 'var(--color-border)' }}>
+        Parsed date/time from evidence. This is not a file upload or processing time.
+      </p>
+    </article>
+  );
+}
 
 export function Timeline() {
   const { id } = useParams<{ id: string }>();
   const { activeCase } = useCases();
   const { getResult } = useForensics();
-
   const caseId = id ?? activeCase?.id ?? 'offline-default';
   const result = getResult(caseId);
+  const events = result ? getEvidenceTimeline(result.entities).map((event) => classifyEvent(event, result.entities)) : [];
 
   return (
-    <div className="space-y-6" style={{ animation: 'fadein 0.4s ease' }}>
-      <div>
-        <h1 className="text-3xl font-bold text-foreground tracking-tight">Investigation Timeline</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Chronological event log — Case #{caseId.slice(0, 8)}
-        </p>
+    <div className="space-y-6 animate-fadein">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight text-foreground">Investigation Timeline</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Evidence-derived chronology · Case #{caseId.slice(0, 8)}
+          </p>
+        </div>
+        {events.length > 0 && (
+          <span className="inline-flex items-center gap-2 self-start rounded-full border px-3 py-1.5 text-xs text-muted-foreground sm:self-auto" style={{ borderColor: 'var(--color-border)' }}>
+            <Clock3 size={13} /> {events.length} parsed timestamp{events.length === 1 ? '' : 's'}
+          </span>
+        )}
       </div>
 
-      <Card>
-        {!result ? (
-          <div className="text-center py-14 flex flex-col items-center gap-3">
-            <Clock size={36} style={{ color: '#374151' }} />
-            <p className="text-sm text-muted-foreground">
-              No timeline data yet. Upload and process evidence first.
-            </p>
-            <Link
-              to="/"
-              className="text-sm font-semibold"
-              style={{ color: 'var(--color-gold)' }}
-            >
-              Go to Dashboard →
-            </Link>
+      {!result ? (
+        <div className="flex flex-col items-center gap-3 rounded-xl border py-14 text-center" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+          <Clock3 size={36} style={{ color: '#64748b' }} />
+          <p className="text-sm text-muted-foreground">No timeline data yet. Upload and process evidence first.</p>
+          <Link to="/" className="text-sm font-semibold" style={{ color: 'var(--color-gold)' }}>Go to Dashboard →</Link>
+        </div>
+      ) : events.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 rounded-xl border py-12 text-center" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+          <CalendarDays size={32} style={{ color: '#64748b' }} />
+          <p className="text-sm font-medium text-foreground">No evidence timestamps found</p>
+          <p className="text-xs text-muted-foreground">The timeline only plots parseable dates extracted from this case's evidence.</p>
+        </div>
+      ) : (
+        <section className="overflow-hidden rounded-xl border" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+          <div className="border-b px-5 py-4" style={{ borderColor: 'var(--color-border)' }}>
+            <p className="text-sm font-semibold text-foreground">Evidence chronology</p>
+            <p className="mt-1 text-xs text-muted-foreground">Events are sorted by parsed evidence time. Scroll horizontally to review the full sequence.</p>
           </div>
-        ) : result.timeline.length === 0 ? (
-          <p className="text-muted-foreground text-center py-8">No events found.</p>
-        ) : (
-          <div className="relative">
-            {/* Timeline spine */}
-            <div
-              className="absolute left-8 top-0 bottom-0 w-px"
-              style={{ background: 'var(--color-border)' }}
-            />
-
-            <div className="space-y-5">
-              {result.timeline.map((event) => {
-                const { date, time } = formatTimestamp(event.timestamp);
-                const style = SEVERITY_STYLES[event.severity];
+          <div className="overflow-x-auto px-6 py-5">
+            <div className="relative flex w-max items-start">
+              <div
+                className="absolute left-[145px] right-[145px] top-[278px] h-1 rounded-full"
+                style={{ background: 'linear-gradient(90deg, rgba(148,163,184,0.55), rgba(245,176,65,0.72), rgba(148,163,184,0.55))' }}
+                aria-hidden="true"
+              />
+              {events.map((item, index) => {
+                const isAbove = index % 2 === 0;
                 return (
-                  <div key={event.id} className="relative pl-16">
-                    {/* Icon circle */}
-                    <div
-                      className="absolute left-0 w-16 flex justify-center"
-                    >
-                      <div
-                        className="w-12 h-12 rounded-full flex items-center justify-center border"
-                        style={{
-                          background: style.bg,
-                          borderColor: style.border,
-                        }}
-                      >
-                        {getEventIcon(event.type, event.severity)}
-                      </div>
-                    </div>
-
-                    {/* Content */}
-                    <div
-                      className="rounded-lg p-4 border hover:opacity-90 transition-opacity"
-                      style={{ background: style.bg, borderColor: style.border }}
-                    >
-                      <div className="flex items-start justify-between mb-1.5">
-                        <h3 className="font-semibold text-foreground text-sm">{event.title}</h3>
-                        <div className="text-right flex-shrink-0 ml-3">
-                          <p className="text-xs font-medium text-foreground">{date}</p>
-                          <p className="text-[11px] text-muted-foreground">{time}</p>
+                  <div key={item.event.id} className="relative h-[560px] w-[290px] shrink-0">
+                    {isAbove ? (
+                      <>
+                        <div className="absolute inset-x-3 top-0 flex h-[235px] items-end pb-0">
+                          <EventCard item={item} />
                         </div>
-                      </div>
-                      <p className="text-xs text-muted-foreground leading-relaxed">
-                        {event.description}
-                      </p>
-                      <div className="mt-2 flex items-center gap-2">
-                        <span
-                          className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded"
-                          style={{
-                            background:
-                              event.severity === 'critical' ? 'rgba(239,68,68,0.15)' :
-                              event.severity === 'warning'  ? 'rgba(245,158,11,0.12)' :
-                              'rgba(107,114,128,0.15)',
-                            color:
-                              event.severity === 'critical' ? '#ef4444' :
-                              event.severity === 'warning'  ? '#f59e0b' :
-                              '#9ca3af',
-                          }}
-                        >
-                          {event.severity}
-                        </span>
-                        <span
-                          className="text-[10px] text-muted-foreground capitalize px-2 py-0.5 rounded"
-                          style={{ background: 'rgba(107,114,128,0.1)' }}
-                        >
-                          {event.type}
-                        </span>
-                      </div>
-                    </div>
+                        <div className="absolute left-1/2 top-[235px] h-[45px] w-px -translate-x-1/2" style={{ background: `${item.color}aa` }} />
+                      </>
+                    ) : (
+                      <>
+                        <div className="absolute left-1/2 top-[280px] h-[45px] w-px -translate-x-1/2" style={{ background: `${item.color}aa` }} />
+                        <div className="absolute inset-x-3 top-[325px] bottom-0">
+                          <EventCard item={item} />
+                        </div>
+                      </>
+                    )}
+                    <span
+                      className="absolute left-1/2 top-[270px] z-10 h-[18px] w-[18px] -translate-x-1/2 rounded-full border-[3px]"
+                      style={{ background: item.color, borderColor: 'var(--color-surface)', boxShadow: `0 0 0 3px ${item.color}55, 0 0 16px ${item.color}88` }}
+                      aria-label={`${item.category} timestamp`}
+                    />
+                    <span className="absolute left-1/2 top-[295px] -translate-x-1/2 font-mono text-[9px] text-muted-foreground">
+                      {formatEvidenceDate(item.event.timestamp).date}
+                    </span>
                   </div>
                 );
               })}
             </div>
           </div>
-        )}
-      </Card>
+          <div className="flex flex-wrap gap-x-5 gap-y-2 border-t px-5 py-3" style={{ borderColor: 'var(--color-border)' }}>
+            {[
+              { label: 'Email', color: '#3b82f6', Icon: Mail },
+              { label: 'Location Ping', color: '#22c55e', Icon: MapPin },
+              { label: 'Financial / Transaction', color: '#eab308', Icon: CircleDollarSign },
+              { label: 'Event', color: '#a855f7', Icon: CalendarDays },
+            ].map(({ label, color, Icon }) => (
+              <span key={label} className="inline-flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                <Icon size={12} style={{ color }} /> {label}
+              </span>
+            ))}
+            <span className="ml-auto inline-flex items-center gap-1 text-[10px] text-muted-foreground">
+              <Info size={11} /> Category uses same-file entity context; it does not prove a direct link.
+            </span>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

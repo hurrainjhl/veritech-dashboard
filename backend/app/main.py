@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from app.core.config import settings
 from app.core.database import init_db
 from app.services.neo4j_service import neo4j_service
+from app.services.ollama_runtime import ensure_ollama_running
 from app.api import api_router
 
 
@@ -17,6 +18,8 @@ async def lifespan(app: FastAPI):
     gracefully cleans up connections on shutdown.
     """
     print(f"[{settings.PROJECT_NAME}] Starting up in {settings.ENVIRONMENT} mode...")
+
+    await ensure_ollama_running()
     
     # 1. Initialize Relational DB schema
     try:
@@ -56,17 +59,10 @@ app = FastAPI(
     redoc_url="/redoc",
 )
 
-# Configure CORS Middleware for React / Vite / Next.js Frontends
-# Allow all origins during development for easier debugging
+# Configure CORS for local React / Vite development servers.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://localhost:5173",
-        "http://127.0.0.1:3000",
-        "http://127.0.0.1:5173",
-        "*"  # Allow all during development
-    ],
+    allow_origins=settings.ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

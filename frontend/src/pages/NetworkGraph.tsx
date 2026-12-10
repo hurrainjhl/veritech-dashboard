@@ -1,67 +1,35 @@
-/**
- * NetworkGraph — Communication / Flow visualisation
- * ──────────────────────────────────────────────────
- * Uses react-force-graph (ForceGraph2D) which renders on a <canvas>
- * element — much smoother than SVG for large graphs.
- *
- * Layout:
- *   • Central "hub" nodes for each entity category (IP, Email, …)
- *   • Individual entity nodes orbit their hub
- *   • Directed links show data flow (Email → IP, Suspect → Wallet, …)
- *   • Node labels are always visible (canvas text)
- *   • Hover highlights a node and its direct neighbours
- *   • Fullscreen toggle via FullscreenWrapper
- *
- * Falls back to a "no data" placeholder if no evidence is processed.
- */
-
-import { useEffect, useRef, useState, useCallback } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import ForceGraph2D from 'react-force-graph-2d';
+import type { ForceGraphMethods, LinkObject, NodeObject } from 'react-force-graph-2d';
 import {
-  Network,
-  Wifi,
-  Mail,
-  Hash,
-  Users,
   Globe,
-  Smartphone,
+  Hash,
   Info,
+  Mail,
+  MapPin,
+  Network,
+  Smartphone,
+  Users,
+  Wifi,
 } from 'lucide-react';
 import { useForensics } from '../context/ForensicsContext';
 import { useCases } from '../context/CaseContext';
 import { FullscreenWrapper } from '../components/common/FullscreenWrapper';
 import type { ExtractedEntity } from '../lib/forensics';
 
-// ─── Colour palette (matches KnowledgeGraph) ─────────────────────────────────
-
 const TYPE_COLOR: Record<string, string> = {
-  'Email':          '#3b82f6',
-  'IP Address':     '#ef4444',
-  'Phone Number':   '#22c55e',
-  'Crypto Wallet':  '#f59e0b',
-  'Name':           '#a855f7',
-  'URL':            '#06b6d4',
-  'Hash (MD5/SHA)': '#6b7280',
-  'Date/Time':      '#8b5cf6',
-  'Location':       '#14b8a6',
-  '__hub':          '#e8b84b',
-  '__root':         '#e8b84b',
+  Email: '#38bdf8',
+  'IP Address': '#22d3ee',
+  'Phone Number': '#67e8f9',
+  'Crypto Wallet': '#a3a3a3',
+  Name: '#f5b041',
+  URL: '#22d3ee',
+  'Hash (MD5/SHA)': '#9ca3af',
+  'Date/Time': '#a3a3a3',
+  Location: '#67e8f9',
+  root: '#f5b041',
 };
-
-function colorOf(node: FGNode): string {
-  if (node.kind === 'root') return '#e8b84b';
-  if (node.kind === 'hub')  return TYPE_COLOR['__hub'];
-  return TYPE_COLOR[node.entityType ?? ''] ?? '#6b7280';
-}
-
-function sizeOf(node: FGNode): number {
-  if (node.kind === 'root') return 10;
-  if (node.kind === 'hub')  return 7;
-  return 4 + Math.min((node.occurrences ?? 1) * 1.5, 8);
-}
-
-// ─── Graph data model ─────────────────────────────────────────────────────────
 
 interface FGNode {
   id: string;
@@ -69,16 +37,16 @@ interface FGNode {
   kind: 'root' | 'hub' | 'entity';
   entityType?: string;
   occurrences?: number;
-  // force-graph adds these at runtime:
   x?: number;
   y?: number;
+  fx?: number;
+  fy?: number;
 }
 
 interface FGLink {
-  source: string;
-  target: string;
+  source: string | FGNode;
+  target: string | FGNode;
   label: string;
-  curvature?: number;
 }
 
 interface GraphData {
@@ -86,155 +54,176 @@ interface GraphData {
   links: FGLink[];
 }
 
+function colorOf(node: FGNode) {
+  return node.kind === 'root' ? TYPE_COLOR.root : TYPE_COLOR[node.entityType ?? ''] ?? '#9ca3af';
+}
+
 function buildGraphData(entities: ExtractedEntity[], caseLabel: string): GraphData {
-  const nodes: FGNode[] = [];
+  const grouped = new Map<string, ExtractedEntity[]>();
+  const totals = new Map<string, number>();
+  entities.forEach((entity) => {
+    const group = grouped.get(entity.type) ?? [];
+    totals.set(entity.type, (totals.get(entity.type) ?? 0) + 1);
+    if (group.length < 12) group.push(entity);
+    grouped.set(entity.type, group);
+  });
+
+  const types = [...grouped.keys()];
+  const nodes: FGNode[] = [{
+    id: '__root',
+    label: caseLabel,
+    kind: 'root',
+    x: 0,
+    y: -170,
+    fx: 0,
+    fy: -170,
+  }];
   const links: FGLink[] = [];
 
-  // Root node
-  nodes.push({ id: '__root', label: caseLabel, kind: 'root' });
-
-  // Hubs per type
-  const typesFound = [...new Set(entities.map((e) => e.type))];
-  for (const type of typesFound) {
+  types.forEach((type, typeIndex) => {
+    const x = (typeIndex - (types.length - 1) / 2) * 360;
     const hubId = `hub_${type}`;
-    const count = entities.filter((e) => e.type === type).length;
-    nodes.push({ id: hubId, label: `${type} (${count})`, kind: 'hub', entityType: type });
-    links.push({ source: '__root', target: hubId, label: 'contains' });
-  }
+    const members = grouped.get(type) ?? [];
 
-  // Entity nodes (cap per type to keep graph readable)
-  const seen = new Map<string, number>();
-  for (const ent of entities) {
-    const hubId = `hub_${ent.type}`;
-    const soFar = seen.get(ent.type) ?? 0;
-    if (soFar >= 12) continue;
-    seen.set(ent.type, soFar + 1);
-
-    const nodeId = `ent_${ent.id}`;
-    const truncLabel = ent.value.length > 28 ? ent.value.slice(0, 25) + '…' : ent.value;
     nodes.push({
-      id: nodeId,
-      label: truncLabel,
-      kind: 'entity',
-      entityType: ent.type,
-      occurrences: ent.occurrences,
+      id: hubId,
+      label: `${type} (${members.length}${(totals.get(type) ?? 0) > members.length ? ` of ${totals.get(type)}` : ''})`,
+      kind: 'hub',
+      entityType: type,
+      x,
+      y: 30,
+      fx: x,
+      fy: 30,
     });
-    links.push({
-      source: hubId,
-      target: nodeId,
-      label: ent.type,
-      curvature: 0.1,
+    links.push({ source: '__root', target: hubId, label: 'contains category' });
+
+    members.forEach((entity, index) => {
+      const entityId = `ent_${entity.id}`;
+      nodes.push({
+        id: entityId,
+        label: entity.value.length > 36 ? `${entity.value.slice(0, 33)}…` : entity.value,
+        kind: 'entity',
+        entityType: type,
+        occurrences: entity.occurrences,
+        x,
+        y: 250 + index * 82,
+        fx: x,
+        fy: 250 + index * 82,
+      });
+      links.push({ source: hubId, target: entityId, label: 'classified as' });
     });
-  }
-
-  // Cross-links: Email → IP (simulates communication flow)
-  const emails = entities.filter((e) => e.type === 'Email').slice(0, 3);
-  const ips    = entities.filter((e) => e.type === 'IP Address').slice(0, 3);
-  for (const email of emails) {
-    for (const ip of ips) {
-      links.push({
-        source: `ent_${email.id}`,
-        target: `ent_${ip.id}`,
-        label: 'contacted',
-        curvature: 0.25,
-      });
-    }
-  }
-
-  // Wallet → Email (financial flow)
-  const wallets = entities.filter((e) => e.type === 'Crypto Wallet').slice(0, 2);
-  for (const w of wallets) {
-    if (emails[0]) {
-      links.push({
-        source: `ent_${w.id}`,
-        target: `ent_${emails[0].id}`,
-        label: 'funds_from',
-        curvature: 0.3,
-      });
-    }
-  }
+  });
 
   return { nodes, links };
 }
 
-// ─── Main component ───────────────────────────────────────────────────────────
+function linkEndpointId(endpoint: FGLink['source']) {
+  return typeof endpoint === 'string' ? endpoint : endpoint.id;
+}
 
 export function NetworkGraph() {
   const { id } = useParams<{ id: string }>();
   const { activeCase } = useCases();
-  const { getResult }  = useForensics();
-
+  const { results } = useForensics();
   const caseId = id ?? activeCase?.id ?? 'offline-default';
-  const result = getResult(caseId);
-
-  const [graphData, setGraphData]   = useState<GraphData>({ nodes: [], links: [] });
+  const result = results[caseId] ?? null;
+  const [graphData, setGraphData] = useState<GraphData>({ nodes: [], links: [] });
   const [hoveredNode, setHoveredNode] = useState<FGNode | null>(null);
-  const [highlightNodes, setHighlight] = useState<Set<string>>(new Set());
-  const fgRef = useRef<any>(null);
+  const [highlightNodes, setHighlightNodes] = useState<Set<string>>(new Set());
+  const fgRef = useRef<
+    ForceGraphMethods<NodeObject<FGNode>, LinkObject<FGNode, FGLink>> | undefined
+  >(undefined);
 
   useEffect(() => {
     if (!result) {
       setGraphData({ nodes: [], links: [] });
       return;
     }
-    const label = result.fileName || `Case ${caseId.slice(0, 8)}`;
-    setGraphData(buildGraphData(result.entities, label));
+    setGraphData(buildGraphData(result.entities, result.fileName || `Case ${caseId.slice(0, 8)}`));
   }, [result, caseId]);
 
-  // Highlight node + direct neighbours on hover
   const handleNodeHover = useCallback((node: FGNode | null) => {
     setHoveredNode(node);
-    if (!node) { setHighlight(new Set()); return; }
-    const neighbours = new Set<string>([node.id]);
-    for (const l of graphData.links) {
-      const src = typeof l.source === 'object' ? (l.source as FGNode).id : l.source;
-      const tgt = typeof l.target === 'object' ? (l.target as FGNode).id : l.target;
-      if (src === node.id) neighbours.add(tgt);
-      if (tgt === node.id) neighbours.add(src);
+    if (!node) {
+      setHighlightNodes(new Set());
+      return;
     }
-    setHighlight(neighbours);
+    const neighbours = new Set([node.id]);
+    graphData.links.forEach((link) => {
+      const source = linkEndpointId(link.source);
+      const target = linkEndpointId(link.target);
+      if (source === node.id) neighbours.add(target);
+      if (target === node.id) neighbours.add(source);
+    });
+    setHighlightNodes(neighbours);
   }, [graphData.links]);
 
   const paintNode = useCallback((node: FGNode, ctx: CanvasRenderingContext2D) => {
-    const r     = sizeOf(node);
-    const color = colorOf(node);
-    const hov   = highlightNodes.size > 0 && !highlightNodes.has(node.id);
     const x = node.x ?? 0;
     const y = node.y ?? 0;
+    const color = colorOf(node);
+    const radius = node.kind === 'root' ? 13 : node.kind === 'hub' ? 10 : 7;
+    const dimmed = highlightNodes.size > 0 && !highlightNodes.has(node.id);
 
-    // Glow
-    if (highlightNodes.has(node.id) || highlightNodes.size === 0) {
-      ctx.shadowBlur  = 12;
-      ctx.shadowColor = color;
-    } else {
-      ctx.shadowBlur = 0;
-    }
-
-    // Circle
+    ctx.save();
+    ctx.globalAlpha = dimmed ? 0.18 : 1;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = dimmed ? 0 : node.kind === 'entity' ? 9 : 15;
     ctx.beginPath();
-    ctx.arc(x, y, r, 0, 2 * Math.PI);
-    ctx.fillStyle   = hov ? '#1a1a1a' : color + (hov ? '40' : 'cc');
-    ctx.strokeStyle = hov ? '#374151' : color;
-    ctx.lineWidth   = 1.5;
+    if (node.kind === 'hub') {
+      ctx.moveTo(x, y - radius);
+      ctx.lineTo(x + radius, y);
+      ctx.lineTo(x, y + radius);
+      ctx.lineTo(x - radius, y);
+      ctx.closePath();
+    } else {
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+    }
+    ctx.fillStyle = node.kind === 'root' ? '#302412' : `${color}35`;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = node.kind === 'entity' ? 1.5 : 2;
     ctx.fill();
     ctx.stroke();
-    ctx.shadowBlur  = 0;
+    ctx.shadowBlur = 0;
 
-    // Label
-    if (!hov || highlightNodes.has(node.id)) {
-      ctx.font         = node.kind === 'root' ? 'bold 10px Inter,sans-serif' : '9px Inter,sans-serif';
-      ctx.textAlign    = 'center';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle    = hov ? '#374151' : (node.kind === 'entity' ? '#e5e7eb' : color);
-      ctx.fillText(node.label, x, y + r + 2);
-    }
+    ctx.font = node.kind === 'root' ? '600 11px Inter, sans-serif' : node.kind === 'hub' ? '600 10px Inter, sans-serif' : '10px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = dimmed ? '#475569' : node.kind === 'entity' ? '#e2e8f0' : color;
+    ctx.fillText(node.label, x, y + radius + 5, node.kind === 'entity' ? 320 : 340);
+    ctx.restore();
+  }, [highlightNodes]);
+
+  const paintLinkLabel = useCallback((link: FGLink, ctx: CanvasRenderingContext2D, globalScale: number) => {
+    const source = typeof link.source === 'string' ? null : link.source;
+    const target = typeof link.target === 'string' ? null : link.target;
+    if (!source || !target) return;
+
+    const sourceId = source.id;
+    const targetId = target.id;
+    const dimmed = highlightNodes.size > 0 && !highlightNodes.has(sourceId) && !highlightNodes.has(targetId);
+    const x = ((source.x ?? 0) + (target.x ?? 0)) / 2;
+    const y = ((source.y ?? 0) + (target.y ?? 0)) / 2;
+    const fontSize = Math.max(8, 9 / globalScale);
+
+    ctx.save();
+    ctx.globalAlpha = dimmed ? 0.12 : 0.9;
+    ctx.font = `${fontSize}px Inter, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const width = ctx.measureText(link.label).width;
+    ctx.fillStyle = '#0b1220';
+    ctx.fillRect(x - width / 2 - 4, y - fontSize / 2 - 2, width + 8, fontSize + 4);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillText(link.label, x, y);
+    ctx.restore();
   }, [highlightNodes]);
 
   const graphPanel = (height: number) => (
-    <div className="w-full overflow-hidden" style={{ height, background: '#080810' }}>
+    <div className="w-full overflow-hidden" style={{ height, background: '#080d15' }}>
       {graphData.nodes.length === 0 ? (
-        <div className="flex h-full items-center justify-center flex-col gap-4">
-          <Network size={40} style={{ color: '#374151' }} />
+        <div className="flex h-full flex-col items-center justify-center gap-4">
+          <Network size={40} style={{ color: '#475569' }} />
           <p className="text-sm text-muted-foreground">No network data yet.</p>
           <Link to="/" className="text-sm font-semibold" style={{ color: 'var(--color-gold)' }}>
             Process evidence on the Dashboard →
@@ -244,116 +233,85 @@ export function NetworkGraph() {
         <ForceGraph2D
           ref={fgRef}
           graphData={graphData}
-          width={undefined}   // fills container
+          width={undefined}
           height={height}
-          backgroundColor="#080810"
+          backgroundColor="#080d15"
           nodeCanvasObject={paintNode}
           nodeCanvasObjectMode={() => 'replace'}
+          linkCanvasObject={paintLinkLabel}
+          linkCanvasObjectMode={() => 'after'}
           nodeRelSize={1}
-          linkColor={(l: FGLink) => {
-            const src = typeof l.source === 'object' ? (l.source as FGNode).id : l.source;
-            const tgt = typeof l.target === 'object' ? (l.target as FGNode).id : l.target;
-            const dim = highlightNodes.size > 0 &&
-              !highlightNodes.has(src) && !highlightNodes.has(tgt);
-            return dim ? '#1f2937' : l.label === 'contacted' ? '#e8b84b80' : '#37415180';
+          linkColor={(link: FGLink) => {
+            const dimmed = highlightNodes.size > 0 &&
+              !highlightNodes.has(linkEndpointId(link.source)) &&
+              !highlightNodes.has(linkEndpointId(link.target));
+            return dimmed ? '#1e293b' : '#718096';
           }}
-          linkWidth={(l: FGLink) =>
-            l.label === 'contacted' ? 2 : l.label === 'contains' ? 1.5 : 1
-          }
-          linkDirectionalArrowLength={4}
-          linkDirectionalArrowRelPos={1}
-          linkCurvature={(l: FGLink) => l.curvature ?? 0}
+          linkWidth={(link: FGLink) => {
+            const connected = highlightNodes.has(linkEndpointId(link.source)) ||
+              highlightNodes.has(linkEndpointId(link.target));
+            return connected ? 1.8 : 1.2;
+          }}
+          linkDirectionalArrowLength={5}
+          linkDirectionalArrowRelPos={0.96}
           onNodeHover={handleNodeHover}
-          cooldownTicks={80}
-          d3AlphaDecay={0.02}
-          d3VelocityDecay={0.3}
+          cooldownTicks={0}
+          enableNodeDrag={false}
+          onEngineStop={() => fgRef.current?.zoomToFit(450, 72)}
         />
       )}
     </div>
   );
 
+  const hoveredColor = hoveredNode ? TYPE_COLOR[hoveredNode.entityType ?? 'root'] ?? '#9ca3af' : '#9ca3af';
+  const legends = useMemo(() => [
+    { type: 'Email', icon: Mail, label: 'Email' },
+    { type: 'IP Address', icon: Wifi, label: 'IP Address' },
+    { type: 'Crypto Wallet', icon: Hash, label: 'Crypto Wallet' },
+    { type: 'Name', icon: Users, label: 'Person / Name' },
+    { type: 'URL', icon: Globe, label: 'URL' },
+    { type: 'Phone Number', icon: Smartphone, label: 'Phone Number' },
+    { type: 'Location', icon: MapPin, label: 'Location' },
+  ], []);
+
   return (
     <div className="space-y-6 animate-fadein">
-      {/* Page header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground tracking-tight">Network Graph</h1>
-          <p className="text-sm text-muted-foreground mt-1 flex items-center gap-2">
-            <Wifi size={14} />
-            Communication flow visualisation · Case #{caseId.slice(0, 8)}
-          </p>
-        </div>
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight text-foreground">Network Graph</h1>
+        <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
+          <Wifi size={14} />
+          Structured evidence flow · Case #{caseId.slice(0, 8)}
+          {result && <span>· {result.entities.length} extracted entities</span>}
+        </p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-5">
-        {/* Graph */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-4">
         <div className="lg:col-span-3">
           <FullscreenWrapper
             title="Network Graph"
-            subtitle="Force-directed communication flow"
+            subtitle="Fixed source → entity category → extracted value hierarchy"
             normalHeight={580}
           >
             {({ isFullscreen }) => graphPanel(isFullscreen ? window.innerHeight - 56 : 580 - 48)}
           </FullscreenWrapper>
         </div>
 
-        {/* Sidebar */}
         <div className="space-y-4">
-          {/* Hovered node detail */}
           {hoveredNode && (
-            <div
-              className="rounded-xl border p-4"
-              style={{
-                background: 'var(--color-surface)',
-                borderColor: (TYPE_COLOR[hoveredNode.entityType ?? '__hub'] ?? '#374151') + '50',
-              }}
-            >
-              <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">
-                Hovered
-              </p>
-              <p className="text-sm font-semibold text-foreground break-all">
-                {hoveredNode.label}
-              </p>
-              {hoveredNode.entityType && (
-                <span
-                  className="text-[10px] font-bold mt-1.5 inline-block px-2 py-0.5 rounded"
-                  style={{
-                    background: (TYPE_COLOR[hoveredNode.entityType] ?? '#374151') + '20',
-                    color: TYPE_COLOR[hoveredNode.entityType] ?? '#9ca3af',
-                  }}
-                >
-                  {hoveredNode.entityType}
-                </span>
-              )}
-              {hoveredNode.occurrences != null && (
-                <p className="text-xs text-muted-foreground mt-1">×{hoveredNode.occurrences} occurrences</p>
-              )}
+            <div className="rounded-xl border p-4" style={{ background: 'var(--color-surface)', borderColor: `${hoveredColor}70` }}>
+              <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Hovered</p>
+              <p className="break-all text-sm font-semibold text-foreground">{hoveredNode.label}</p>
+              {hoveredNode.entityType && <span className="mt-1.5 inline-block rounded px-2 py-0.5 text-[10px] font-bold" style={{ background: `${hoveredColor}20`, color: hoveredColor }}>{hoveredNode.entityType}</span>}
+              {hoveredNode.occurrences != null && <p className="mt-1 text-xs text-muted-foreground">×{hoveredNode.occurrences} occurrences</p>}
             </div>
           )}
 
-          {/* Legend */}
-          <div
-            className="rounded-xl border p-4"
-            style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}
-          >
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
-              Node Types
-            </p>
+          <div className="rounded-xl border p-4" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Node Types</p>
             <div className="space-y-2">
-              {[
-                { type: 'Email',          icon: Mail,       label: 'Email' },
-                { type: 'IP Address',     icon: Wifi,       label: 'IP Address' },
-                { type: 'Crypto Wallet',  icon: Hash,       label: 'Crypto Wallet' },
-                { type: 'Name',           icon: Users,      label: 'Person / Name' },
-                { type: 'URL',            icon: Globe,      label: 'URL' },
-                { type: 'Phone Number',   icon: Smartphone, label: 'Phone Number' },
-                { type: 'Location',       icon: Network,     label: 'GPS Location' },
-              ].map(({ type, icon: Icon, label }) => (
+              {legends.map(({ type, icon: Icon, label }) => (
                 <div key={type} className="flex items-center gap-2">
-                  <span
-                    className="w-3 h-3 rounded-full flex-shrink-0"
-                    style={{ background: TYPE_COLOR[type] ?? '#6b7280' }}
-                  />
+                  <span className="h-3 w-3 rounded-full" style={{ background: TYPE_COLOR[type] ?? '#6b7280' }} />
                   <Icon size={11} style={{ color: TYPE_COLOR[type] ?? '#6b7280' }} />
                   <span className="text-xs text-foreground">{label}</span>
                 </div>
@@ -361,38 +319,19 @@ export function NetworkGraph() {
             </div>
           </div>
 
-          {/* Flow legend */}
-          <div
-            className="rounded-xl border p-4"
-            style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}
-          >
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
-              Edge Types
-            </p>
-            <div className="space-y-2.5">
-              {[
-                { color: '#e8b84b', label: 'contacted', desc: 'Communication flow' },
-                { color: '#374151', label: 'contains',  desc: 'Category grouping'  },
-                { color: '#6b7280', label: 'funds_from',desc: 'Financial flow'     },
-              ].map(({ color, label, desc }) => (
-                <div key={label} className="flex items-start gap-2">
-                  <div className="mt-1.5 w-6 h-0.5 flex-shrink-0 rounded" style={{ background: color }} />
-                  <div>
-                    <span className="text-xs font-mono text-foreground">{label}</span>
-                    <p className="text-[10px] text-muted-foreground">{desc}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
+          <div className="flex items-start gap-2 rounded-xl border p-3 text-xs text-slate-300" style={{ background: 'rgba(59,130,246,0.05)', borderColor: 'rgba(59,130,246,0.2)' }}>
+            <Info size={13} className="mt-0.5 shrink-0" />
+            <span>Edges describe case/category grouping only. The graph does not infer or claim communications or other relationships between entities.</span>
           </div>
 
-          <div
-            className="rounded-xl border p-3 flex items-start gap-2 text-xs"
-            style={{ background: 'rgba(59,130,246,0.05)', borderColor: 'rgba(59,130,246,0.2)', color: '#93c5fd' }}
+          <button
+            type="button"
+            onClick={() => fgRef.current?.zoomToFit(450, 72)}
+            className="w-full rounded-lg border px-3 py-2 text-xs text-muted-foreground transition-colors hover:text-foreground"
+            style={{ borderColor: 'var(--color-border)' }}
           >
-            <Info size={13} className="flex-shrink-0 mt-0.5" />
-            Hover a node to highlight its direct connections.
-          </div>
+            Recenter graph
+          </button>
         </div>
       </div>
     </div>

@@ -30,10 +30,14 @@ class LLMServiceError(RuntimeError):
     """Raised when local Ollama inference fails or returns invalid data."""
 
 
+class LLMModelNotFoundError(LLMServiceError):
+    """Raised when the configured local Ollama model is not installed."""
+
+
 class LLMService:
     """Makes inference requests only to an Ollama service on the local machine."""
 
-    def _endpoint(self) -> str:
+    def _base_url(self) -> str:
         base_url = settings.OLLAMA_BASE_URL.rstrip("/")
         parsed = urlsplit(base_url)
 
@@ -59,7 +63,29 @@ class LLMService:
         if not is_loopback:
             raise LLMServiceError("Ollama is restricted to localhost or a loopback IP.")
 
-        return f"{base_url}/api/generate"
+        return base_url
+
+    def _endpoint(self) -> str:
+        return f"{self._base_url()}/api/generate"
+
+    async def list_models(self) -> list[str]:
+        """Return local model names, raising a service error if Ollama is unreachable."""
+        try:
+            async with httpx.AsyncClient(timeout=2.0) as client:
+                response = await client.get(f"{self._base_url()}/api/tags")
+                response.raise_for_status()
+                body = response.json()
+        except (httpx.HTTPError, ValueError) as error:
+            raise LLMServiceError("Unable to query the local Ollama service.") from error
+
+        models = body.get("models") if isinstance(body, dict) else None
+        if not isinstance(models, list):
+            raise LLMServiceError("Local Ollama returned an invalid model list.")
+        return [
+            item["name"]
+            for item in models
+            if isinstance(item, dict) and isinstance(item.get("name"), str)
+        ]
 
     def _payload(
         self,
@@ -92,6 +118,12 @@ class LLMService:
         try:
             response.raise_for_status()
             body = response.json()
+        except httpx.HTTPStatusError as error:
+            if error.response.status_code == 404:
+                raise LLMModelNotFoundError(
+                    f"Configured local Ollama model '{settings.OLLAMA_MODEL}' is not installed."
+                ) from error
+            raise LLMServiceError("Local Ollama request failed.") from error
         except (httpx.HTTPError, ValueError) as error:
             raise LLMServiceError("Local Ollama request failed.") from error
 

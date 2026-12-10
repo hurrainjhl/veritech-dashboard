@@ -6,7 +6,13 @@ import {
   useState,
   ReactNode,
 } from 'react';
-import { CaseRow, listCases } from '../lib/db';
+import {
+  CaseDetailsUpdate,
+  CaseRow,
+  deleteCase as deleteCaseRecord,
+  listCases,
+  updateCaseDetails as updateCaseRecord,
+} from '../lib/db';
 import { useAuth } from './AuthContext';
 
 const ACTIVE_CASE_STORAGE_KEY = 'veritech-active-case-id';
@@ -19,6 +25,8 @@ interface CaseContextType {
   refreshCases: () => Promise<void>;
   setActiveCaseId: (caseId: string | null) => void;
   registerCreatedCase: (newCase: CaseRow) => void;
+  updateCaseDetails: (caseId: string, changes: CaseDetailsUpdate) => Promise<CaseRow>;
+  deleteCase: (caseId: string) => Promise<void>;
 }
 
 const CaseContext = createContext<CaseContextType | undefined>(undefined);
@@ -81,7 +89,24 @@ export function CaseProvider({ children }: { children: ReactNode }) {
     [setActiveCaseId]
   );
 
-  const activeCase = cases.find((c) => c.id === activeCaseId) ?? cases[0] ?? null;
+  const updateCaseDetails = useCallback(async (caseId: string, changes: CaseDetailsUpdate) => {
+    if (!user) throw new Error('Sign in before editing a case.');
+    const updated = await updateCaseRecord(caseId, user.id, changes);
+    setCases((prev) => prev.map((row) => row.id === caseId ? updated : row));
+    return updated;
+  }, [user]);
+
+  const deleteCase = useCallback(async (caseId: string) => {
+    if (!user) throw new Error('Sign in before deleting a case.');
+    await deleteCaseRecord(caseId, user.id);
+    const remaining = cases.filter((row) => row.id !== caseId);
+    setCases(remaining);
+    if (activeCaseId === caseId) setActiveCaseId(null);
+  }, [activeCaseId, cases, setActiveCaseId, user]);
+
+  const activeCase = activeCaseId
+    ? cases.find((c) => c.id === activeCaseId) ?? null
+    : null;
 
   return (
     <CaseContext.Provider
@@ -93,6 +118,8 @@ export function CaseProvider({ children }: { children: ReactNode }) {
         refreshCases,
         setActiveCaseId,
         registerCreatedCase,
+        updateCaseDetails,
+        deleteCase,
       }}
     >
       {children}

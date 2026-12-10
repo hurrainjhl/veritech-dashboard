@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { Card } from '../components/common/Card';
 import { Search, FileText } from 'lucide-react';
 import { cn } from '../utils/cn';
 import { api } from '../services/api';
+import { useForensics } from '../context/ForensicsContext';
 
 interface Entity {
   id: string;
@@ -16,14 +17,21 @@ interface Entity {
 
 export function Entities() {
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
+  const { results } = useForensics();
+  const localResult = id ? results[id] : undefined;
   const [entities, setEntities] = useState<Entity[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterType, setFilterType] = useState<string>('all');
 
   useEffect(() => {
-    fetchEntities();
-  }, [id]);
+    void fetchEntities();
+  }, [id, localResult]);
+
+  useEffect(() => {
+    setSearchTerm(searchParams.get('search') ?? '');
+  }, [searchParams]);
 
   const normalizeEntityType = (rawType: string): Entity['type'] => {
     const t = (rawType || '').toLowerCase();
@@ -39,7 +47,24 @@ export function Entities() {
     try {
       if (!id) return;
 
-      // 1. Try FastAPI backend first
+      // Prefer the active browser-local result so existing saved cases stay in sync.
+      if (localResult?.entities?.length) {
+        setEntities(localResult.entities.map((entity) => ({
+          id: entity.id,
+          name: entity.value,
+          type: normalizeEntityType(entity.type),
+          role: 'neutral',
+          source_file: entity.sourceFile || localResult.fileName || 'local evidence',
+          attributes: {
+            type: entity.type,
+            occurrences: String(entity.occurrences),
+            confidence: entity.confidence,
+          },
+        })));
+        return;
+      }
+
+      // Use backend data only when no browser-local analysis is saved.
       try {
         const backendData = await api.getEntities(id);
         if (backendData?.entities && Array.isArray(backendData.entities) && backendData.entities.length > 0) {
@@ -67,89 +92,10 @@ export function Entities() {
           return;
         }
       } catch {
-        // Backend offline — fall through to local ForensicsContext storage
+        // The local workspace remains usable while the optional backend is unavailable.
       }
 
-      // 2. Offline: load from ForensicsContext via localStorage
-      const stored = localStorage.getItem('vt_forensic_results');
-      const results = stored ? JSON.parse(stored) : {};
-      const r = results[id];
-      if (r && r.entities && r.entities.length > 0) {
-        const mapped: Entity[] = r.entities.map((e: any, i: number) => ({
-          id: String(i),
-          name: e.value,
-          type: normalizeEntityType(e.type),
-          role: 'neutral' as Entity['role'],
-          source_file: e.sourceFile || r.fileName || 'uploaded_evidence',
-          attributes: { type: e.type, occurrences: String(e.occurrences), confidence: e.confidence },
-        }));
-        setEntities(mapped);
-        return;
-      }
-
-      // 3. Fall back to demo data if no parsed results
-      setEntities([
-        {
-          id: '1',
-          name: 'John Suspect',
-          type: 'person',
-          role: 'suspect',
-          source_file: 'chat_logs.txt',
-          attributes: {
-            age: '34',
-            occupation: 'Software Engineer',
-            phone: '+1-555-0123',
-          },
-        },
-        {
-          id: '2',
-          name: 'Jane Victim',
-          type: 'person',
-          role: 'victim',
-          source_file: 'victim_statement.docx',
-          attributes: {
-            age: '28',
-            occupation: 'Financial Analyst',
-            phone: '+1-555-0456',
-          },
-        },
-        {
-          id: '3',
-          name: 'iPhone 12 Pro',
-          type: 'device',
-          role: 'neutral',
-          source_file: 'device_extraction.json',
-          attributes: {
-            imei: '123456789012345',
-            os: 'iOS 17.2',
-            owner: 'John Suspect',
-          },
-        },
-        {
-          id: '4',
-          name: 'ABC Corporation',
-          type: 'organization',
-          role: 'neutral',
-          source_file: 'corporate_registry.xlsx',
-          attributes: {
-            industry: 'Technology',
-            location: 'New York, NY',
-            employees: '500+',
-          },
-        },
-        {
-          id: '5',
-          name: 'Bank Account #1234',
-          type: 'account',
-          role: 'neutral',
-          source_file: 'wire_ledger.xlsx',
-          attributes: {
-            bank: 'First National Bank',
-            balance: '$150,000',
-            owner: 'John Suspect',
-          },
-        },
-      ]);
+      setEntities([]);
     } finally {
       setLoading(false);
     }

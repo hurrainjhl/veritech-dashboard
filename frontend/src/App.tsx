@@ -4,6 +4,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CaseProvider } from './context/CaseContext';
 import { ForensicsProvider } from './context/ForensicsContext';
+import { ToastProvider } from './context/ToastContext';
 import { Layout } from './components/layout/Layout';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
@@ -16,6 +17,9 @@ import { Entities } from './pages/Entities';
 import { Chat } from './pages/Chat';
 import { DashboardV2 } from './pages/DashboardV2';
 import { CaseDashboard } from './pages/CaseDashboard';
+import { Analytics } from './pages/Analytics';
+import { Settings } from './pages/Settings';
+import { Reports } from './pages/Reports';
 
 const KnowledgeGraph = lazy(() =>
   import('./pages/KnowledgeGraph').then((module) => ({ default: module.KnowledgeGraph })),
@@ -89,6 +93,9 @@ function AppRoutes() {
                     <Route path="/" element={<DashboardV2 />} />
                     <Route path="/dashboard-old" element={<Dashboard />} />
                     <Route path="/cases" element={<Cases />} />
+                    <Route path="/analytics" element={<Analytics />} />
+                    <Route path="/settings" element={<Settings />} />
+                    <Route path="/reports" element={<Reports />} />
                     <Route path="/cases/:id" element={<CaseDashboard />} />
                     <Route path="/evidence" element={<EvidenceUpload />} />
                     <Route path="/graphs" element={<Suspense fallback={<GraphLoading />}><GraphsHub /></Suspense>} />
@@ -119,11 +126,13 @@ function AppRoutes() {
 function App() {
   return (
     <ThemeProvider>
-      <AuthProvider>
-        <BrowserRouter>
-          <AppRoutes />
-        </BrowserRouter>
-      </AuthProvider>
+      <ToastProvider>
+        <AuthProvider>
+          <BrowserRouter>
+            <AppRoutes />
+          </BrowserRouter>
+        </AuthProvider>
+      </ToastProvider>
     </ThemeProvider>
   );
 }

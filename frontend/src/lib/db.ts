@@ -21,6 +21,11 @@ export interface CaseRow {
   updated_at: string;
 }
 
+export type CaseDetailsUpdate = Partial<Pick<
+  CaseRow,
+  'case_name' | 'case_number' | 'investigator' | 'case_type' | 'status' | 'priority' | 'classification' | 'description'
+>>;
+
 export interface EvidenceRow {
   id: string;
   case_id: string;
@@ -145,6 +150,51 @@ export async function updateCaseStatus(
   );
 }
 
+export async function updateCaseDetails(
+  caseId: string,
+  userId: string,
+  changes: CaseDetailsUpdate,
+): Promise<CaseRow> {
+  const key = casesKey(userId);
+  const rows = lsGet<CaseRow[]>(key, []);
+  const index = rows.findIndex((row) => row.id === caseId);
+  if (index < 0) throw new Error('The selected case could not be found.');
+
+  const current = rows[index];
+  const updated: CaseRow = {
+    ...current,
+    ...changes,
+    case_name: changes.case_name?.trim() ?? current.case_name,
+    investigator: changes.investigator?.trim() ?? current.investigator,
+    case_number: changes.case_number === undefined
+      ? current.case_number
+      : changes.case_number?.trim() || null,
+    classification: changes.classification === undefined
+      ? current.classification
+      : changes.classification?.trim() || null,
+    description: changes.description === undefined
+      ? current.description
+      : changes.description?.trim() || null,
+    updated_at: new Date().toISOString(),
+  };
+  if (!updated.case_name) throw new Error('Case name is required.');
+  if (!updated.investigator) throw new Error('Lead investigator is required.');
+
+  rows[index] = updated;
+  lsSet(key, rows);
+  return updated;
+}
+
+export async function deleteCase(caseId: string, userId: string): Promise<void> {
+  const key = casesKey(userId);
+  const rows = lsGet<CaseRow[]>(key, []);
+  if (!rows.some((row) => row.id === caseId)) {
+    throw new Error('The selected case could not be found.');
+  }
+  lsSet(key, rows.filter((row) => row.id !== caseId));
+  localStorage.removeItem(evidenceKey(caseId));
+}
+
 // ─── Evidence ────────────────────────────────────────────────────────────────
 
 function evidenceKey(caseId: string) {
@@ -153,6 +203,10 @@ function evidenceKey(caseId: string) {
 
 export async function listEvidence(caseId: string): Promise<EvidenceRow[]> {
   return lsGet<EvidenceRow[]>(evidenceKey(caseId), []);
+}
+
+export function clearCaseEvidence(caseId: string): void {
+  localStorage.removeItem(evidenceKey(caseId));
 }
 
 export async function uploadAndRegisterEvidence(params: {

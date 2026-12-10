@@ -1,373 +1,229 @@
-/**
- * VERITECH Chat Engine
- * ════════════════════
- * Provides Q&A over locally-parsed forensic case data.
- *
- * Strategy (tried in order):
- *
- *  1. Ollama  — POST http://localhost:11434/api/generate with llama3 (or
- *               whatever model is configured). The full case context is
- *               injected into the system prompt so the model can answer
- *               specific questions about the evidence.
- *
- *               To allow the browser to reach Ollama you must start it with:
- *                 OLLAMA_ORIGINS="*" ollama serve
- *               or on Windows (PowerShell):
- *                 $env:OLLAMA_ORIGINS="*"; ollama serve
- *               Without this header Ollama returns a CORS error and we fall
- *               through to strategy 2 automatically.
- *
- *  2. Local search engine — a deterministic keyword + regex matcher that
- *               works entirely against the ParsedResult data already in
- *               memory. No network, no model, always available.
- */
+import { getEvidenceTimeline, type ParsedResult } from './forensics';
+import { getApiBaseUrl } from '../services/api';
 
-import type { ParsedResult, ExtractedEntity } from './forensics';
-
-// ─── Types ─────────────────────────────────────────────────────────────────
-
-export type AnswerSource = 'ollama' | 'local';
+export type AnswerSource = 'ollama' | 'local' | 'offline';
 
 export interface ChatAnswer {
   text: string;
   source: AnswerSource;
-  /** true if Ollama was tried but unavailable */
-  ollamaUnavailable?: boolean;
+  model: string;
 }
 
-// ─── Ollama config ─────────────────────────────────────────────────────────
-
-const OLLAMA_URL   = 'http://localhost:11434/api/generate';
-const OLLAMA_MODEL = 'llama3';          // change to 'mistral', 'phi3', etc.
-const OLLAMA_TIMEOUT_MS = 30_000;
-
-// ─── Context builder ────────────────────────────────────────────────────────
-
-/**
- * Convert a ParsedResult into a compact system-prompt string.
- * We deliberately keep it structured but terse to fit within context windows.
- */
-function buildSystemPrompt(result: ParsedResult): string {
-  const entityLines = result.entities
-    .slice(0, 60) // cap at 60 so we don't blow the context window
-    .map((e) => `  - [${e.type}] ${e.value} (seen ${e.occurrences}x, confidence: ${e.confidence})`)
-    .join('\n');
-
-  const timelineLines = result.timeline
-    .map((t) => `  - ${new Date(t.timestamp).toLocaleTimeString()} | ${t.severity.toUpperCase()} | ${t.title}: ${t.description}`)
-    .join('\n');
-
-  const alertLines = result.crossCaseAlerts.length > 0
-    ? result.crossCaseAlerts
-        .map((a) => `  - ${a.entityType} "${a.entityValue}" also found in case "${a.previousCaseName}"`)
-        .join('\n')
-    : '  None detected.';
-
-  return [
-    'You are VERITECH, an expert forensic analyst AI assistant.',
-    'You have been given the following evidence data extracted from a case file.',
-    'Answer the user\'s questions strictly based on this data.',
-    'Be concise, specific, and cite entity values when relevant.',
-    'If the answer is not in the data, say so clearly.',
-    '',
-    `CASE SUMMARY: ${result.summary}`,
-    `RISK LEVEL: ${result.riskLevel}`,
-    `SOURCE FILE: ${result.fileName}`,
-    `PROCESSED AT: ${result.processedAt}`,
-    '',
-    'EXTRACTED ENTITIES:',
-    entityLines || '  None found.',
-    '',
-    'TIMELINE EVENTS:',
-    timelineLines || '  None.',
-    '',
-    'CROSS-CASE ALERTS:',
-    alertLines,
-  ].join('\n');
+export interface AIStatus {
+  backendAvailable: boolean;
+  ollamaAvailable: boolean;
+  modelAvailable: boolean;
+  message: string;
 }
 
-// ─── Ollama integration ─────────────────────────────────────────────────────
+interface ChatStatusResponse {
+  backend_available: boolean;
+  ollama_available: boolean;
+  model_available: boolean;
+  message: string;
+}
 
-async function askOllama(
-  question: string,
-  systemPrompt: string,
-): Promise<string> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), OLLAMA_TIMEOUT_MS);
+function buildEvidenceContext(result: ParsedResult | null) {
+  if (!result) return null;
 
-  const body = JSON.stringify({
-    model: OLLAMA_MODEL,
-    prompt: `${systemPrompt}\n\nUSER QUESTION: ${question}\n\nANSWER:`,
-    stream: false,
-    options: {
-      temperature: 0.3,   // low temp for factual forensic answers
-      num_predict: 512,
-    },
-  });
+  return {
+    evidence_files: [{
+      source_file: result.fileName,
+      summary: {
+        summary: result.summary.slice(0, 2000),
+        risk_level: result.riskLevel,
+        cross_case_alerts: result.crossCaseAlerts.slice(0, 10).map((alert) => ({
+          entity_type: alert.entityType,
+          entity_value: alert.entityValue.slice(0, 150),
+          previous_case_name: alert.previousCaseName.slice(0, 100),
+        })),
+      },
+      entities: result.entities.slice(0, 25).map((entity) => ({
+        type: entity.type,
+        value: entity.value.slice(0, 250),
+        occurrences: entity.occurrences,
+        confidence: entity.confidence,
+      })),
+      timeline: getEvidenceTimeline(result.entities).slice(0, 25).map((event) => ({
+        timestamp: event.timestamp,
+        description: event.description.slice(0, 250),
+      })),
+    }],
+  };
+}
 
+async function readError(response: Response): Promise<string> {
   try {
-    const res = await fetch(OLLAMA_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body,
-      signal: controller.signal,
-    });
-
-    if (!res.ok) throw new Error(`Ollama returned HTTP ${res.status}`);
-
-    const json = await res.json() as { response?: string };
-    if (!json.response) throw new Error('Ollama response was empty');
-
-    return json.response.trim();
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-// ─── Local search engine ─────────────────────────────────────────────────────
-
-/**
- * Keyword slots: maps normalised trigger words to entity types / query kinds.
- * Order matters — more specific entries first.
- */
-interface QuerySlot {
-  keywords: string[];
-  handler: (q: string, result: ParsedResult) => string | null;
-}
-
-function plural(n: number, word: string, suffix = 's'): string {
-  return `${n} ${word}${n !== 1 ? suffix : ''}`;
-}
-
-function listValues(entities: ExtractedEntity[], max = 8): string {
-  const vals = entities.slice(0, max).map((e) => e.value);
-  if (entities.length > max) vals.push(`…and ${entities.length - max} more`);
-  return vals.join(', ');
-}
-
-function findByType(result: ParsedResult, type: ExtractedEntity['type']): ExtractedEntity[] {
-  return result.entities.filter((e) => e.type === type);
-}
-
-const QUERY_SLOTS: QuerySlot[] = [
-  // ── Risk / summary ──────────────────────────────────────────────────────
-  {
-    keywords: ['risk', 'danger', 'threat', 'severity', 'level'],
-    handler: (_q, r) =>
-      `The overall risk level for this case is **${r.riskLevel}**.\n\n${r.summary}`,
-  },
-  {
-    keywords: ['summary', 'overview', 'what happened', 'tell me about', 'describe'],
-    handler: (_q, r) => r.summary,
-  },
-
-  // ── Entity type queries ──────────────────────────────────────────────────
-  {
-    keywords: ['email', 'emails', 'mail', 'address'],
-    handler: (_q, r) => {
-      const found = findByType(r, 'Email');
-      if (found.length === 0) return 'No email addresses were found in this case.';
-      return `Found ${plural(found.length, 'email address', 'es')}:\n\n${found.map((e) => `• ${e.value} (×${e.occurrences})`).join('\n')}`;
-    },
-  },
-  {
-    keywords: ['ip', 'ips', 'ip address', 'ip addresses', 'addresses', 'server', 'host'],
-    handler: (_q, r) => {
-      const found = findByType(r, 'IP Address');
-      if (found.length === 0) return 'No IP addresses were found in this case.';
-      const internal = found.filter((e) =>
-        e.value.startsWith('10.') || e.value.startsWith('192.168.') || e.value.startsWith('172.')
-      );
-      let msg = `Found ${plural(found.length, 'IP address', 'es')}:\n\n${found.map((e) => `• ${e.value} (×${e.occurrences})`).join('\n')}`;
-      if (internal.length > 0) {
-        msg += `\n\n⚠️ ${plural(internal.length, 'private/internal address', 'es')}: ${listValues(internal)}.`;
-      }
-      return msg;
-    },
-  },
-  {
-    keywords: ['phone', 'phones', 'number', 'mobile', 'telephone', 'call'],
-    handler: (_q, r) => {
-      const found = findByType(r, 'Phone Number');
-      if (found.length === 0) return 'No phone numbers were found in this case.';
-      return `Found ${plural(found.length, 'phone number')}:\n\n${found.map((e) => `• ${e.value} (×${e.occurrences})`).join('\n')}`;
-    },
-  },
-  {
-    keywords: ['wallet', 'wallets', 'crypto', 'bitcoin', 'btc', 'eth', 'ethereum', 'blockchain', 'coin'],
-    handler: (_q, r) => {
-      const found = findByType(r, 'Crypto Wallet');
-      if (found.length === 0) return 'No cryptocurrency wallet addresses were found in this case.';
-      return `Found ${plural(found.length, 'crypto wallet')}:\n\n${found.map((e) => `• ${e.value.slice(0, 20)}… (×${e.occurrences})`).join('\n')}\n\nThis may indicate financial fraud or money laundering activity.`;
-    },
-  },
-  {
-    keywords: ['url', 'urls', 'link', 'links', 'website', 'domain', 'http', 'https'],
-    handler: (_q, r) => {
-      const found = findByType(r, 'URL');
-      if (found.length === 0) return 'No URLs were found in this case.';
-      return `Found ${plural(found.length, 'URL')}:\n\n${found.map((e) => `• ${e.value} (×${e.occurrences})`).join('\n')}`;
-    },
-  },
-  {
-    keywords: ['hash', 'hashes', 'md5', 'sha', 'sha256', 'checksum', 'digest'],
-    handler: (_q, r) => {
-      const found = findByType(r, 'Hash (MD5/SHA)');
-      if (found.length === 0) return 'No file hashes were found in this case.';
-      return `Found ${plural(found.length, 'file hash', 'es')}:\n\n${found.map((e) => `• ${e.value} (×${e.occurrences})`).join('\n')}`;
-    },
-  },
-  {
-    keywords: ['name', 'names', 'person', 'people', 'suspect', 'individual', 'who'],
-    handler: (_q, r) => {
-      const found = findByType(r, 'Name');
-      if (found.length === 0) return 'No person names were detected in this case.';
-      return `Detected ${plural(found.length, 'name')}:\n\n${found.map((e) => `• ${e.value} (×${e.occurrences})`).join('\n')}`;
-    },
-  },
-  {
-    keywords: ['date', 'dates', 'time', 'when', 'timestamp', 'occurred', 'happened'],
-    handler: (_q, r) => {
-      const found = findByType(r, 'Date/Time');
-      if (found.length === 0) return 'No date/time values were extracted.';
-      return `Found ${plural(found.length, 'date/time value')}:\n\n${found.map((e) => `• ${e.value} (×${e.occurrences})`).join('\n')}`;
-    },
-  },
-
-  // ── Alerts ───────────────────────────────────────────────────────────────
-  {
-    keywords: ['alert', 'alerts', 'cross-case', 'cross case', 'other case', 'previous', 'related', 'match', 'matches', 'connection'],
-    handler: (_q, r) => {
-      if (r.crossCaseAlerts.length === 0) {
-        return 'No cross-case alerts were detected. None of the extracted entities appear in other recorded cases.';
-      }
-      const lines = r.crossCaseAlerts.map(
-        (a) => `• [${a.entityType}] "${a.entityValue}" was also found in case "${a.previousCaseName}"`
-      );
-      return `⚠️ ${plural(r.crossCaseAlerts.length, 'cross-case alert')} detected:\n\n${lines.join('\n')}`;
-    },
-  },
-
-  // ── Timeline ─────────────────────────────────────────────────────────────
-  {
-    keywords: ['timeline', 'events', 'sequence', 'chronolog', 'order', 'steps'],
-    handler: (_q, r) => {
-      if (r.timeline.length === 0) return 'No timeline events were generated for this case.';
-      const lines = r.timeline.map(
-        (t) => `• ${new Date(t.timestamp).toLocaleTimeString()} — ${t.title}: ${t.description}`
-      );
-      return `Case timeline (${r.timeline.length} events):\n\n${lines.join('\n')}`;
-    },
-  },
-
-  // ── Counts ───────────────────────────────────────────────────────────────
-  {
-    keywords: ['how many', 'count', 'total', 'number of', 'found', 'extracted'],
-    handler: (_q, r) => {
-      if (r.entities.length === 0) return 'No entities were extracted from the evidence files.';
-      const byType: Record<string, number> = {};
-      for (const e of r.entities) byType[e.type] = (byType[e.type] ?? 0) + 1;
-      const lines = Object.entries(byType).map(([t, n]) => `• ${t}: ${n}`);
-      return `Extracted ${plural(r.entities.length, 'entity', 'ies')} in total:\n\n${lines.join('\n')}`;
-    },
-  },
-
-  // ── High-confidence / high-risk ──────────────────────────────────────────
-  {
-    keywords: ['high confidence', 'most common', 'top', 'important', 'key', 'significant'],
-    handler: (_q, r) => {
-      const high = r.entities.filter((e) => e.confidence === 'High');
-      if (high.length === 0) return 'No high-confidence entities were found.';
-      return `${plural(high.length, 'high-confidence entity', 'ies')} found:\n\n${high.map((e) => `• [${e.type}] ${e.value} (×${e.occurrences})`).join('\n')}`;
-    },
-  },
-];
-
-/**
- * Normalise a string for keyword matching:
- * lowercase, collapse whitespace, strip punctuation.
- */
-function normalise(s: string): string {
-  return s.toLowerCase().replace(/[^\w\s]/g, ' ').replace(/\s+/g, ' ').trim();
-}
-
-/**
- * Run the local keyword engine.
- * Returns null if no slot matched (caller should use a generic fallback).
- */
-function localSearch(question: string, result: ParsedResult): string | null {
-  const q = normalise(question);
-
-  // Try each slot in order; return the first match
-  for (const slot of QUERY_SLOTS) {
-    if (slot.keywords.some((kw) => q.includes(kw))) {
-      const answer = slot.handler(q, result);
-      if (answer) return answer;
+    const body: unknown = await response.json();
+    if (typeof body === 'object' && body !== null && 'detail' in body) {
+      const detail = body.detail;
+      if (typeof detail === 'string') return detail;
     }
+  } catch {
+    // Use the HTTP status when the server does not return a JSON error.
   }
-
-  // Generic fallback: show all entity types present and invite a follow-up
-  if (result.entities.length > 0) {
-    const types = [...new Set(result.entities.map((e) => e.type))].join(', ');
-    return (
-      `I didn't find a specific match for your question in the case data.\n\n` +
-      `The evidence contains: ${types}.\n\n` +
-      `Try asking about a specific category — for example:\n` +
-      `"What IP addresses were found?", "List all emails", "Any cross-case alerts?", ` +
-      `"What is the risk level?", or "Show the timeline."`
-    );
-  }
-
-  return (
-    `No evidence has been processed yet for this case. ` +
-    `Upload a file on the Dashboard and click "Process Evidence" first.`
-  );
+  return response.statusText || `HTTP ${response.status}`;
 }
 
-// ─── Public API ─────────────────────────────────────────────────────────────
-
-/**
- * Ask a question about a parsed case result.
- *
- * Tries Ollama first; on any failure (network error, CORS, timeout,
- * model not loaded) silently falls back to the local search engine.
- */
-export async function askQuestion(
-  question: string,
-  result: ParsedResult | null,
-): Promise<ChatAnswer> {
-  if (!result) {
+export function localKeywordEngine(question: string, result: ParsedResult | null): ChatAnswer {
+  const q = question.toLocaleLowerCase();
+  if (!result || result.entities.length === 0) {
     return {
-      text: 'No evidence has been processed for this case yet. Upload a file on the Dashboard and click "Process Evidence" first.',
-      source: 'local',
+      text: 'No parsed evidence is available for this case yet. Process evidence first, then ask again.',
+      source: 'offline',
+      model: 'Local keyword engine',
     };
   }
 
-  const systemPrompt = buildSystemPrompt(result);
+  const entitiesOfType = (type: ParsedResult['entities'][number]['type']) =>
+    result.entities.filter((entity) => entity.type === type);
+  const listValues = (type: ParsedResult['entities'][number]['type']) => {
+    const values = entitiesOfType(type).map((entity) => entity.value);
+    return values.length ? [...new Set(values)].join('\n• ') : `No ${type.toLocaleLowerCase()} entities were extracted.`;
+  };
 
-  // ── Try Ollama ─────────────────────────────────────────────────────────
-  try {
-    const text = await askOllama(question, systemPrompt);
-    return { text, source: 'ollama' };
-  } catch {
-    // Ollama unavailable — fall through to local engine silently
+  let text: string;
+  if (/timeline|chronolog|when did|dates? and times?/.test(q)) {
+    const events = getEvidenceTimeline(result.entities);
+    text = events.length
+      ? events.map((event) => {
+          const date = new Date(event.timestamp);
+          const formatted = Number.isNaN(date.getTime())
+            ? event.timestamp
+            : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+          return `• ${formatted}${event.description ? ` — ${event.description}` : ''}`;
+        }).join('\n')
+      : 'No parseable evidence dates were found in this case.';
+  } else if (/risk|severity/.test(q)) {
+    text = `The current rule-based case risk level is ${result.riskLevel}.\n\n${result.summary}`;
+  } else if (/suspicious|suspicion|threat|indicator/.test(q)) {
+    const indicators = [
+      ...entitiesOfType('IP Address'),
+      ...entitiesOfType('Hash (MD5/SHA)'),
+      ...entitiesOfType('Crypto Wallet'),
+    ];
+    text = indicators.length
+      ? `Review these extracted indicators in context (their presence alone does not establish suspicious activity):\n• ${[...new Set(indicators.map((entity) => `${entity.type}: ${entity.value}`))].join('\n• ')}`
+      : 'No IP addresses, file hashes, or crypto wallets were extracted. The local engine cannot determine suspiciousness from evidence that was not parsed.';
+  } else if (/cross.?case|previous case|matches?/.test(q)) {
+    text = result.crossCaseAlerts.length
+      ? result.crossCaseAlerts.map((alert) => `• ${alert.entityType}: ${alert.entityValue} — matched ${alert.previousCaseName}`).join('\n')
+      : 'No cross-case matches are recorded for the current case.';
+  } else if (/email|e-mail/.test(q)) {
+    text = listValues('Email');
+  } else if (/\bip\b|ip address/.test(q)) {
+    text = listValues('IP Address');
+  } else if (/phone|telephone/.test(q)) {
+    text = listValues('Phone Number');
+  } else if (/wallet|crypto/.test(q)) {
+    text = listValues('Crypto Wallet');
+  } else if (/url|website|link/.test(q)) {
+    text = listValues('URL');
+  } else if (/hash|checksum/.test(q)) {
+    text = listValues('Hash (MD5/SHA)');
+  } else if (/location|gps|coordinate/.test(q)) {
+    text = listValues('Location');
+  } else if (/name|person|people/.test(q)) {
+    text = listValues('Name');
+  } else if (/how many|count|number of entities|entities extracted/.test(q)) {
+    const counts = new Map<string, number>();
+    result.entities.forEach(({ type }) => counts.set(type, (counts.get(type) ?? 0) + 1));
+    text = `Extracted ${result.entities.length} entities:\n${[...counts].map(([type, count]) => `• ${type}: ${count}`).join('\n')}`;
+  } else {
+    text = `${result.summary}\n\nThe offline engine can answer about the case risk, extracted entities, cross-case matches, and evidence timestamps.`;
   }
 
-  // ── Local search engine ────────────────────────────────────────────────
-  const text = localSearch(question, result) ??
-    'I could not find a relevant answer in the case data.';
-
-  return { text, source: 'local', ollamaUnavailable: true };
+  return { text, source: 'offline', model: 'Local keyword engine' };
 }
 
-/** Check whether Ollama is reachable (used for the status indicator). */
-export async function checkOllamaStatus(): Promise<boolean> {
+export async function askQuestion(
+  caseId: string,
+  question: string,
+  result: ParsedResult | null,
+): Promise<ChatAnswer> {
+  let response: Response;
   try {
-    const res = await fetch('http://localhost:11434/api/tags', {
-      signal: AbortSignal.timeout(2000),
+    response = await fetch(`${getApiBaseUrl()}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(30000),
+      body: JSON.stringify({
+        case_id: caseId,
+        question,
+        include_context: true,
+        evidence_context: buildEvidenceContext(result),
+      }),
     });
-    return res.ok;
   } catch {
-    return false;
+    return localKeywordEngine(question, result);
+  }
+
+  if (!response.ok) {
+    if (response.status >= 500) return localKeywordEngine(question, result);
+    throw new Error(`Chat request failed (${response.status}): ${await readError(response)}`);
+  }
+
+  const body: unknown = await response.json();
+  if (
+    typeof body !== 'object'
+    || body === null
+    || !('answer' in body)
+    || typeof body.answer !== 'string'
+    || !('model_used' in body)
+    || typeof body.model_used !== 'string'
+  ) {
+    throw new Error('Backend chat returned an invalid response.');
+  }
+
+  const model = body.model_used;
+  return {
+    text: body.answer,
+    source: model.toLocaleLowerCase().includes('keyword') ? 'local' : 'ollama',
+    model,
+  };
+}
+
+export async function checkAIStatus(): Promise<AIStatus> {
+  try {
+    const response = await fetch(`${getApiBaseUrl()}/api/chat/status`, {
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!response.ok) {
+      return {
+        backendAvailable: false,
+        ollamaAvailable: false,
+        modelAvailable: false,
+        message: `VERITECH backend returned HTTP ${response.status}.`,
+      };
+    }
+
+    const body: unknown = await response.json();
+    if (typeof body !== 'object' || body === null) {
+      throw new Error('Backend returned an invalid AI status response.');
+    }
+
+    const value = body as Partial<ChatStatusResponse>;
+    if (
+      typeof value.backend_available !== 'boolean'
+      || typeof value.ollama_available !== 'boolean'
+      || typeof value.model_available !== 'boolean'
+      || typeof value.message !== 'string'
+    ) {
+      throw new Error('Backend returned an invalid AI status response.');
+    }
+
+    return {
+      backendAvailable: value.backend_available,
+      ollamaAvailable: value.ollama_available,
+      modelAvailable: value.model_available,
+      message: value.message,
+    };
+  } catch (error: unknown) {
+    return {
+      backendAvailable: false,
+      ollamaAvailable: false,
+      modelAvailable: false,
+      message: error instanceof Error ? error.message : 'VERITECH backend is unavailable.',
+    };
   }
 }

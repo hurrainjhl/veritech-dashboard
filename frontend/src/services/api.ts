@@ -1,5 +1,15 @@
+import { defaultAppSettings, getAppSettings, normalizeApiBaseUrl } from '../lib/appSettings';
+
 export const API_BASE_URL =
   import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
+
+export function getApiBaseUrl(): string {
+  try {
+    return normalizeApiBaseUrl(getAppSettings().apiBaseUrl);
+  } catch {
+    return defaultAppSettings().apiBaseUrl;
+  }
+}
 
 export interface CreateCaseRequest {
   case_name: string;
@@ -41,7 +51,7 @@ function writeCases(cases: any[]) {
 export const api = {
   getCases: async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/cases`);
+      const res = await fetch(`${getApiBaseUrl()}/api/cases`);
       if (res.ok) return await res.json();
     } catch {
       // Fallback to localStorage offline mode
@@ -52,7 +62,7 @@ export const api = {
 
   createCase: async (data: CreateCaseRequest) => {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/cases`, {
+      const res = await fetch(`${getApiBaseUrl()}/api/cases`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
@@ -87,7 +97,7 @@ export const api = {
     formData.append('file', blob, file.name);
     formData.append('auto_analyze', String(autoAnalyze));
 
-    const res = await fetch(`${API_BASE_URL}/api/cases/${caseId}/evidence`, {
+    const res = await fetch(`${getApiBaseUrl()}/api/cases/${caseId}/evidence`, {
       method: 'POST',
       body: formData,
     });
@@ -100,7 +110,7 @@ export const api = {
 
   uploadEvidence: async (caseId: string, formData: FormData) => {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/cases/${caseId}/evidence`, {
+      const res = await fetch(`${getApiBaseUrl()}/api/cases/${caseId}/evidence`, {
         method: 'POST',
         body: formData,
       });
@@ -113,7 +123,7 @@ export const api = {
   },
 
   getSummary: async (caseId: string) => {
-    const res = await fetch(`${API_BASE_URL}/api/cases/${caseId}/summary`);
+    const res = await fetch(`${getApiBaseUrl()}/api/cases/${caseId}/summary`);
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}: ${res.statusText}`);
     }
@@ -126,31 +136,31 @@ export const api = {
   },
 
   getGraph: async (caseId: string) => {
-    const res = await fetch(`${API_BASE_URL}/api/cases/${caseId}/graph`);
+    const res = await fetch(`${getApiBaseUrl()}/api/cases/${caseId}/graph`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
   },
 
   getTimeline: async (caseId: string) => {
-    const res = await fetch(`${API_BASE_URL}/api/cases/${caseId}/timeline`);
+    const res = await fetch(`${getApiBaseUrl()}/api/cases/${caseId}/timeline`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
   },
 
   getEntities: async (caseId: string) => {
-    const res = await fetch(`${API_BASE_URL}/api/cases/${caseId}/entities`);
+    const res = await fetch(`${getApiBaseUrl()}/api/cases/${caseId}/entities`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
   },
 
   getAgentStatuses: async (caseId: string) => {
-    const res = await fetch(`${API_BASE_URL}/api/cases/${caseId}/agents`);
+    const res = await fetch(`${getApiBaseUrl()}/api/cases/${caseId}/agents`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
   },
 
   submitFeedback: async (caseId: string, payload: FeedbackPayload) => {
-    const res = await fetch(`${API_BASE_URL}/api/cases/${caseId}/feedback`, {
+    const res = await fetch(`${getApiBaseUrl()}/api/cases/${caseId}/feedback`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),

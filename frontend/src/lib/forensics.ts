@@ -238,120 +238,20 @@ function extractEntities(text: string, sourceFile?: string): ExtractedEntity[] {
   return results.sort((a, b) => b.occurrences - a.occurrences);
 }
 
-// ─── Timeline Builder ────────────────────────────────────────────────────────
+// ─── Evidence timeline ────────────────────────────────────────────────────────
 
-function buildTimeline(
-  fileName: string,
-  entities: ExtractedEntity[],
-  crossAlerts: CrossCaseAlert[]
-): TimelineEvent[] {
-  const now = Date.now();
-  const events: TimelineEvent[] = [];
-
-  events.push({
-    id: 'tl-upload',
-    timestamp: new Date(now).toISOString(),
-    type: 'upload',
-    title: 'Evidence File Ingested',
-    description: `File "${fileName}" was uploaded and queued for analysis.`,
-    severity: 'info',
-  });
-
-  const emails = entities.filter((e) => e.type === 'Email');
-  if (emails.length > 0) {
-    events.push({
-      id: 'tl-email',
-      timestamp: new Date(now + 1200).toISOString(),
-      type: 'extraction',
-      title: `${emails.length} Email Address${emails.length > 1 ? 'es' : ''} Extracted`,
-      description: `Identified: ${emails
-        .slice(0, 3)
-        .map((e) => e.value)
-        .join(', ')}${emails.length > 3 ? ` +${emails.length - 3} more` : ''}.`,
-      severity: 'info',
-    });
-  }
-
-  const ips = entities.filter((e) => e.type === 'IP Address');
-  if (ips.length > 0) {
-    const suspicious = ips.filter(
-      (e) =>
-        e.value.startsWith('10.') ||
-        e.value.startsWith('192.168.') ||
-        e.value.startsWith('172.')
-    );
-    events.push({
-      id: 'tl-ip',
-      timestamp: new Date(now + 2400).toISOString(),
-      type: 'finding',
-      title: `${ips.length} IP Address${ips.length > 1 ? 'es' : ''} Detected`,
-      description: `Found ${ips.length} IP${ips.length > 1 ? 's' : ''}${
-        suspicious.length > 0
-          ? ` — ${suspicious.length} appear to be internal/private range addresses`
-          : ''
-      }. Top: ${ips
-        .slice(0, 2)
-        .map((e) => e.value)
-        .join(', ')}.`,
-      severity: suspicious.length > 0 ? 'warning' : 'info',
-    });
-  }
-
-  const wallets = entities.filter((e) => e.type === 'Crypto Wallet');
-  if (wallets.length > 0) {
-    events.push({
-      id: 'tl-wallet',
-      timestamp: new Date(now + 3600).toISOString(),
-      type: 'finding',
-      title: `${wallets.length} Crypto Wallet${wallets.length > 1 ? 's' : ''} Identified`,
-      description: `Potential crypto transaction evidence found. Wallet${
-        wallets.length > 1 ? 's' : ''
-      }: ${wallets
-        .slice(0, 2)
-        .map((e) => e.value.slice(0, 12) + '…')
-        .join(', ')}.`,
-      severity: 'warning',
-    });
-  }
-
-  const phones = entities.filter((e) => e.type === 'Phone Number');
-  if (phones.length > 0) {
-    events.push({
-      id: 'tl-phone',
-      timestamp: new Date(now + 4800).toISOString(),
-      type: 'extraction',
-      title: `${phones.length} Phone Number${phones.length > 1 ? 's' : ''} Found`,
-      description: `Extracted: ${phones
-        .slice(0, 3)
-        .map((e) => e.value)
-        .join(', ')}.`,
-      severity: 'info',
-    });
-  }
-
-  if (crossAlerts.length > 0) {
-    events.push({
-      id: 'tl-crosscase',
-      timestamp: new Date(now + 5000).toISOString(),
-      type: 'alert',
-      title: `${crossAlerts.length} Cross-Case Match${crossAlerts.length > 1 ? 'es' : ''} Detected`,
-      description: `Entity "${crossAlerts[0].entityValue}" (${crossAlerts[0].entityType}) was previously seen in case "${crossAlerts[0].previousCaseName}".`,
-      severity: 'critical',
-    });
-  }
-
-  events.push({
-    id: 'tl-complete',
-    timestamp: new Date(now + 6000).toISOString(),
-    type: 'analysis',
-    title: 'Analysis Complete',
-    description: `All agents finished. Extracted ${entities.length} entities across ${
-      new Set(entities.map((e) => e.type)).size
-    } categories.`,
-    severity: 'info',
-  });
-
-  return events;
+export function getEvidenceTimeline(entities: ExtractedEntity[]): TimelineEvent[] {
+  return entities
+    .filter((entity) => entity.type === 'Date/Time' && Number.isFinite(Date.parse(entity.value)))
+    .map((entity) => ({
+      id: `timeline-${entity.id}`,
+      timestamp: entity.value,
+      type: 'finding' as const,
+      title: 'Evidence timestamp',
+      description: `Extracted date/time value${entity.sourceFile ? ` from ${entity.sourceFile}` : ''}: ${entity.value}`,
+      severity: 'info' as const,
+    }))
+    .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
 }
 
 // ─── Graph Builder ────────────────────────────────────────────────────────────
@@ -423,17 +323,6 @@ function buildGraph(
     const hubId = typeHubs.get(ent.type)!;
     links.push({ source: hubId, target: nodeId, label: ent.type });
 
-    // Cross-link: Email ↔ IP if both exist
-    if (ent.type === 'Email') {
-      const ipNodes = entities.filter((e) => e.type === 'IP Address').slice(0, 2);
-      for (const ip of ipNodes) {
-        links.push({
-          source: nodeId,
-          target: `node-${ip.id}`,
-          label: 'associated_with',
-        });
-      }
-    }
   }
 
   return { nodes, links };
@@ -573,7 +462,7 @@ export async function parseEvidence(
 
   const entities = extractEntities(text, file.name);
   const crossAlerts = checkCrossCaseAlerts(entities, caseId, caseName);
-  const timeline = buildTimeline(file.name, entities, crossAlerts);
+  const timeline = getEvidenceTimeline(entities);
   const { nodes, links } = buildGraph(entities);
   const riskLevel = computeRisk(entities, crossAlerts);
   const summary = buildSummary(file.name, entities, crossAlerts, riskLevel);
@@ -595,6 +484,10 @@ export async function parseEvidence(
 /** Clear the cross-case entity store (useful for testing) */
 export function clearEntityStore() {
   localStorage.removeItem(ENTITY_STORE_KEY);
+}
+
+export function clearCaseEntityIndex(caseId: string) {
+  saveEntityStore(getEntityStore().filter((entity) => entity.caseId !== caseId));
 }
 
 // ─── Folder / multi-file batch processing ────────────────────────────────────
@@ -676,7 +569,7 @@ async function parseCombined(
 
   // Label: use root folder name if determinable, else file count
   const folderLabel = deriveFolderLabel(files);
-  const timeline = buildTimeline(folderLabel, entities, crossAlerts);
+  const timeline = getEvidenceTimeline(entities);
   const { nodes, links } = buildGraph(entities);
   const riskLevel = computeRisk(entities, crossAlerts);
   const summary = buildSummary(folderLabel, entities, crossAlerts, riskLevel);
@@ -741,7 +634,7 @@ async function parsePerFile(
 
   const crossAlerts = checkCrossCaseAlerts(mergedEntities, caseId, caseName);
   const folderLabel = deriveFolderLabel(files);
-  const timeline = buildTimeline(folderLabel, mergedEntities, crossAlerts);
+  const timeline = getEvidenceTimeline(mergedEntities);
   const { nodes, links } = buildGraph(mergedEntities);
   const riskLevel = computeRisk(mergedEntities, crossAlerts);
   const summary = buildSummary(folderLabel, mergedEntities, crossAlerts, riskLevel);

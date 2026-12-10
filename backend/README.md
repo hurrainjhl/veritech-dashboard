@@ -90,7 +90,7 @@ Install Ollama and download the selected model **before disconnecting from the i
 ollama pull llama3
 ```
 
-The default model setting is `llama3`. To use another model such as Phi-3, pull it before going offline and set `OLLAMA_MODEL=phi3` in `backend/.env`. Ollama must be available locally at `http://127.0.0.1:11434`. The backend rejects non-loopback Ollama URLs and does not download model weights or fall back to a cloud service at runtime.
+The default model setting is `llama3`. To use another model such as Phi-3, pull it before going offline and set `OLLAMA_MODEL=phi3` in `backend/.env`. FastAPI checks the configured local endpoint at startup and launches the installed Ollama server in the background if it is not already running. Browser chat requests go to FastAPI, so Ollama CORS settings such as `OLLAMA_ORIGINS="*"` are not needed. Ollama must be installed locally and the desired model must already be downloaded; the backend does not download model weights or use a cloud service.
 
 For an air-gapped installation, transfer Ollama and the already-downloaded model to the target according to your organization's software and model-transfer procedures, then verify the model is listed with `ollama list`.
 
@@ -104,11 +104,11 @@ Interactive API documentation: **[http://localhost:8000/docs](http://localhost:8
 
 ## 🧠 Local LLM Integration
 
-`backend/app/services/llm_service.py` sends generation requests to Ollama's local `/api/generate` endpoint. It supports text and JSON-mode responses, applies time/token limits, rejects non-loopback URLs, and raises explicit errors if the service or model is unavailable. The backend does not silently substitute sample or fabricated model results.
+`backend/app/services/llm_service.py` sends generation requests to Ollama's local `/api/generate` endpoint. It supports text and JSON-mode responses, applies time/token limits, rejects non-loopback URLs, and reports when the service or configured model is unavailable. `backend/app/services/ollama_runtime.py` starts the local server detached at FastAPI startup when Ollama is installed and no instance is responding.
 
 The entity, timeline, communication, location, financial, steganography, encrypted-file, and vault-app agents call this shared service from the Celery pipeline. Extracted values and event excerpts are checked against the supplied parser output before they are stored. These checks reduce unsupported output but do not make LLM analysis infallible.
 
-The chat endpoint loads parsed summaries, entities, timelines, and agent findings from server evidence records for registered cases. For the browser's LocalStorage-only cases, it accepts a bounded parsed context from the frontend instead. Its system prompt requires an evidence-only answer and the exact response `Data not found in current case files.` when evidence does not support an answer. Prompt instructions cannot mathematically guarantee that a language model never hallucinates; analysts must verify responses.
+The `POST /api/chat` endpoint accepts bounded parsed context from the browser and does not require PostgreSQL. The existing per-case endpoint can also load parsed summaries, entities, timelines, and agent findings from server evidence records. Chat prompts require evidence-only answers; when Ollama or the configured model is unavailable, the backend answers supported keyword queries using the supplied case context and returns a fallback notice. Prompt instructions cannot mathematically guarantee that a language model never hallucinates; analysts must verify responses.
 
 Run the model-backed agent smoke test from `backend/` after Ollama and the configured model are available:
 

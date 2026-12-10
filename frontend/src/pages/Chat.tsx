@@ -3,9 +3,8 @@ import { useParams } from 'react-router-dom';
 import { Send, Bot, User, Cpu, Zap, AlertTriangle, Info } from 'lucide-react';
 import { useForensics } from '../context/ForensicsContext';
 import { useCases } from '../context/CaseContext';
-import { askQuestion, checkOllamaStatus, type AnswerSource } from '../lib/chatEngine';
-import type { ParsedResult } from '../lib/forensics';
-import { API_BASE_URL } from '../services/api';
+import { askQuestion, checkAIStatus, type AIStatus, type AnswerSource } from '../lib/chatEngine';
+import { getEvidenceTimeline } from '../lib/forensics';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -14,66 +13,8 @@ interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   timestamp: string;
-  source?: AnswerSource | 'backend';
-}
-
-async function askBackendQuestion(
-  caseId: string,
-  question: string,
-  result: ParsedResult | null
-): Promise<{ answer: string; model: string } | null> {
-  const evidenceContext = result
-    ? {
-        evidence_files: [{
-          source_file: result.fileName,
-          summary: {
-            summary: result.summary,
-            risk_level: result.riskLevel,
-            cross_case_alerts: result.crossCaseAlerts,
-          },
-          entities: result.entities,
-          timeline: result.timeline,
-        }],
-      }
-    : null;
-  let response: Response;
-  try {
-    response = await fetch(`${API_BASE_URL}/api/cases/${encodeURIComponent(caseId)}/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        question,
-        include_context: true,
-        evidence_context: evidenceContext,
-      }),
-    });
-  } catch (error: unknown) {
-    if (error instanceof TypeError) return null;
-    throw error;
-  }
-
-  if (response.status === 404) return null;
-  if (!response.ok) {
-    const detail = await response.text();
-    throw new Error(`Backend chat failed (${response.status}): ${detail || response.statusText}`);
-  }
-
-  const body: unknown = await response.json();
-  if (
-    typeof body !== 'object'
-    || body === null
-    || !('answer' in body)
-    || typeof body.answer !== 'string'
-  ) {
-    throw new Error('Backend chat returned an invalid response.');
-  }
-
-  return {
-    answer: body.answer,
-    model: 'model_used' in body && typeof body.model_used === 'string'
-      ? body.model_used
-      : 'Local backend LLM',
-  };
+  source?: AnswerSource;
+  model?: string;
 }
 
 // ─── Suggested questions (shown when chat is empty) ───────────────────────────
@@ -91,15 +32,15 @@ const SUGGESTIONS = [
 
 // ─── Source badge ─────────────────────────────────────────────────────────────
 
-function SourceBadge({ source }: { source?: AnswerSource | 'backend' }) {
+function SourceBadge({ source, model }: { source?: AnswerSource; model?: string }) {
   if (!source) return null;
-  if (source === 'backend') {
+  if (source === 'offline') {
     return (
       <span
-        className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded mt-1.5"
-        style={{ background: 'rgba(34,197,94,0.12)', color: '#22c55e' }}
+        className="mt-1.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold"
+        style={{ background: 'rgba(245,158,11,0.12)', color: '#fbbf24' }}
       >
-        <Cpu size={9} /> Backend · local Ollama
+        <Zap size={9} /> Offline Mode: Local Engine Active
       </span>
     );
   }
@@ -109,7 +50,7 @@ function SourceBadge({ source }: { source?: AnswerSource | 'backend' }) {
         className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded mt-1.5"
         style={{ background: 'rgba(34,197,94,0.12)', color: '#22c55e' }}
       >
-        <Cpu size={9} /> Ollama · llama3
+        <Cpu size={9} /> Backend · {model || 'local Ollama'}
       </span>
     );
   }
@@ -118,7 +59,7 @@ function SourceBadge({ source }: { source?: AnswerSource | 'backend' }) {
       className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded mt-1.5"
       style={{ background: 'rgba(232,184,75,0.12)', color: '#e8b84b' }}
     >
-      <Zap size={9} /> Local engine
+      <Zap size={9} /> Backend · keyword fallback
     </span>
   );
 }
@@ -157,7 +98,7 @@ export function Chat() {
       id: 'welcome',
       role: 'assistant',
       content: result
-        ? `Case loaded. I have context on **${result.entities.length} entities**, ${result.timeline.length} timeline events, and risk level **${result.riskLevel}**.\n\nAsk me anything about the evidence — IPs, emails, wallets, alerts, or the full summary.`
+        ? `Case loaded. I have context on **${result.entities.length} entities**, ${getEvidenceTimeline(result.entities).length} evidence timestamps, and risk level **${result.riskLevel}**.\n\nAsk me anything about the evidence — IPs, emails, wallets, alerts, or the full summary.`
         : `No evidence processed yet for this case. Upload a file on the Dashboard first, then come back here to ask questions.`,
       timestamp: new Date().toISOString(),
     },
@@ -165,7 +106,7 @@ export function Chat() {
 
   const [input, setInput]           = useState('');
   const [loading, setLoading]       = useState(false);
-  const [ollamaOnline, setOllamaOnline] = useState<boolean | null>(null);
+  const [aiStatus, setAIStatus] = useState<AIStatus | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef       = useRef<HTMLInputElement>(null);
@@ -175,9 +116,15 @@ export function Chat() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
 
-  // ── Check Ollama once on mount ────────────────────────────────────────────
+  // ── Check backend-managed AI status on mount ──────────────────────────────
   useEffect(() => {
-    checkOllamaStatus().then(setOllamaOnline);
+    let active = true;
+    void checkAIStatus().then((status) => {
+      if (active) setAIStatus(status);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // ── Send a message ────────────────────────────────────────────────────────
@@ -197,29 +144,28 @@ export function Chat() {
     setLoading(true);
 
     try {
-      const backendAnswer = await askBackendQuestion(caseId, q, result);
-      let answerText: string;
-      let source: AnswerSource | 'backend';
-
-      if (backendAnswer) {
-        answerText = backendAnswer.answer;
-        source = 'backend';
-      } else {
-        const answer = await askQuestion(q, result);
-        answerText = answer.text;
-        source = answer.source;
-
-        if (answer.ollamaUnavailable && ollamaOnline !== false) {
-          setOllamaOnline(false);
-        }
-      }
+      const answer = await askQuestion(caseId, q, result);
+      setAIStatus(answer.source === 'offline'
+        ? {
+            backendAvailable: false,
+            ollamaAvailable: false,
+            modelAvailable: false,
+            message: 'Offline Mode: Local Engine Active',
+          }
+        : {
+            backendAvailable: true,
+            ollamaAvailable: answer.source === 'ollama',
+            modelAvailable: answer.source === 'ollama',
+            message: answer.source === 'local' ? 'Backend keyword fallback is active.' : '',
+          });
 
       const assistantMsg: ChatMessage = {
         id: `a-${Date.now()}`,
         role: 'assistant',
-        content: answerText,
+        content: answer.text,
         timestamp: new Date().toISOString(),
-        source,
+        source: answer.source,
+        model: answer.model,
       };
       setMessages((prev) => [...prev, assistantMsg]);
     } catch (error: unknown) {
@@ -234,7 +180,7 @@ export function Chat() {
       setLoading(false);
       setTimeout(() => inputRef.current?.focus(), 50);
     }
-  }, [caseId, loading, result, ollamaOnline]);
+  }, [caseId, loading, result]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -260,27 +206,28 @@ export function Chat() {
           </p>
         </div>
 
-        {/* Ollama status pill */}
+        {/* Backend-managed AI status */}
         <div
           className="flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-medium self-start"
           style={{
-            borderColor: ollamaOnline === true
+            borderColor: aiStatus?.modelAvailable
               ? 'rgba(34,197,94,0.3)'
-              : ollamaOnline === false
+              : aiStatus
               ? 'rgba(232,184,75,0.3)'
               : 'var(--color-border)',
-            background: ollamaOnline === true
+            background: aiStatus?.modelAvailable
               ? 'rgba(34,197,94,0.07)'
-              : ollamaOnline === false
+              : aiStatus
               ? 'rgba(232,184,75,0.07)'
               : 'transparent',
-            color: ollamaOnline === true ? '#22c55e' : ollamaOnline === false ? '#e8b84b' : '#6b7280',
+            color: aiStatus?.modelAvailable ? '#22c55e' : aiStatus ? '#e8b84b' : '#6b7280',
           }}
         >
           <Cpu size={13} />
-          {ollamaOnline === null && 'Checking Ollama…'}
-          {ollamaOnline === true  && 'Ollama online — using llama3'}
-          {ollamaOnline === false && 'Ollama offline — using local engine'}
+          {!aiStatus && 'Checking local AI…'}
+          {aiStatus?.modelAvailable && 'Backend connected · local model ready'}
+          {aiStatus && !aiStatus.modelAvailable && aiStatus.backendAvailable && 'Backend connected · keyword fallback'}
+          {aiStatus && !aiStatus.backendAvailable && 'Offline Mode: Local Engine Active'}
         </div>
       </div>
 
@@ -298,19 +245,18 @@ export function Chat() {
         </div>
       )}
 
-      {/* ── Ollama setup hint (shown when offline) ── */}
-      {ollamaOnline === false && (
+      {/* ── Backend fallback / availability notice ── */}
+      {aiStatus && (!aiStatus.modelAvailable || !aiStatus.backendAvailable) && (
         <div
           className="flex-shrink-0 mb-4 rounded-xl px-4 py-3 flex items-start gap-3 text-xs border"
-          style={{ background: 'rgba(59,130,246,0.05)', borderColor: 'rgba(59,130,246,0.2)' }}
+          role="status"
+          style={{ background: 'rgba(245,158,11,0.07)', borderColor: 'rgba(245,158,11,0.28)' }}
         >
-          <Info size={14} className="flex-shrink-0 mt-0.5" style={{ color: '#3b82f6' }} />
-          <span style={{ color: '#93c5fd' }}>
-            <span className="font-semibold">Want AI-powered answers?</span> Install Ollama and run:{' '}
-            <code className="font-mono bg-black/20 px-1 rounded">OLLAMA_ORIGINS="*" ollama serve</code>
-            {' '}then{' '}
-            <code className="font-mono bg-black/20 px-1 rounded">ollama pull llama3</code>.
-            The local keyword engine is active in the meantime.
+          <Info size={14} className="flex-shrink-0 mt-0.5" style={{ color: '#f59e0b' }} />
+          <span style={{ color: '#fbbf24' }}>
+            {aiStatus.backendAvailable
+              ? aiStatus.message || 'AI model not found locally. Using keyword search fallback.'
+              : 'VERITECH backend is unavailable. Answers are handled by the browser-local keyword engine.'}
           </span>
         </div>
       )}
@@ -354,7 +300,7 @@ export function Chat() {
                 </div>
                 <div className="flex items-center gap-2 mt-1 px-1">
                   <span className="text-[10px] text-muted-foreground">{formatTime(msg.timestamp)}</span>
-                  {msg.role === 'assistant' && <SourceBadge source={msg.source} />}
+                  {msg.role === 'assistant' && <SourceBadge source={msg.source} model={msg.model} />}
                 </div>
               </div>
             </div>

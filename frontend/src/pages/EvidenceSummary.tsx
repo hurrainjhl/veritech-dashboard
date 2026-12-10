@@ -14,6 +14,8 @@ import {
   Clock
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
+import { useForensics } from '../context/ForensicsContext';
+import { api } from '../services/api';
 
 interface LocationData {
   type: string;
@@ -37,6 +39,7 @@ interface SummaryData {
   locations_found: LocationData[];
   threat_score?: number;
   threat_level?: string;
+  is_local?: boolean;
   entities_found?: {
     emails?: string[];
     ips?: string[];
@@ -51,66 +54,99 @@ interface SummaryResponse {
   case_id: string;
   total_files: number;
   summaries: SummaryData[];
+  source?: 'backend' | 'local';
 }
 
 export function EvidenceSummary() {
   const { id: caseId } = useParams<{ id: string }>();
   const { theme } = useTheme();
+  const { getResult, getWorkspace } = useForensics();
+  const localResult = caseId ? getResult(caseId) : null;
+  const localWorkspace = caseId ? getWorkspace(caseId) : { files: [], phase: 'idle' as const };
   const isLight = theme === 'light';
 
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [summaryData, setSummaryData] = useState<SummaryResponse | null>(null);
 
   useEffect(() => {
     if (caseId) {
-      fetchSummary();
+      void fetchSummary();
     }
   }, [caseId]);
 
+  const buildLocalSummary = (): SummaryResponse => {
+    const entities = localResult?.entities ?? [];
+    const files = localWorkspace.files;
+    if (!localResult && files.length === 0) {
+      return { case_id: caseId ?? '', total_files: 0, summaries: [], source: 'local' };
+    }
+
+    const riskScore: Record<string, number> = {
+      Low: 0.1,
+      Medium: 0.4,
+      High: 0.7,
+      Critical: 0.95,
+    };
+    const fileName = localResult?.fileName
+      ?? (files.length === 1 ? files[0].name : `${files.length} local evidence files`);
+    const locations = entities
+      .filter((entity) => entity.type === 'Location')
+      .map((entity) => ({
+        type: entity.coordinates ? 'gps_exif' : 'text_mention',
+        latitude: entity.coordinates?.latitude,
+        longitude: entity.coordinates?.longitude,
+        location_name: entity.coordinates ? undefined : entity.value,
+        location_string: entity.coordinates ? entity.value : undefined,
+        source: entity.sourceFile ?? 'browser parser',
+      }));
+
+    return {
+      case_id: caseId ?? '',
+      total_files: Math.max(files.length, 1),
+      source: 'local',
+      summaries: [{
+        evidence_id: `local-${caseId}`,
+        file_name: fileName,
+        original_filename: fileName,
+        uploaded_at: localResult?.processedAt ?? '',
+        analysis_status: localResult ? 'parsed' : localWorkspace.phase,
+        is_local: true,
+        suspicious_text_found: localResult?.crossCaseAlerts.map((alert) => alert.entityValue) ?? [],
+        ip_addresses_found: entities
+          .filter((entity) => entity.type === 'IP Address')
+          .map((entity) => entity.value),
+        locations_found: locations,
+        threat_score: localResult ? riskScore[localResult.riskLevel] ?? 0 : undefined,
+        threat_level: localResult?.riskLevel.toLowerCase(),
+        entities_found: {
+          emails: entities.filter((entity) => entity.type === 'Email').map((entity) => entity.value),
+          ips: entities.filter((entity) => entity.type === 'IP Address').map((entity) => entity.value),
+          phones: entities.filter((entity) => entity.type === 'Phone Number').map((entity) => entity.value),
+          crypto_wallets: entities.filter((entity) => entity.type === 'Crypto Wallet').map((entity) => entity.value),
+          urls: entities.filter((entity) => entity.type === 'URL').map((entity) => entity.value),
+        },
+        message: localResult ? undefined : 'Evidence is stored locally. Process it on the Dashboard to create a parsed summary.',
+      }],
+    };
+  };
+
   const fetchSummary = async () => {
     setLoading(true);
-    setError(null);
-
-    const apiUrl = `http://127.0.0.1:8000/api/cases/${caseId}/summary`;
 
     try {
-      const response = await fetch(apiUrl, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
-
-      if (!response.ok) {
-        let serverDetail = response.statusText;
-        try {
-          const errJson = await response.json();
-          if (errJson?.detail) serverDetail = String(errJson.detail);
-        } catch {
-          // ignore non-JSON error body
-        }
-        throw new Error(`Summary service returned HTTP ${response.status} (${serverDetail}).`);
+      const data = await api.getSummary(caseId ?? '');
+      if (
+        data
+        && typeof data === 'object'
+        && Array.isArray(data.summaries)
+        && data.summaries.length > 0
+      ) {
+        setSummaryData({ ...data, source: 'backend' });
+        return;
       }
-
-      const data = await response.json();
-      if (data?.error && (!data?.summaries || data.summaries.length === 0)) {
-        throw new Error(String(data.error));
-      }
-      setSummaryData(data);
-    } catch (err) {
-      console.error('[EvidenceSummary] Error fetching summary:', err);
-      const rawMessage = err instanceof Error ? err.message : '';
-      const isNetworkError =
-        err instanceof TypeError ||
-        /failed to fetch|networkerror|load failed|err_connection/i.test(rawMessage);
-      if (isNetworkError) {
-        setError(
-          'Unable to reach the VERITECH Summary API (http://127.0.0.1:8000). Please ensure the FastAPI backend server is running and try again.'
-        );
-      } else {
-        setError(rawMessage || 'An unexpected error occurred while loading the evidence summary.');
-      }
+      setSummaryData(buildLocalSummary());
+    } catch {
+      setSummaryData(buildLocalSummary());
     } finally {
       setLoading(false);
     }
@@ -180,39 +216,6 @@ export function EvidenceSummary() {
     );
   }
 
-  if (error) {
-    return (
-      <div className="rounded-xl p-6 space-y-4" style={cardStyle}>
-        <div className="flex items-start gap-3">
-          <AlertTriangle size={20} className="mt-0.5 flex-shrink-0" style={{ color: '#ef4444' }} />
-          <div className="flex-1">
-            <h3 className="font-semibold mb-1" style={{ color: isLight ? '#111827' : 'var(--color-foreground)' }}>
-              Unable to Load Evidence Summary
-            </h3>
-            <p className="text-sm" style={{ color: '#9ca3af' }}>{error}</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-3 pt-2">
-          <button
-            type="button"
-            onClick={fetchSummary}
-            className="px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer"
-            style={{ background: 'var(--color-gold)', color: '#111111' }}
-          >
-            Retry Summary Fetch
-          </button>
-          <Link
-            to={`/cases/${caseId}/evidence`}
-            className="px-4 py-2 rounded-lg text-xs font-medium"
-            style={{ background: 'var(--color-surface-2)', color: 'var(--color-foreground)', border: '1px solid var(--color-border)' }}
-          >
-            Back to Evidence
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
   if (!summaryData || summaryData.total_files === 0) {
     return (
       <div className="rounded-xl p-10 text-center" style={cardStyle}>
@@ -236,6 +239,15 @@ export function EvidenceSummary() {
 
   return (
     <div className="space-y-6">
+      {summaryData.source === 'local' && (
+        <div
+          className="rounded-lg border px-4 py-3 text-xs"
+          role="status"
+          style={{ background: 'rgba(217,119,6,0.08)', borderColor: 'rgba(217,119,6,0.3)', color: '#d97706' }}
+        >
+          Showing browser-local analysis. Backend summary data is unavailable or has no processed evidence.
+        </div>
+      )}
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -281,7 +293,11 @@ export function EvidenceSummary() {
                 <div className="flex items-center gap-4 text-xs" style={{ color: '#6b7280' }}>
                   <span className="flex items-center gap-1">
                     <Clock size={12} />
-                    {new Date(summary.uploaded_at).toLocaleString()}
+                    {summary.is_local
+                      ? summary.uploaded_at
+                        ? `Local analysis completed ${new Date(summary.uploaded_at).toLocaleString()}`
+                        : 'Local evidence'
+                      : new Date(summary.uploaded_at).toLocaleString()}
                   </span>
                   {summary.is_archive && (
                     <span className="font-medium" style={{ color: 'var(--color-gold)' }}>

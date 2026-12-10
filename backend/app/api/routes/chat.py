@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import shutil
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -13,10 +14,112 @@ from app.core.database import get_db
 from app.models.schemas import ChatRequest, ChatResponse
 from app.models.sql_models import Case, EvidenceFile
 from app.services.ai_service import ai_service
-from app.services.llm_service import LLMServiceError
+from app.services.chat_fallback import FALLBACK_NOTICE, UNAVAILABLE_NOTICE, keyword_answer
+from app.services.llm_service import LLMModelNotFoundError, LLMServiceError, llm_service
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/cases", tags=["AI Forensic Chat"])
+router = APIRouter(tags=["AI Forensic Chat"])
+
+
+def _keyword_fallback(
+    question: str,
+    case_id: str,
+    context: Dict[str, Any],
+    notice: str,
+) -> ChatResponse:
+    sources = [
+        item["source_file"]
+        for item in context.get("evidence_files", [])
+        if isinstance(item, dict) and isinstance(item.get("source_file"), str)
+    ]
+    return ChatResponse(
+        case_id=case_id,
+        question=question,
+        answer=f"{notice}\n\n{keyword_answer(question, context)}",
+        model_used="Keyword fallback",
+        sources_cited=list(dict.fromkeys(sources)),
+    )
+
+
+async def _answer_chat(question: str, case_id: str, context: Dict[str, Any]) -> ChatResponse:
+    try:
+        result = await ai_service.ask_forensic_assistant(
+            question=question,
+            case_id=case_id,
+            context=context,
+        )
+    except LLMModelNotFoundError as error:
+        logger.warning("Configured local Ollama model is unavailable: %s", error)
+        return _keyword_fallback(question, case_id, context, FALLBACK_NOTICE)
+    except LLMServiceError as error:
+        logger.warning("Local Ollama chat is unavailable: %s", error)
+        notice = FALLBACK_NOTICE if not shutil.which("ollama") else UNAVAILABLE_NOTICE
+        return _keyword_fallback(
+            question,
+            case_id,
+            context,
+            notice,
+        )
+
+    return ChatResponse(
+        case_id=case_id,
+        question=question,
+        answer=result["answer"],
+        model_used=result["model_used"],
+        sources_cited=result.get("sources_cited", []),
+    )
+
+
+@router.get("/chat/status")
+async def chat_status():
+    """Report backend Ollama/model availability without exposing the Ollama port to browsers."""
+    try:
+        models = await llm_service.list_models()
+    except LLMServiceError:
+        message = FALLBACK_NOTICE if not shutil.which("ollama") else UNAVAILABLE_NOTICE
+        return {
+            "backend_available": True,
+            "ollama_available": False,
+            "model_available": False,
+            "message": message,
+        }
+
+    configured_model = settings.OLLAMA_MODEL
+    available = any(
+        model == configured_model
+        or model == f"{configured_model}:latest"
+        for model in models
+    )
+    return {
+        "backend_available": True,
+        "ollama_available": True,
+        "model_available": available,
+        "message": "" if available else FALLBACK_NOTICE,
+    }
+
+
+@router.post("/chat", response_model=ChatResponse)
+async def chat_with_local_context(chat_in: ChatRequest):
+    """Answers from browser-parsed case context without requiring PostgreSQL."""
+    case_id = chat_in.case_id
+    if not case_id:
+        raise HTTPException(status_code=422, detail="case_id is required.")
+
+    evidence_context = chat_in.evidence_context
+    if chat_in.include_context and evidence_context is not None:
+        evidence_files = evidence_context.get("evidence_files")
+        if not isinstance(evidence_files, list) or not all(
+            isinstance(item, dict) for item in evidence_files
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail="evidence_context must contain an evidence_files array.",
+            )
+        context = {"evidence_files": evidence_files}
+    else:
+        context = {"evidence_files": []}
+
+    return await _answer_chat(chat_in.question, case_id, context)
 
 
 def _read_case_evidence(evidence_files: List[EvidenceFile]) -> List[Dict[str, Any]]:
@@ -84,7 +187,7 @@ def _read_case_evidence(evidence_files: List[EvidenceFile]) -> List[Dict[str, An
     return context_items
 
 
-@router.post("/{case_id}/chat", response_model=ChatResponse)
+@router.post("/cases/{case_id}/chat", response_model=ChatResponse)
 async def chat_with_case_ai(
     case_id: str,
     chat_in: ChatRequest,
@@ -123,23 +226,4 @@ async def chat_with_case_ai(
                 )
             context["evidence_files"] = evidence_files
 
-    try:
-        result = await ai_service.ask_forensic_assistant(
-            question=chat_in.question,
-            case_id=case_id,
-            context=context,
-        )
-    except LLMServiceError as error:
-        logger.error("Local Ollama chat failed for case %s: %s", case_id, error)
-        raise HTTPException(
-            status_code=503,
-            detail="Local Ollama is unavailable. Start Ollama and verify the configured model.",
-        ) from error
-
-    return ChatResponse(
-        case_id=case_id,
-        question=chat_in.question,
-        answer=result["answer"],
-        model_used=result["model_used"],
-        sources_cited=result.get("sources_cited", []),
-    )
+    return await _answer_chat(chat_in.question, case_id, context)

@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Card } from '../components/common/Card'
-import AgentStatus from '../components/common/AgentStatus'
+import AgentStatus, { AGENTS } from '../components/common/AgentStatus'
 import { useForensics, type FileItem } from '../context/ForensicsContext'
 import { useCases } from '../context/CaseContext'
+import { useToast } from '../context/ToastContext'
+import { clearCaseEvidence } from '../lib/db'
 import {
   parseEvidence,
   parseFolderEvidence,
@@ -30,6 +33,7 @@ import {
   ShieldAlert,
   Info,
   FolderOpen,
+  RefreshCw,
   X,
   ChevronDown,
   ChevronRight,
@@ -281,9 +285,27 @@ function FolderGroupRow({
 
 const FIT_VIEW: FitViewOptions = { padding: 0.2 }
 
+function allAgentStatuses(status: 'processing' | 'completed' | 'failed') {
+  const statuses: Record<string, 'processing' | 'completed' | 'failed'> = {}
+  for (const agent of AGENTS) statuses[agent.name] = status
+  return statuses
+}
+
 export function DashboardV2() {
+  const navigate = useNavigate()
   const { activeCase } = useCases()
-  const { saveResult, getResult, getWorkspace, setFiles, setPhase, addFiles } = useForensics()
+  const {
+    saveResult,
+    getResult,
+    getWorkspace,
+    getAgentStatuses,
+    setFiles,
+    setPhase,
+    setAgentStatuses,
+    addFiles,
+    resetCase,
+  } = useForensics()
+  const { notify, dismiss } = useToast()
 
   const caseId   = activeCase?.id ?? 'offline-default'
   const caseName = activeCase?.case_name ?? 'Default Case'
@@ -291,6 +313,7 @@ export function DashboardV2() {
   const workspace = getWorkspace(caseId)
   const files     = workspace.files
   const phase     = workspace.phase
+  const agentStatuses = getAgentStatuses(caseId)
 
   const [result, setResult]           = useState<ParsedResult | null>(getResult(caseId))
   const [isDragging, setIsDragging]   = useState(false)
@@ -309,6 +332,41 @@ export function DashboardV2() {
 
   const [flowNodes, setFlowNodes, onNodesChange] = useNodesState<Node>([])
   const [flowEdges, setFlowEdges, onEdgesChange] = useEdgesState<Edge>([])
+
+  const handleUploadNewEvidence = useCallback(() => {
+    if (!activeCase) {
+      navigate('/evidence')
+      return
+    }
+    if (phase === 'processing' || readProgress || processProgress) return
+
+    try {
+      resetCase(activeCase.id)
+      clearCaseEvidence(activeCase.id)
+      rawFilesRef.current.clear()
+      setResult(null)
+      setFlowNodes([])
+      setFlowEdges([])
+      setExpanded(new Set())
+      setParseError(null)
+      setReadProgress(null)
+      setProcessProgress(null)
+      notify('Case analysis and evidence list cleared. Upload new evidence to continue.', 'success')
+      navigate(`/cases/${activeCase.id}/evidence`)
+    } catch (error: unknown) {
+      notify(error instanceof Error ? error.message : 'Unable to clear this case.', 'error')
+    }
+  }, [
+    activeCase,
+    navigate,
+    notify,
+    phase,
+    processProgress,
+    readProgress,
+    resetCase,
+    setFlowEdges,
+    setFlowNodes,
+  ])
 
   // ── Restore persisted result on case switch ────────────────────────────────
   useEffect(() => {
@@ -439,6 +497,11 @@ export function DashboardV2() {
     if (rawFiles.length === 0) return
 
     setPhase(caseId, 'processing')
+    setAgentStatuses(caseId, allAgentStatuses('processing'))
+    const processingToastId = notify(
+      `Processing ${rawFiles.length} file${rawFiles.length === 1 ? '' : 's'}... Please wait.`,
+      'loading',
+    )
     setParseError(null)
     setFiles(caseId, (prev) =>
       prev.map((f) => f.status === 'Queued' ? { ...f, status: 'Processing' } : f)
@@ -480,6 +543,15 @@ export function DashboardV2() {
         prev.map((f) => f.status === 'Processing' ? { ...f, status: 'Processed' } : f)
       )
       setPhase(caseId, 'completed')
+      setAgentStatuses(caseId, allAgentStatuses('completed'))
+      dismiss(processingToastId)
+      notify(
+        `Evidence processed! Found ${parsed.entities.length} entities and ${parsed.crossCaseAlerts.length} alerts.`,
+        'success',
+      )
+      if (parsed.crossCaseAlerts.length > 0) {
+        notify('High Priority: Shared entity found in previous investigations!', 'warning')
+      }
     } catch (err) {
       setProcessProgress(null)
       setParseError(err instanceof Error ? err.message : 'Parsing failed')
@@ -487,8 +559,22 @@ export function DashboardV2() {
         prev.map((f) => f.status === 'Processing' ? { ...f, status: 'Failed' } : f)
       )
       setPhase(caseId, 'idle')
+      setAgentStatuses(caseId, allAgentStatuses('failed'))
+      dismiss(processingToastId)
+      notify(err instanceof Error ? err.message : 'Evidence processing failed.', 'error')
     }
-  }, [phase, files, caseId, caseName, saveResult, setFiles, setPhase])
+  }, [
+    phase,
+    files,
+    caseId,
+    caseName,
+    saveResult,
+    setFiles,
+    setPhase,
+    setAgentStatuses,
+    notify,
+    dismiss,
+  ])
 
   // ── Folder expand/collapse ────────────────────────────────────────────────
 
@@ -552,7 +638,19 @@ export function DashboardV2() {
             )}
           </p>
         </div>
-        {result && <RiskBadge level={result.riskLevel} />}
+        <div className="flex items-center gap-2">
+          {result && <RiskBadge level={result.riskLevel} />}
+          <button
+            type="button"
+            onClick={handleUploadNewEvidence}
+            disabled={phase === 'processing' || Boolean(readProgress) || Boolean(processProgress)}
+            className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold text-slate-950 shadow-sm transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+            style={{ background: 'var(--color-gold)' }}
+          >
+            <RefreshCw size={14} />
+            Upload New Evidence / Clear Case
+          </button>
+        </div>
       </div>
 
       {/* ── Stat row ── */}
@@ -887,7 +985,7 @@ export function DashboardV2() {
 
         {/* Right column */}
         <div className="space-y-5">
-          <AgentStatus status={phase} />
+          <AgentStatus status={phase} agentStatuses={agentStatuses} />
 
           {/* Case Summary */}
           {result && (
