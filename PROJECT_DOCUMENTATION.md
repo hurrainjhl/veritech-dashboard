@@ -326,4 +326,3 @@ The current implementation is a development-oriented prototype and should not be
 - `backend/README.md` — backend services, local infrastructure, and model setup.
 - `backend/app/services/parsers/README.md` — parser module notes.
 - `AGENTS.md` — repository-specific developer instructions.
-
