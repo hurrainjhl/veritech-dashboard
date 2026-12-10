@@ -23,3 +23,7 @@
 /backend/logs/
 /backend/storage/
 
+# Python bytecode
+__pycache__/
+*.py[cod]
+
