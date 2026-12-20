@@ -180,7 +180,7 @@ class AIService:
                 "case_id": case_id,
                 "question": question,
                 "answer": answer,
-                "model_used": f"Ollama ({settings.OLLAMA_MODEL})",
+                "model_used": "None (no evidence context)",
                 "sources_cited": [],
             }
 
@@ -210,7 +210,7 @@ class AIService:
             "case_id": case_id,
             "question": question,
             "answer": answer,
-            "model_used": f"Ollama ({settings.OLLAMA_MODEL})",
+            "model_used": llm_service.model_label,
             "sources_cited": list(dict.fromkeys(sources)),
         }
 

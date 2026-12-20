@@ -55,6 +55,7 @@ class Settings(BaseSettings):
     OLLAMA_TIMEOUT_SECONDS: float = 120.0
     OLLAMA_NUM_PREDICT: int = 1024
     LLM_MAX_INPUT_CHARS: int = 16000
+    LLM_PROVIDER: str = "ollama"
 
     # Local ML model artifacts
     LOCAL_ML_MODELS_DIR: str = "./app/models"
@@ -62,7 +63,8 @@ class Settings(BaseSettings):
     VAULT_APP_RF_SCHEMA: str = ""
     LORA_ADAPTER_PATH: str = "./app/models/ollama-3.1"
     BASE_MODEL_NAME: str = "meta-llama/Llama-3.1-8B"
-    USE_LORA_MODEL: bool = False
+    LORA_LOCAL_FILES_ONLY: bool = True
+    LORA_MAX_INPUT_TOKENS: int = 8192
 
     model_config = SettingsConfigDict(
         env_file=".env",

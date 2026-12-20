@@ -44,7 +44,7 @@ function SourceBadge({ source, model }: { source?: AnswerSource; model?: string 
       </span>
     );
   }
-  if (source === 'ollama') {
+  if (source === 'backend') {
     return (
       <span
         className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded mt-1.5"
@@ -154,8 +154,8 @@ export function Chat() {
           }
         : {
             backendAvailable: true,
-            ollamaAvailable: answer.source === 'ollama',
-            modelAvailable: answer.source === 'ollama',
+            ollamaAvailable: answer.model.toLocaleLowerCase().includes('ollama'),
+            modelAvailable: answer.source === 'backend',
             message: answer.source === 'local' ? 'Backend keyword fallback is active.' : '',
           });
 

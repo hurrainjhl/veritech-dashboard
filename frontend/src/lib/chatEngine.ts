@@ -1,7 +1,7 @@
 import { getEvidenceTimeline, type ParsedResult } from './forensics';
 import { getApiBaseUrl } from '../services/api';
 
-export type AnswerSource = 'ollama' | 'local' | 'offline';
+export type AnswerSource = 'backend' | 'local' | 'offline';
 
 export interface ChatAnswer {
   text: string;
@@ -178,7 +178,7 @@ export async function askQuestion(
   const model = body.model_used;
   return {
     text: body.answer,
-    source: model.toLocaleLowerCase().includes('keyword') ? 'local' : 'ollama',
+    source: model.toLocaleLowerCase().includes('keyword') ? 'local' : 'backend',
     model,
   };
 }

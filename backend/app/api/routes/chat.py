@@ -16,6 +16,7 @@ from app.models.sql_models import Case, EvidenceFile
 from app.services.ai_service import ai_service
 from app.services.chat_fallback import FALLBACK_NOTICE, UNAVAILABLE_NOTICE, keyword_answer
 from app.services.llm_service import LLMModelNotFoundError, LLMServiceError, llm_service
+from app.services.model_status_service import model_status_service
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["AI Forensic Chat"])
@@ -72,27 +73,38 @@ async def _answer_chat(question: str, case_id: str, context: Dict[str, Any]) -> 
 
 @router.get("/chat/status")
 async def chat_status():
-    """Report backend Ollama/model availability without exposing the Ollama port to browsers."""
+    """Report active local model provider availability without exposing its endpoint."""
+    provider = settings.LLM_PROVIDER.strip().lower()
     try:
         models = await llm_service.list_models()
     except LLMServiceError:
-        message = FALLBACK_NOTICE if not shutil.which("ollama") else UNAVAILABLE_NOTICE
+        if provider == "transformers_lora":
+            message = str(model_status_service.lora_status().get("error", UNAVAILABLE_NOTICE))
+        else:
+            message = FALLBACK_NOTICE if not shutil.which("ollama") else UNAVAILABLE_NOTICE
         return {
             "backend_available": True,
+            "provider": provider,
             "ollama_available": False,
             "model_available": False,
             "message": message,
         }
 
-    configured_model = settings.OLLAMA_MODEL
-    available = any(
-        model == configured_model
-        or model == f"{configured_model}:latest"
-        for model in models
-    )
+    if provider == "transformers_lora":
+        available = bool(models)
+        ollama_available = False
+    else:
+        configured_model = settings.OLLAMA_MODEL
+        available = any(
+            model == configured_model
+            or model == f"{configured_model}:latest"
+            for model in models
+        )
+        ollama_available = True
     return {
         "backend_available": True,
-        "ollama_available": True,
+        "provider": provider,
+        "ollama_available": ollama_available,
         "model_available": available,
         "message": "" if available else FALLBACK_NOTICE,
     }

@@ -15,6 +15,10 @@ logger = logging.getLogger(__name__)
 
 async def ensure_ollama_running() -> None:
     """Start Ollama detached when installed but not already listening."""
+    if settings.LLM_PROVIDER.strip().lower() != "ollama":
+        logger.info("Ollama startup skipped; LLM_PROVIDER selects %s.", settings.LLM_PROVIDER)
+        return
+
     try:
         await llm_service.list_models()
         logger.info("Local Ollama service is already available.")

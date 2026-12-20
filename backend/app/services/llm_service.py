@@ -1,14 +1,20 @@
-"""Loopback-only Ollama client for structured forensic analysis."""
+"""Local model inference for structured forensic analysis."""
 
+import asyncio
 import ipaddress
 import json
+import logging
+import threading
+from pathlib import Path
 from typing import Any, Dict, Optional
 from urllib.parse import urlsplit
 
 import httpx
 
 from app.core.config import settings
+from app.services.model_status_service import model_status_service
 
+logger = logging.getLogger(__name__)
 
 FORENSIC_SYSTEM_PROMPT = (
     "You are a forensic AI. Answer ONLY based on the provided case evidence. "
@@ -27,7 +33,7 @@ AGENT_SYSTEM_PROMPT = (
 
 
 class LLMServiceError(RuntimeError):
-    """Raised when local Ollama inference fails or returns invalid data."""
+    """Raised when local model inference fails or returns invalid data."""
 
 
 class LLMModelNotFoundError(LLMServiceError):
@@ -35,7 +41,27 @@ class LLMModelNotFoundError(LLMServiceError):
 
 
 class LLMService:
-    """Makes inference requests only to an Ollama service on the local machine."""
+    """Dispatches inference to the configured local model provider."""
+
+    def __init__(self) -> None:
+        self._transformers_model = None
+        self._transformers_tokenizer = None
+        self._transformers_lock = threading.RLock()
+
+    @property
+    def model_label(self) -> str:
+        if settings.LLM_PROVIDER.strip().lower() == "transformers_lora":
+            return f"Transformers PEFT ({settings.BASE_MODEL_NAME} + LoRA)"
+        return f"Ollama ({settings.OLLAMA_MODEL})"
+
+    @staticmethod
+    def _provider() -> str:
+        provider = settings.LLM_PROVIDER.strip().lower()
+        if provider not in {"ollama", "transformers_lora"}:
+            raise LLMServiceError(
+                "LLM_PROVIDER must be either 'ollama' or 'transformers_lora'."
+            )
+        return provider
 
     def _base_url(self) -> str:
         base_url = settings.OLLAMA_BASE_URL.rstrip("/")
@@ -69,7 +95,13 @@ class LLMService:
         return f"{self._base_url()}/api/generate"
 
     async def list_models(self) -> list[str]:
-        """Return local model names, raising a service error if Ollama is unreachable."""
+        """Return models available from the active local provider."""
+        if self._provider() == "transformers_lora":
+            status = model_status_service.lora_status()
+            if not status["inference_available"]:
+                raise LLMServiceError(str(status.get("error", status["status"])))
+            return [self.model_label]
+
         try:
             async with httpx.AsyncClient(timeout=2.0) as client:
                 response = await client.get(f"{self._base_url()}/api/tags")
@@ -137,9 +169,9 @@ class LLMService:
         try:
             result = json.loads(text)
         except json.JSONDecodeError as error:
-            raise LLMServiceError("Local Ollama returned invalid JSON.") from error
+            raise LLMServiceError("Local model returned invalid JSON.") from error
         if not isinstance(result, dict):
-            raise LLMServiceError("Local Ollama JSON response must be an object.")
+            raise LLMServiceError("Local model JSON response must be an object.")
         return result
 
     def generate_text(
@@ -149,6 +181,10 @@ class LLMService:
         max_tokens: Optional[int] = None,
         json_mode: bool = False,
     ) -> str:
+        if self._provider() == "transformers_lora":
+            return self._generate_transformers_text(
+                prompt, system_prompt, max_tokens, json_mode
+            )
         payload = self._payload(prompt, system_prompt, max_tokens, json_mode)
         try:
             with httpx.Client(timeout=settings.OLLAMA_TIMEOUT_SECONDS) as client:
@@ -164,6 +200,14 @@ class LLMService:
         max_tokens: Optional[int] = None,
         json_mode: bool = False,
     ) -> str:
+        if self._provider() == "transformers_lora":
+            return await asyncio.to_thread(
+                self._generate_transformers_text,
+                prompt,
+                system_prompt,
+                max_tokens,
+                json_mode,
+            )
         payload = self._payload(prompt, system_prompt, max_tokens, json_mode)
         try:
             async with httpx.AsyncClient(timeout=settings.OLLAMA_TIMEOUT_SECONDS) as client:
@@ -171,6 +215,117 @@ class LLMService:
         except httpx.HTTPError as error:
             raise LLMServiceError("Unable to connect to the local Ollama service.") from error
         return self._read_response(response)
+
+    def _load_transformers_model(self):
+        if self._transformers_model is not None:
+            return self._transformers_model, self._transformers_tokenizer
+
+        with self._transformers_lock:
+            if self._transformers_model is not None:
+                return self._transformers_model, self._transformers_tokenizer
+
+            status = model_status_service.lora_status()
+            if not status["inference_available"] and (
+                settings.LORA_LOCAL_FILES_ONLY
+                or status["status"] != "adapter_ready_base_model_not_local"
+            ):
+                raise LLMServiceError(
+                    f"Transformers LoRA inference is unavailable: "
+                    f"{status.get('error', status['status'])}"
+                )
+
+            try:
+                import torch
+                from peft import PeftModel
+                from transformers import AutoModelForCausalLM, AutoTokenizer
+            except ImportError as error:
+                raise LLMServiceError(
+                    "Transformers LoRA inference requires torch, transformers, and peft."
+                ) from error
+
+            adapter_path = str(Path(settings.LORA_ADAPTER_PATH).expanduser())
+            device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+            model_dtype = torch.float16 if device.type == "cuda" else torch.float32
+            load_options = {
+                "local_files_only": settings.LORA_LOCAL_FILES_ONLY,
+                "torch_dtype": model_dtype,
+            }
+            try:
+                tokenizer = AutoTokenizer.from_pretrained(
+                    adapter_path,
+                    local_files_only=True,
+                )
+                base_model = AutoModelForCausalLM.from_pretrained(
+                    settings.BASE_MODEL_NAME,
+                    **load_options,
+                )
+                model = PeftModel.from_pretrained(
+                    base_model,
+                    adapter_path,
+                    local_files_only=True,
+                )
+                model.to(device)
+                model.eval()
+            except (OSError, RuntimeError, ValueError) as error:
+                logger.exception("Could not load the configured Transformers LoRA model.")
+                raise LLMServiceError(
+                    "Could not load the Llama base model and PEFT adapter. Verify gated "
+                    "Hugging Face access, local weights, and available system memory."
+                ) from error
+
+            self._transformers_model = model
+            self._transformers_tokenizer = tokenizer
+            logger.info("Loaded local Transformers LoRA model on %s.", device)
+            return model, tokenizer
+
+    def _generate_transformers_text(
+        self,
+        prompt: str,
+        system_prompt: Optional[str],
+        max_tokens: Optional[int],
+        json_mode: bool,
+    ) -> str:
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("prompt must be a non-empty string.")
+        token_limit = max_tokens or settings.OLLAMA_NUM_PREDICT
+        if token_limit < 1:
+            raise ValueError("max_tokens must be greater than zero.")
+
+        model, tokenizer = self._load_transformers_model()
+        system = system_prompt or AGENT_SYSTEM_PROMPT
+        if json_mode:
+            system = f"{system} Return only one valid JSON object, without markdown."
+        combined_prompt = f"{system}\n\n{prompt}"
+        try:
+            import torch
+
+            inputs = tokenizer(
+                combined_prompt,
+                return_tensors="pt",
+                truncation=True,
+                max_length=settings.LORA_MAX_INPUT_TOKENS,
+            )
+            device = next(model.parameters()).device
+            inputs = {name: tensor.to(device) for name, tensor in inputs.items()}
+            with self._transformers_lock, torch.inference_mode():
+                generated = model.generate(
+                    **inputs,
+                    max_new_tokens=token_limit,
+                    do_sample=False,
+                    pad_token_id=tokenizer.eos_token_id,
+                )
+            input_length = inputs["input_ids"].shape[-1]
+            response_text = tokenizer.decode(
+                generated[0][input_length:],
+                skip_special_tokens=True,
+            ).strip()
+        except (RuntimeError, ValueError) as error:
+            logger.exception("Transformers LoRA generation failed.")
+            raise LLMServiceError("Local Transformers LoRA generation failed.") from error
+
+        if not response_text:
+            raise LLMServiceError("Local Transformers model returned an empty response.")
+        return response_text
 
     def generate_json(
         self,

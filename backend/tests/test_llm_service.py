@@ -1,8 +1,11 @@
 import json
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
 
 from app.core.config import settings
+from app.api.routes.chat import chat_status
 from app.services.agents import (
     CommunicationAgent,
     EncryptedFileAgent,
@@ -18,11 +21,51 @@ from app.services.llm_service import (
     FORENSIC_SYSTEM_PROMPT,
     LLMService,
     LLMServiceError,
+    llm_service,
 )
 from app.services.ai_service import AIService
 
 
 class LLMServiceTests(unittest.TestCase):
+    def test_transformers_lora_provider_routes_sync_generation(self):
+        service = LLMService()
+        with (
+            patch.object(settings, "LLM_PROVIDER", "transformers_lora"),
+            patch.object(
+                service,
+                "_generate_transformers_text",
+                return_value='{"ok": true}',
+            ) as generate,
+        ):
+            result = service.generate_text("analyze", json_mode=True)
+
+        self.assertEqual(result, '{"ok": true}')
+        generate.assert_called_once_with("analyze", None, None, True)
+
+    def test_transformers_lora_reports_missing_base_weights_explicitly(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            adapter_directory = Path(temporary_directory) / "adapter"
+            adapter_directory.mkdir()
+            (adapter_directory / "adapter_config.json").write_text(
+                json.dumps({
+                    "base_model_name_or_path": "example/nonexistent-base",
+                    "peft_type": "LORA",
+                    "task_type": "CAUSAL_LM",
+                    "r": 8,
+                }),
+                encoding="utf-8",
+            )
+            (adapter_directory / "adapter_model.safetensors").write_bytes(b"adapter")
+            service = LLMService()
+            with (
+                patch.object(settings, "LLM_PROVIDER", "transformers_lora"),
+                patch.object(settings, "LORA_ADAPTER_PATH", str(adapter_directory)),
+                patch.object(settings, "BASE_MODEL_NAME", "example/nonexistent-base"),
+                patch.object(settings, "LORA_LOCAL_FILES_ONLY", True),
+            ):
+                with self.assertRaisesRegex(LLMServiceError, "not available locally"):
+                    service.generate_text("analyze")
+
     def test_generate_json_uses_local_ollama_and_json_mode(self):
         response = Mock()
         response.json.return_value = {
@@ -80,6 +123,37 @@ class LLMServiceTests(unittest.TestCase):
             result["findings"]["entities"]["emails"],
             ["analyst@example.test"],
         )
+
+    def test_entity_agent_uses_selected_transformers_provider(self):
+        parsed_data = {
+            "success": True,
+            "source_file": "mail.txt",
+            "lines": ["Contact analyst@example.test for the report."],
+        }
+        with (
+            patch.object(settings, "LLM_PROVIDER", "transformers_lora"),
+            patch.object(
+                llm_service,
+                "_generate_transformers_text",
+                return_value=json.dumps({
+                    "emails": ["analyst@example.test"],
+                    "ips": [],
+                    "phones": [],
+                    "crypto_wallets": [],
+                    "urls": [],
+                    "people": [],
+                    "locations": [],
+                }),
+            ) as generate,
+        ):
+            result = EntityAgent().analyze(parsed_data, "text")
+
+        self.assertTrue(result["success"], result["error"])
+        self.assertEqual(
+            result["findings"]["entities"]["emails"],
+            ["analyst@example.test"],
+        )
+        generate.assert_called_once()
 
     def test_all_eight_agents_use_structured_local_inference(self):
         test_cases = [
@@ -258,6 +332,40 @@ class LLMServiceTests(unittest.TestCase):
 
 
 class ForensicPromptTests(unittest.IsolatedAsyncioTestCase):
+    async def test_chat_status_reports_unavailable_lora_base_without_claiming_ollama(self):
+        with (
+            patch.object(settings, "LLM_PROVIDER", "transformers_lora"),
+            patch(
+                "app.api.routes.chat.llm_service.list_models",
+                new=AsyncMock(side_effect=LLMServiceError("base weights missing")),
+            ),
+            patch(
+                "app.api.routes.chat.model_status_service.lora_status",
+                return_value={"error": "Base model weights are missing."},
+            ),
+        ):
+            status = await chat_status()
+
+        self.assertEqual(status["provider"], "transformers_lora")
+        self.assertFalse(status["ollama_available"])
+        self.assertFalse(status["model_available"])
+        self.assertEqual(status["message"], "Base model weights are missing.")
+
+    async def test_transformers_lora_provider_routes_async_generation_off_loop(self):
+        service = LLMService()
+        with (
+            patch.object(settings, "LLM_PROVIDER", "transformers_lora"),
+            patch.object(
+                service,
+                "_generate_transformers_text",
+                return_value="supported answer",
+            ) as generate,
+        ):
+            result = await service.agenerate_text("question")
+
+        self.assertEqual(result, "supported answer")
+        generate.assert_called_once_with("question", None, None, False)
+
     def test_chat_prompt_requires_evidence_only_answering(self):
         self.assertIn("ONLY based on the provided case evidence", FORENSIC_SYSTEM_PROMPT)
         self.assertIn("Data not found in current case files.", FORENSIC_SYSTEM_PROMPT)
