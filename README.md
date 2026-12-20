@@ -263,7 +263,8 @@ before running it. Do not use case evidence containing sensitive data in tests.
 
 Every relevant source, configuration, migration, test, and asset folder includes a dedicated `README.md`:
 
-- **Root & migrations**
+- **Root, diagnostics & migrations**
+  - [`AGENT_DIAGNOSTICS.md`](AGENT_DIAGNOSTICS.md) — Phase 7 root-cause investigation, repair, and live per-agent verification report
   - [`migrations/README.md`](migrations/README.md) — Legacy InsForge SQL migration
   - [`test-evidence/README.md`](test-evidence/README.md) — Top-level synthetic evidence samples
 - **Backend ([`backend/README.md`](backend/README.md))**

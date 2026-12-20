@@ -7,7 +7,7 @@ Domain-specific widgets composed inside `CaseDashboard.tsx` to display case know
 | File | Description |
 |---|---|
 | `ActiveLearningFeedback.tsx` | Form submitting entity confirmations or corrections to `POST /api/cases/{id}/feedback`. |
-| `CaseAgentStatus.tsx` | Displays per-case status for the eight backend evidence-analysis agents. |
+| `CaseAgentStatus.tsx` | Displays per-case status (`COMPLETED`, `READY`, `INITIALIZING`, `RUNNING`, `UNAVAILABLE`, `FAILED`, `PENDING`), assigned model, and diagnostic details for all 8 backend agents using canonical backend names (`Communication Analysis`, `Location Analysis`, etc.). |
 | `CaseKnowledgeGraph.tsx` | Interactive React Flow graph displaying entities and relationships for the active case. |
 | `UnifiedTimeline.tsx` | Chronological event list combining backend timeline events or parsed local workspace results. |
 

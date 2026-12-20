@@ -449,17 +449,20 @@ def process_evidence(
         logger.info(f"[AI Agents] Running 8 agents on {len(all_parsed_data)} parsed file(s)")
         _update_agent_status_sync(db, case_id, "Entity Extraction", "running", "Running AI agents")
         
-        # Initialize agents
-        agents = {
-            "entity": EntityAgent(),
-            "timeline": TimelineAgent(),
-            "communication": CommunicationAgent(),
-            "location": LocationAgent(),
-            "financial": FinancialAgent(),
-            "steganography": SteganographyAgent(),
-            "encrypted_file": EncryptedFileAgent(),
-            "vault_app": VaultAppAgent(),
-        }
+        # Initialize agents via canonical registry (reuses singleton model loaders)
+        from app.services.agent_registry import (
+            DISPLAY_NAME_BY_KEY,
+            classify_agent_execution_status,
+            create_agents,
+        )
+
+        for display_name in DISPLAY_NAME_BY_KEY.values():
+            _update_agent_status_sync(db, case_id, display_name, "initializing", "Initializing agent")
+
+        agents = create_agents()
+
+        for display_name in DISPLAY_NAME_BY_KEY.values():
+            _update_agent_status_sync(db, case_id, display_name, "running", "Analyzing parsed evidence")
         
         agent_results: Dict[str, Any] = {}
         all_entity_records: List[Dict[str, Any]] = []
@@ -570,31 +573,12 @@ def process_evidence(
         except Exception as neo_err:
             logger.warning(f"[Neo4j] Non-fatal graph sync warning: {neo_err}")
 
-        # Report the outcome of each implemented local-LLM agent accurately.
-        agent_status_names = {
-            "entity": "Entity Extraction",
-            "timeline": "Timeline Reconstruction",
-            "communication": "Communication Analysis",
-            "location": "Location Analysis",
-            "financial": "Financial Analysis",
-            "steganography": "Steganography Analysis",
-            "encrypted_file": "Encrypted File Analysis",
-            "vault_app": "Vault App Analysis",
-        }
-        for agent_key, display_name in agent_status_names.items():
+        # Report accurate per-agent execution status and diagnostic details.
+        for agent_key, display_name in DISPLAY_NAME_BY_KEY.items():
             agent_result = agent_results.get(agent_key)
-            if agent_result and agent_result.get("success"):
-                status = "completed"
-                details = (
-                    f"Processed {len(all_parsed_data)} parsed file(s) with configured "
-                    "local analysis"
-                )
-            elif agent_result:
-                status = "failed"
-                details = str(agent_result.get("error") or "Local analysis failed")
-            else:
-                status = "pending"
-                details = "No parsed evidence was available for this agent"
+            status, details = classify_agent_execution_status(
+                agent_key, agent_result, len(all_parsed_data)
+            )
             _update_agent_status_sync(db, case_id, display_name, status, details)
 
         # Build summary JSON safely

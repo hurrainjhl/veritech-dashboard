@@ -98,8 +98,48 @@ export interface ApiEntitiesResponse {
   entities?: Array<Record<string, unknown>>;
 }
 
+export interface AgentStatusDetail {
+  agent_name: string;
+  status: string;
+  details?: string | null;
+  updated_at?: string | null;
+  assigned_model?: string | null;
+}
+
 export interface ApiAgentsStatusResponse {
   agents?: Record<string, string>;
+  details?: AgentStatusDetail[] | null;
+}
+
+export interface GlobalAgentsHealthResponse {
+  llm_provider?: {
+    status: string;
+    provider: string;
+    model?: string;
+    error?: string | null;
+  };
+  distilbert?: {
+    status: string;
+    model?: string;
+    loaded?: boolean;
+    error?: string | null;
+  };
+  counts?: {
+    total: number;
+    ready: number;
+    unavailable: number;
+    failed: number;
+  };
+  agents: Array<{
+    key: string;
+    agent_name: string;
+    class_name: string;
+    assigned_model: string;
+    status: string;
+    details: string;
+    uses_llm: boolean;
+    ml_model?: string | null;
+  }>;
 }
 
 export interface ApiFeedbackResponse {
@@ -150,6 +190,9 @@ export const api = {
 
   getAgentStatuses: <T = ApiAgentsStatusResponse>(caseId: string) =>
     apiJson<T>(`/api/cases/${encodeURIComponent(caseId)}/agents`),
+
+  getGlobalAgentsStatus: () =>
+    apiJson<GlobalAgentsHealthResponse>('/api/agents/status'),
 
   submitFeedback: (caseId: string, payload: FeedbackPayload) =>
     apiJson<ApiFeedbackResponse>(`/api/cases/${encodeURIComponent(caseId)}/feedback`, {

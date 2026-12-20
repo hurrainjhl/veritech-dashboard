@@ -1,13 +1,76 @@
 """Evidence-based communication indicators with separate SST-2 sentiment output."""
 
+import json
 import logging
 import re
+import threading
 from typing import Any, Dict, List
 
 from app.core.config import settings
 from .base_agent import BaseAgent
 
 logger = logging.getLogger(__name__)
+
+_BERT_LOCK = threading.Lock()
+_BERT_BUNDLE = None
+_BERT_LOAD_ERROR = None
+
+
+def get_cached_distilbert_status() -> Dict[str, Any]:
+    """Report DistilBERT SST-2 cache/load readiness without fabricating inference."""
+    if _BERT_BUNDLE is not None:
+        return {
+            "status": "ready",
+            "model": _BERT_BUNDLE[2],
+            "loaded": True,
+        }
+    if _BERT_LOAD_ERROR is not None:
+        return {
+            "status": "unavailable",
+            "model": "distilbert/distilbert-base-uncased-finetuned-sst-2-english",
+            "loaded": False,
+            "error": _BERT_LOAD_ERROR,
+        }
+    try:
+        from pathlib import Path
+        import os
+
+        cache_roots = [
+            Path(os.environ["HF_HUB_CACHE"]) if os.environ.get("HF_HUB_CACHE") else None,
+            Path(os.environ["HF_HOME"]) / "hub" if os.environ.get("HF_HOME") else None,
+            Path.home() / ".cache" / "huggingface" / "hub",
+        ]
+        repo_names = (
+            "models--distilbert--distilbert-base-uncased-finetuned-sst-2-english",
+            "models--distilbert-base-uncased-finetuned-sst-2-english",
+        )
+        found = any(
+            root is not None
+            and (root / repo / "snapshots").is_dir()
+            and any((root / repo / "snapshots").iterdir())
+            for root in cache_roots
+            for repo in repo_names
+        )
+        if found:
+            return {
+                "status": "ready",
+                "model": "distilbert/distilbert-base-uncased-finetuned-sst-2-english",
+                "loaded": False,
+                "detail": "Cached locally; will lazy-load on first communication analysis.",
+            }
+        return {
+            "status": "unavailable",
+            "model": "distilbert/distilbert-base-uncased-finetuned-sst-2-english",
+            "loaded": False,
+            "error": "DistilBERT SST-2 weights are not present in local Hugging Face cache.",
+        }
+    except Exception as error:
+        return {
+            "status": "unavailable",
+            "model": "distilbert/distilbert-base-uncased-finetuned-sst-2-english",
+            "loaded": False,
+            "error": str(error),
+        }
 
 INDICATOR_RULES = (
     (
@@ -101,6 +164,8 @@ class CommunicationAgent(BaseAgent):
             value = parsed_data.get(key)
             if isinstance(value, str) and value:
                 parts.append(value)
+            elif isinstance(value, (dict, list)) and value:
+                parts.append(json.dumps(value, ensure_ascii=False, default=str))
         lines = parsed_data.get("lines")
         if isinstance(lines, list):
             parts.extend(line for line in lines if isinstance(line, str))
@@ -123,49 +188,74 @@ class CommunicationAgent(BaseAgent):
 
     def _run_bert(self, evidence_text: str) -> Dict[str, Any]:
         """Return sentiment from the verified SST-2 classifier, never a threat score."""
+        global _BERT_BUNDLE, _BERT_LOAD_ERROR
         if not evidence_text.strip():
             return {"status": "unavailable", "reason": "No communication text."}
         if self._bert_error:
             return {"status": "unavailable", "error": self._bert_error}
 
         if self._bert is None:
-            try:
-                import torch
-                from transformers import AutoModelForSequenceClassification, AutoTokenizer
-            except ImportError as error:
-                self._bert_error = f"Unable to load cached DistilBERT SST-2: {error}"
-                logger.warning("[%s] %s", self.name, self._bert_error)
-                return {"status": "unavailable", "error": self._bert_error}
+            if _BERT_BUNDLE is not None:
+                self._bert = _BERT_BUNDLE
+            else:
+                with _BERT_LOCK:
+                    if _BERT_BUNDLE is not None:
+                        self._bert = _BERT_BUNDLE
+                    elif _BERT_LOAD_ERROR is not None:
+                        self._bert_error = _BERT_LOAD_ERROR
+                        return {"status": "unavailable", "error": self._bert_error}
+                    else:
+                        try:
+                            import torch
+                            from transformers import (
+                                AutoModelForSequenceClassification,
+                                AutoTokenizer,
+                            )
+                        except ImportError as error:
+                            _BERT_LOAD_ERROR = (
+                                f"Unable to load cached DistilBERT SST-2: {error}"
+                            )
+                            self._bert_error = _BERT_LOAD_ERROR
+                            logger.warning("[%s] %s", self.name, self._bert_error)
+                            return {"status": "unavailable", "error": self._bert_error}
 
-            model_ids = (
-                "distilbert/distilbert-base-uncased-finetuned-sst-2-english",
-                "distilbert-base-uncased-finetuned-sst-2-english",
-            )
-            load_error = None
-            for model_id in model_ids:
-                try:
-                    tokenizer = AutoTokenizer.from_pretrained(
-                        model_id,
-                        local_files_only=True,
-                    )
-                    model = AutoModelForSequenceClassification.from_pretrained(
-                        model_id,
-                        local_files_only=True,
-                    )
-                    model.eval()
-                    if torch.cuda.is_available():
-                        model.to("cuda")
-                    self._bert = (tokenizer, model, model_id)
-                    break
-                except (OSError, RuntimeError, ValueError) as error:
-                    load_error = error
+                        model_ids = (
+                            "distilbert/distilbert-base-uncased-finetuned-sst-2-english",
+                            "distilbert-base-uncased-finetuned-sst-2-english",
+                        )
+                        load_error = None
+                        for model_id in model_ids:
+                            try:
+                                tokenizer = AutoTokenizer.from_pretrained(
+                                    model_id,
+                                    local_files_only=True,
+                                )
+                                model = AutoModelForSequenceClassification.from_pretrained(
+                                    model_id,
+                                    local_files_only=True,
+                                )
+                                model.eval()
+                                if torch.cuda.is_available():
+                                    model.to("cuda")
+                                _BERT_BUNDLE = (tokenizer, model, model_id)
+                                _BERT_LOAD_ERROR = None
+                                self._bert = _BERT_BUNDLE
+                                logger.info(
+                                    "[%s] Loaded cached DistilBERT SST-2 (%s) once per process.",
+                                    self.name,
+                                    model_id,
+                                )
+                                break
+                            except (OSError, RuntimeError, ValueError) as error:
+                                load_error = error
 
-            if self._bert is None:
-                self._bert_error = (
-                    f"Unable to load cached DistilBERT SST-2: {load_error}"
-                )
-                logger.warning("[%s] %s", self.name, self._bert_error)
-                return {"status": "unavailable", "error": self._bert_error}
+                        if self._bert is None:
+                            _BERT_LOAD_ERROR = (
+                                f"Unable to load cached DistilBERT SST-2: {load_error}"
+                            )
+                            self._bert_error = _BERT_LOAD_ERROR
+                            logger.warning("[%s] %s", self.name, self._bert_error)
+                            return {"status": "unavailable", "error": self._bert_error}
 
         try:
             import torch

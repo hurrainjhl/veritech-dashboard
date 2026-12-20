@@ -186,12 +186,67 @@ class LLMService:
                 prompt, system_prompt, max_tokens, json_mode
             )
         payload = self._payload(prompt, system_prompt, max_tokens, json_mode)
+        timeout = httpx.Timeout(settings.OLLAMA_TIMEOUT_SECONDS, connect=3.0)
         try:
-            with httpx.Client(timeout=settings.OLLAMA_TIMEOUT_SECONDS) as client:
+            with httpx.Client(timeout=timeout) as client:
                 response = client.post(self._endpoint(), json=payload)
         except httpx.HTTPError as error:
             raise LLMServiceError("Unable to connect to the local Ollama service.") from error
         return self._read_response(response)
+
+    def check_provider_sync(self) -> Dict[str, Any]:
+        """Synchronously check whether the configured local LLM provider is usable."""
+        try:
+            provider = self._provider()
+        except LLMServiceError as error:
+            return {"status": "unavailable", "provider": settings.LLM_PROVIDER, "error": str(error)}
+
+        if provider == "transformers_lora":
+            lora = model_status_service.lora_status()
+            return {
+                "status": "ready" if lora["inference_available"] else "unavailable",
+                "provider": provider,
+                "model": settings.BASE_MODEL_NAME,
+                "error": lora.get("error"),
+            }
+
+        try:
+            with httpx.Client(timeout=httpx.Timeout(2.0, connect=1.5)) as client:
+                response = client.get(f"{self._base_url()}/api/tags")
+                response.raise_for_status()
+                body = response.json()
+        except (LLMServiceError, httpx.HTTPError, ValueError) as error:
+            return {
+                "status": "unavailable",
+                "provider": provider,
+                "model": settings.OLLAMA_MODEL,
+                "error": "Unable to connect to the local Ollama service.",
+            }
+
+        models = body.get("models") if isinstance(body, dict) else None
+        names = [
+            item["name"]
+            for item in models
+            if isinstance(item, dict) and isinstance(item.get("name"), str)
+        ] if isinstance(models, list) else []
+        configured = settings.OLLAMA_MODEL
+        installed = any(
+            name == configured or (":" not in configured and name == f"{configured}:latest")
+            for name in names
+        )
+        if not installed:
+            return {
+                "status": "unavailable",
+                "provider": provider,
+                "model": configured,
+                "error": f"Configured Ollama model '{configured}' is not installed.",
+            }
+        return {
+            "status": "ready",
+            "provider": provider,
+            "model": configured,
+            "error": None,
+        }
 
     async def agenerate_text(
         self,

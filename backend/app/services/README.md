@@ -7,6 +7,7 @@ Business logic, local LLM/ML orchestration, evidence parsing, graph integration,
 | Entry | Description |
 |---|---|
 | `__init__.py` | Package marker. |
+| `agent_registry.py` | Canonical 8-agent registry, model mapping, execution status classification (`initializing`/`ready`/`running`/`completed`/`unavailable`/`failed`), and live readiness probe (`GET /api/agents/status`). |
 | `ai_service.py` | Orchestrates case-context assembly and forensic chat queries across the active LLM provider or keyword fallback. |
 | `chat_fallback.py` | Bounded keyword-based evidence query responder used only when the configured LLM provider is unavailable. |
 | `file_service.py` | Streaming SHA-256 checksum computation, read-only storage handling, and integrity verification. |

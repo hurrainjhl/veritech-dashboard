@@ -8,6 +8,7 @@ Unit, integration-mock, and optional live smoke/pipeline tests covering parsers,
 |---|---|
 | `__init__.py` | Package marker. |
 | `test_agents.py` | Unit tests for the eight evidence-analysis agents. |
+| `test_individual_agents.py` | Individual diagnostic tests for all 8 registered agents (init, validation, real DistilBERT SST-2 + JSON dict handling + process-wide model reuse, real `encrypted_file_rf.pkl` inference, `vault_app_rf.pkl` schema-block check, and honest `unavailable`/`ready` classification). |
 | `test_chat_fallback.py` | Bounded keyword fallback behavior for email, suspicious-indicator, and timeline queries. |
 | `test_data_routes.py` | Unit tests for owner-scoped timeline, GPS, and explicit `not_implemented` network routes. |
 | `test_health.py` | `/health` status tests for available and degraded DB/AI states. |
@@ -37,5 +38,5 @@ From `backend/`:
 
 ## Status
 
-- **Automated unit suite:** All 40 discovered tests pass (updated `test_data_routes.py` for `require_owned_case` user parameter).
+- **Automated unit suite:** All 50 discovered tests pass (including 10 individual agent diagnostic tests in `test_individual_agents.py`).
 - **Live scripts (`test_pipeline.py`, `smoke_test_llm.py`, `test_api_endpoint.py`):** Blocked/untested in this environment because PostgreSQL, Redis, Neo4j, and Ollama are offline.

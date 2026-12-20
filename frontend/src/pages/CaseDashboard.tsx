@@ -4,7 +4,7 @@ import type { Edge, Node } from '@xyflow/react';
 import { Upload, FileText, Users, RefreshCw } from 'lucide-react';
 import { useCases } from '../context/CaseContext';
 import { useForensics } from '../context/ForensicsContext';
-import { api } from '../services/api';
+import { api, type AgentStatusDetail } from '../services/api';
 import { UnifiedTimeline, type UnifiedTimelineEvent } from '../components/dashboard/UnifiedTimeline';
 import { CaseKnowledgeGraph, mapEntityToNodeType } from '../components/dashboard/CaseKnowledgeGraph';
 import { CaseAgentStatus } from '../components/dashboard/CaseAgentStatus';
@@ -22,6 +22,7 @@ export function CaseDashboard() {
   const [graphNodes, setGraphNodes] = useState<Node<{ label: string; entity_type?: string }>[]>([]);
   const [graphEdges, setGraphEdges] = useState<Edge[]>([]);
   const [agentStatuses, setAgentStatuses] = useState<Record<string, string>>({});
+  const [agentDetails, setAgentDetails] = useState<AgentStatusDetail[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -31,10 +32,11 @@ export function CaseDashboard() {
   const loadDashboardData = async () => {
     setLoading(true);
     try {
-      const [tlRes, graphRes, agentsRes] = await Promise.allSettled([
+      const [tlRes, graphRes, agentsRes, globalAgentsRes] = await Promise.allSettled([
         api.getTimeline<{ events?: UnifiedTimelineEvent[] }>(caseId),
         api.getGraph(caseId),
         api.getAgentStatuses(caseId),
+        api.getGlobalAgentsStatus(),
       ]);
 
       if (tlRes.status === 'fulfilled' && Array.isArray(tlRes.value?.events) && tlRes.value.events.length > 0) {
@@ -103,8 +105,53 @@ export function CaseDashboard() {
         setGraphEdges([]);
       }
 
+      const globalByName = new Map<string, AgentStatusDetail>();
+      if (globalAgentsRes.status === 'fulfilled' && Array.isArray(globalAgentsRes.value?.agents)) {
+        for (const item of globalAgentsRes.value.agents) {
+          globalByName.set(item.agent_name, {
+            agent_name: item.agent_name,
+            status: item.status,
+            details: item.details,
+            assigned_model: item.assigned_model,
+          });
+        }
+      }
+
       if (agentsRes.status === 'fulfilled' && agentsRes.value?.agents) {
-        setAgentStatuses(agentsRes.value.agents);
+        const mergedStatuses: Record<string, string> = { ...agentsRes.value.agents };
+        const caseDetailsByName = new Map<string, AgentStatusDetail>();
+        if (Array.isArray(agentsRes.value.details)) {
+          for (const d of agentsRes.value.details) {
+            caseDetailsByName.set(d.agent_name, d);
+          }
+        }
+        const mergedDetails: AgentStatusDetail[] = [];
+        for (const [name, status] of Object.entries(mergedStatuses)) {
+          const caseDetail = caseDetailsByName.get(name);
+          const globalDetail = globalByName.get(name);
+          if (status.toLowerCase() === 'pending' && globalDetail) {
+            mergedStatuses[name] = globalDetail.status;
+            mergedDetails.push(globalDetail);
+          } else if (caseDetail) {
+            mergedDetails.push({
+              ...caseDetail,
+              assigned_model: globalDetail?.assigned_model ?? null,
+            });
+          } else if (globalDetail) {
+            mergedDetails.push(globalDetail);
+          }
+        }
+        setAgentStatuses(mergedStatuses);
+        setAgentDetails(mergedDetails);
+      } else if (globalByName.size > 0) {
+        const fallbackStatuses: Record<string, string> = {};
+        const fallbackDetails: AgentStatusDetail[] = [];
+        for (const [name, item] of globalByName.entries()) {
+          fallbackStatuses[name] = item.status;
+          fallbackDetails.push(item);
+        }
+        setAgentStatuses(fallbackStatuses);
+        setAgentDetails(fallbackDetails);
       }
     } finally {
       setLoading(false);
@@ -191,7 +238,10 @@ export function CaseDashboard() {
 
           {/* Bottom Right (30%) */}
           <div className="space-y-5 min-w-0">
-            <CaseAgentStatus agentStatuses={agentStatuses} />
+            <CaseAgentStatus
+              agentStatuses={agentStatuses}
+              agentDetails={agentDetails}
+            />
             <ActiveLearningFeedback caseId={caseId} />
           </div>
         </div>

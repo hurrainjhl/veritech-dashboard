@@ -24,9 +24,11 @@ from app.models.schemas import (
     AgentStatusItem,
 )
 from app.services.neo4j_service import neo4j_service
+from app.services.agent_registry import DISPLAY_NAME_BY_KEY, inspect_agents_health
 from app.api.deps import get_current_user, require_owned_case
 
 router = APIRouter(prefix="/cases", tags=["Frontend Visualization Data"])
+agents_router = APIRouter(prefix="/agents", tags=["AI Agent Diagnostics"])
 logger = logging.getLogger(__name__)
 
 
@@ -298,21 +300,13 @@ async def get_case_agent_statuses(
     result = await db.execute(select(AgentStatus).where(AgentStatus.case_id == case_id))
     records = result.scalars().all()
 
-    # Build agent dictionary map
-    agent_map = {
-        "Entity Extraction": "pending",
-        "Timeline Reconstruction": "pending",
-        "Communication Analysis": "pending",
-        "Location Analysis": "pending",
-        "Financial Analysis": "pending",
-        "Steganography Analysis": "pending",
-        "Encrypted File Analysis": "pending",
-        "Vault App Analysis": "pending",
-    }
+    # Build agent dictionary map using canonical names from agent_registry
+    agent_map = {name: "pending" for name in DISPLAY_NAME_BY_KEY.values()}
 
     detail_items = []
     for rec in records:
-        agent_map[rec.agent_name] = rec.status
+        if rec.agent_name in agent_map:
+            agent_map[rec.agent_name] = rec.status
         detail_items.append(
             AgentStatusItem(
                 agent_name=rec.agent_name,
@@ -327,3 +321,12 @@ async def get_case_agent_statuses(
         agents=agent_map,
         details=detail_items if detail_items else None,
     )
+
+
+@agents_router.get("/status")
+async def get_global_agents_status():
+    """
+    Returns live initialization/model-availability diagnostics for all 8 agents
+    without fabricating inference.
+    """
+    return inspect_agents_health()
