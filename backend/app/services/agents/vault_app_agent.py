@@ -1,7 +1,7 @@
 import logging
 from typing import Any, Dict
-
 from .base_agent import BaseAgent
+from app.services.ml_model_service import ml_model_service
 
 logger = logging.getLogger(__name__)
 
@@ -9,6 +9,7 @@ logger = logging.getLogger(__name__)
 class VaultAppAgent(BaseAgent):
     def __init__(self):
         super().__init__(name="VaultAppAgent")
+        self._ml = ml_model_service
     
     def analyze(self, parsed_data: Dict[str, Any], file_category: str) -> Dict[str, Any]:
         """Identify explicitly parsed vault-app indicators."""
@@ -45,8 +46,22 @@ class VaultAppAgent(BaseAgent):
                 "app_data_found": bool(supported_indicators),
                 "indicators": supported_indicators,
                 "analysis_scope": "parser output only; no app decryption was performed",
+                "random_forest": self._random_forest_status(),
             }
             
             return self._create_response(findings, confidence=0.5)
         except Exception as e:
             return self._create_response(None, 0.0, str(e))
+
+    def _random_forest_status(self) -> Dict[str, Any]:
+        """Do not generate predictions until the original 14-feature schema is available."""
+        metadata = self._ml.metadata("vault_app_rf.pkl")
+        metadata["prediction_status"] = (
+            "blocked_missing_feature_schema"
+            if metadata["exists"] and not metadata.get("error")
+            else "unavailable"
+        )
+        metadata["required_feature_schema"] = (
+            "14 exact training-time feature names, order, types, and preprocessing"
+        )
+        return metadata

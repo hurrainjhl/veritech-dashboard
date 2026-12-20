@@ -215,8 +215,8 @@ class EncryptedParser:
             ((count - expected_freq) ** 2) / expected_freq
             for count in Counter(data).values()
         )
-        statistics["chi_square"] = chi_square
-        statistics["is_random"] = chi_square < 300  # Threshold for randomness
+        statistics["chi_square"] = float(chi_square)
+        statistics["is_random"] = bool(chi_square < 300)  # Threshold for randomness
 
         return statistics
 

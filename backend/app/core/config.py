@@ -56,6 +56,14 @@ class Settings(BaseSettings):
     OLLAMA_NUM_PREDICT: int = 1024
     LLM_MAX_INPUT_CHARS: int = 16000
 
+    # Local ML model artifacts
+    LOCAL_ML_MODELS_DIR: str = "./app/models"
+    ENCRYPTED_FILE_RF_SCHEMA: str = ""
+    VAULT_APP_RF_SCHEMA: str = ""
+    LORA_ADAPTER_PATH: str = "./app/models/ollama-3.1"
+    BASE_MODEL_NAME: str = "meta-llama/Llama-3.1-8B"
+    USE_LORA_MODEL: bool = False
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

@@ -8,6 +8,7 @@ from app.core.database import init_db
 from app.services.neo4j_service import neo4j_service
 from app.services.ollama_runtime import ensure_ollama_running
 from app.api import api_router
+from app.services.model_status_service import model_status_service
 
 
 @asynccontextmanager
@@ -89,6 +90,7 @@ async def health_check():
                 "neo4j": neo4j_status,
                 "storage": "ready",
                 "ai_engine": "active",
+                "lora": model_status_service.lora_status(),
             },
         }
     )
