@@ -23,7 +23,7 @@ const DATA_KEYS = [
 export function Settings() {
   const initialSettings = getAppSettings();
   const { theme, setTheme } = useTheme();
-  const { clearAnalysisCache } = useForensics();
+  const { retryWorkspaceSync } = useForensics();
   const { notify } = useToast();
   const [apiBaseUrl, setApiBaseUrl] = useState(initialSettings.apiBaseUrl);
   const [notificationsEnabled, setNotificationsEnabled] = useState(initialSettings.notificationsEnabled);
@@ -44,15 +44,12 @@ export function Settings() {
     }
   };
 
-  const clearCache = () => {
-    if (!window.confirm(
-      'Clear saved analysis results, processing statuses, and cross-case matching cache? Cases and evidence metadata will be kept.',
-    )) return;
+  const reloadWorkspaces = async () => {
     try {
-      clearAnalysisCache();
-      notify('Local analysis cache cleared. Case and evidence records were kept.', 'success');
-    } catch (clearError: unknown) {
-      notify(clearError instanceof Error ? clearError.message : 'Could not clear local analysis cache.', 'error');
+      await retryWorkspaceSync();
+      notify('Saved case workspaces reloaded from the server. Legacy browser data was left untouched.', 'success');
+    } catch (reloadError: unknown) {
+      notify(reloadError instanceof Error ? reloadError.message : 'Could not reload saved workspaces.', 'error');
     }
   };
 
@@ -81,7 +78,7 @@ export function Settings() {
       link.download = `veritech-local-data-${new Date().toISOString().slice(0, 10)}.json`;
       link.click();
       URL.revokeObjectURL(url);
-      notify('Local case data exported as JSON.', 'success');
+      notify('Legacy browser data exported as JSON. It was not uploaded or associated with your account.', 'success');
     } catch (exportError: unknown) {
       notify(exportError instanceof Error ? exportError.message : 'Could not export local data.', 'error');
     }
@@ -106,7 +103,7 @@ export function Settings() {
     <div className="mx-auto max-w-4xl space-y-6 animate-fadein">
       <header>
         <h1 className="text-3xl font-bold text-foreground tracking-tight">Settings</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Manage local appearance, endpoints, and saved case data.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Manage appearance, backend connection, and account-owned workspace data.</p>
       </header>
 
       <section className="space-y-4 rounded-xl border p-5" style={sectionStyle}>
@@ -170,9 +167,9 @@ export function Settings() {
 
       <section className="space-y-4 rounded-xl border p-5" style={sectionStyle}>
         <div>
-          <h2 className="text-sm font-semibold text-foreground">Data Management</h2>
+          <h2 className="text-sm font-semibold text-foreground">Server workspaces and legacy browser data</h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Export your browser-local case data or clear derived analysis cache. Clear Cache keeps cases and evidence metadata.
+            New cases and analysis workspaces are stored in PostgreSQL for your signed-in account. Existing browser-only records remain separate until explicitly associated; they are never uploaded automatically.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -186,11 +183,11 @@ export function Settings() {
           </button>
           <button
             type="button"
-            onClick={clearCache}
+            onClick={reloadWorkspaces}
             className="inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-xs font-medium text-red-400"
             style={{ borderColor: 'rgba(239,68,68,0.35)' }}
           >
-            <Eraser size={14} /> Clear Analysis Cache
+            <Eraser size={14} /> Reload Server Workspaces
           </button>
         </div>
       </section>

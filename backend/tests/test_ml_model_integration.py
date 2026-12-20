@@ -67,6 +67,48 @@ class TestMLModelIntegration(unittest.TestCase):
         self.assertEqual(result["status"], "available")
         self.assertIn(result["label"], {"POSITIVE", "NEGATIVE"})
         self.assertIn(result["sentiment"], {"positive", "negative"})
+        self.assertIn("not threat likelihood", result["class_score_semantics"])
+
+    def test_communication_rules_report_review_indicators_not_threat_scores(self):
+        agent = CommunicationAgent()
+        with patch.object(
+            agent,
+            "_run_bert",
+            return_value={"status": "unavailable"},
+        ):
+            result = agent.analyze(
+                {
+                    "success": True,
+                    "subject": "Plan",
+                    "body": {"plain": "We will attack the system tonight."},
+                },
+                "email",
+            )
+
+        self.assertTrue(result["success"])
+        findings = result["findings"]
+        self.assertIsNone(findings["threat_score"])
+        self.assertEqual(findings["threat_level"], "unassessed")
+        self.assertEqual(findings["threat_assessment_status"], "review_required")
+        self.assertEqual(
+            findings["threat_indicators"][0]["category"],
+            "explicit_direct_violence_threat",
+        )
+        self.assertEqual(findings["sentiment_model"]["status"], "unavailable")
+
+    def test_no_rule_match_is_not_reported_as_safe(self):
+        agent = CommunicationAgent()
+        with patch.object(agent, "_run_bert", return_value={"status": "unavailable"}):
+            result = agent.analyze(
+                {"success": True, "body": {"plain": "Hello, how are you?"}},
+                "email",
+            )
+
+        self.assertEqual(
+            result["findings"]["threat_assessment_status"],
+            "no_configured_indicators",
+        )
+        self.assertIsNone(result["findings"]["threat_score"])
 
 
 if __name__ == "__main__":

@@ -1,4 +1,8 @@
+import asyncio
+from pathlib import Path
 from typing import AsyncGenerator
+from alembic import command
+from alembic.config import Config
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 from sqlalchemy.orm import declarative_base
 from app.core.config import settings
@@ -49,3 +53,20 @@ async def init_db() -> None:
         # Import models so they are registered with Base metadata
         import app.models.sql_models  # noqa: F401
         await conn.run_sync(Base.metadata.create_all)
+
+
+def _upgrade_schema_sync() -> None:
+    backend_dir = Path(__file__).resolve().parents[2]
+    config = Config(str(backend_dir / "alembic.ini"))
+    database_url = settings.DATABASE_URL.replace(
+        "postgresql+asyncpg://",
+        "postgresql+psycopg2://",
+        1,
+    )
+    config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
+    command.upgrade(config, "head")
+
+
+async def upgrade_schema() -> None:
+    """Apply versioned, additive schema changes after creating missing tables."""
+    await asyncio.to_thread(_upgrade_schema_sync)

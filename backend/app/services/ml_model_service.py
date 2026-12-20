@@ -107,8 +107,12 @@ class MLModelService:
         }
         return {
             "prediction": str(prediction),
-            "confidence": round(float(max(probabilities)), 6),
-            "scores": scores,
+            "class_scores": scores,
+            "maximum_class_score": round(float(max(probabilities)), 6),
+            "score_semantics": (
+                "Uncalibrated Random Forest mean-tree class score; not a probability "
+                "of encryption or a calibrated confidence."
+            ),
             "model": name,
             "feature_schema": schema_name,
         }

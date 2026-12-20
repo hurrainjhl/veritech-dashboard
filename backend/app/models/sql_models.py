@@ -11,6 +11,7 @@ from sqlalchemy import (
     Text,
     JSON,
     Enum,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import relationship
 from app.core.database import Base
@@ -31,24 +32,65 @@ class User(Base):
     role = Column(String(30), default="investigator")
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), default=utcnow)
+    cases = relationship("Case", back_populates="owner")
+
+
+class CaseWorkspace(Base):
+    __tablename__ = "case_workspaces"
+
+    case_id = Column(
+        String(36),
+        ForeignKey("cases.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    owner_id = Column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    data = Column(JSON, nullable=False, default=dict)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    case = relationship("Case", back_populates="workspace")
+    owner = relationship("User")
 
 
 class Case(Base):
     __tablename__ = "cases"
+    __table_args__ = (
+        UniqueConstraint("case_number", name="uq_cases_case_number"),
+    )
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    owner_id = Column(
+        String(36),
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
+    )
     case_name = Column(String(200), nullable=False, index=True)
+    case_number = Column(String(100), nullable=True)
     investigator = Column(String(100), nullable=False, index=True)
     case_type = Column(String(100), nullable=False)  # e.g., Fraud, Cybercrime, Homicide, Narcotics
     status = Column(String(50), default="Active", index=True)  # Active, In Progress, Closed, Cold Case
+    priority = Column(String(30), default="medium", nullable=False)
+    classification = Column(String(100), nullable=True)
     description = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), default=utcnow)
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
     # Relationships
+    owner = relationship("User", back_populates="cases")
     notes = relationship("CaseNote", back_populates="case", cascade="all, delete-orphan")
     evidence_files = relationship("EvidenceFile", back_populates="case", cascade="all, delete-orphan")
     agent_statuses = relationship("AgentStatus", back_populates="case", cascade="all, delete-orphan")
+    workspace = relationship(
+        "CaseWorkspace",
+        back_populates="case",
+        cascade="all, delete-orphan",
+        uselist=False,
+    )
 
 
 class CaseNote(Base):

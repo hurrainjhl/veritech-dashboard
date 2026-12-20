@@ -2,7 +2,7 @@
  * GPSMap — Geospatial evidence map
  * ──────────────────────────────────
  * Uses react-leaflet with the CartoDB Dark Matter tile layer.
- * Completely offline-capable once tiles are cached by the browser.
+ * Uses external tile services; previously visited Carto tiles may be cached.
  *
  * Displays only GPS coordinates extracted from the selected case's evidence.
  *
@@ -203,11 +203,15 @@ export function GPSMap() {
 
   const pins = useMemo(() => result ? derivePins(result.entities) : [], [result]);
   const [tileKey, setTileKey]     = useState<TileKey>('dark');
+  const [tileError, setTileError] = useState(false);
   const [selectedPin, setSelectedPin] = useState<MapPin | null>(null);
 
   useEffect(() => {
     setSelectedPin(null);
   }, [result]);
+  useEffect(() => {
+    setTileError(false);
+  }, [tileKey]);
   const selectPin = useCallback((pin: MapPin) => setSelectedPin(pin), []);
 
   const tileLayer = TILE_LAYERS[tileKey];
@@ -233,11 +237,31 @@ export function GPSMap() {
           zoomControl={false}
           attributionControl
         >
-          <TileLayer url={tileLayer.url} attribution={tileLayer.attribution} />
+          <TileLayer
+            url={tileLayer.url}
+            attribution={tileLayer.attribution}
+            eventHandlers={{
+              tileerror: () => setTileError(true),
+            }}
+          />
           <ZoomControl position="bottomright" />
           <MapResizer isFullscreen={isFullscreen} pins={pins} />
           <ClusteredEvidenceMarkers pins={pins} onSelect={selectPin} />
         </MapContainer>
+      )}
+
+      {tileError && pins.length > 0 && (
+        <div
+          role="status"
+          className="absolute bottom-3 left-3 z-[1000] rounded-md border px-3 py-2 text-xs"
+          style={{
+            background: 'rgba(0,0,0,0.82)',
+            borderColor: 'rgba(245,176,65,0.4)',
+            color: '#f5b041',
+          }}
+        >
+          Basemap tiles are unavailable. Coordinates and evidence pins remain available.
+        </div>
       )}
 
       {/* Tile switcher overlay */}
@@ -375,8 +399,9 @@ export function GPSMap() {
           >
             <Info size={13} className="flex-shrink-0 mt-0.5" />
             <span>
-              Visited Carto Dark Matter tiles are cached on this device for offline use (up to 300 tiles).
-              Pins are shown only for valid GPS coordinates parsed from evidence.
+              Up to 300 previously visited Carto Dark Matter tiles may be cached on this device;
+              offline coverage is not guaranteed. Other basemaps require network access. Pins are
+              shown only for valid GPS coordinates parsed from evidence.
             </span>
           </div>
         </div>

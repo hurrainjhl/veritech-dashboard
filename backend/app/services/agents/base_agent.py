@@ -6,7 +6,7 @@ All forensic agents inherit from this base class
 import json
 import logging
 from abc import ABC, abstractmethod
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from app.core.config import settings
 from app.services.llm_service import AGENT_SYSTEM_PROMPT, llm_service
@@ -43,7 +43,7 @@ class BaseAgent(ABC):
         
         Args:
             parsed_data: Parsed data from Module 1 parsers
-            file_category: Category of file (text, email, image, encrypted)
+            file_category: Category of file (text, email, image, binary)
             
         Returns:
             Structured JSON with agent findings
@@ -110,7 +110,12 @@ class BaseAgent(ABC):
             raise ValueError("Expected a JSON array from the local model.")
         return [item.strip() for item in value if isinstance(item, str) and item.strip()]
     
-    def _create_response(self, findings: Any, confidence: float = 1.0, error: str = None) -> Dict[str, Any]:
+    def _create_response(
+        self,
+        findings: Any,
+        confidence: Optional[float] = 1.0,
+        error: Optional[str] = None,
+    ) -> Dict[str, Any]:
         """
         Create standardized response format.
         

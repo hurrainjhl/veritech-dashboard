@@ -35,10 +35,10 @@ interface SummaryData {
   files_processed?: number;
   is_archive?: boolean;
   suspicious_text_found: string[];
+  threat_indicators?: Array<{ category: string; evidence_quote: string }>;
+  threat_assessment_status?: string;
   ip_addresses_found: string[];
   locations_found: LocationData[];
-  threat_score?: number;
-  threat_level?: string;
   is_local?: boolean;
   entities_found?: {
     emails?: string[];
@@ -81,12 +81,6 @@ export function EvidenceSummary() {
       return { case_id: caseId ?? '', total_files: 0, summaries: [], source: 'local' };
     }
 
-    const riskScore: Record<string, number> = {
-      Low: 0.1,
-      Medium: 0.4,
-      High: 0.7,
-      Critical: 0.95,
-    };
     const fileName = localResult?.fileName
       ?? (files.length === 1 ? files[0].name : `${files.length} local evidence files`);
     const locations = entities
@@ -112,12 +106,12 @@ export function EvidenceSummary() {
         analysis_status: localResult ? 'parsed' : localWorkspace.phase,
         is_local: true,
         suspicious_text_found: localResult?.crossCaseAlerts.map((alert) => alert.entityValue) ?? [],
+        threat_indicators: [],
+        threat_assessment_status: 'not_assessed_browser_local',
         ip_addresses_found: entities
           .filter((entity) => entity.type === 'IP Address')
           .map((entity) => entity.value),
         locations_found: locations,
-        threat_score: localResult ? riskScore[localResult.riskLevel] ?? 0 : undefined,
-        threat_level: localResult?.riskLevel.toLowerCase(),
         entities_found: {
           emails: entities.filter((entity) => entity.type === 'Email').map((entity) => entity.value),
           ips: entities.filter((entity) => entity.type === 'IP Address').map((entity) => entity.value),
@@ -134,7 +128,7 @@ export function EvidenceSummary() {
     setLoading(true);
 
     try {
-      const data = await api.getSummary(caseId ?? '');
+      const data = await api.getSummary<SummaryResponse>(caseId ?? '');
       if (
         data
         && typeof data === 'object'
@@ -153,18 +147,18 @@ export function EvidenceSummary() {
   };
 
   const getSuspiciousBadge = (summary: SummaryData) => {
-    const hasThreats = summary.suspicious_text_found?.length > 0;
+    const hasIndicators = (summary.threat_indicators?.length ?? 0) > 0
+      || (summary.suspicious_text_found?.length ?? 0) > 0;
     const hasIPs = summary.ip_addresses_found?.length > 0;
-    const hasThreatScore = (summary.threat_score ?? 0) > 0.5;
 
-    if (hasThreats || hasThreatScore) {
+    if (hasIndicators) {
       return (
         <span 
           className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold"
           style={{ background: 'rgba(239,68,68,0.15)', color: '#ef4444' }}
         >
           <AlertTriangle size={12} />
-          Suspicious
+          Indicator match
         </span>
       );
     } else if (hasIPs) {
@@ -184,19 +178,9 @@ export function EvidenceSummary() {
           style={{ background: 'rgba(34,197,94,0.15)', color: '#22c55e' }}
         >
           <CheckCircle2 size={12} />
-          Clean
+          Not confirmed
         </span>
       );
-    }
-  };
-
-  const getThreatLevelColor = (level?: string) => {
-    switch (level) {
-      case 'critical': return '#ef4444';
-      case 'high': return '#f59e0b';
-      case 'medium': return '#eab308';
-      case 'low': return '#22c55e';
-      default: return '#6b7280';
     }
   };
 
@@ -307,17 +291,17 @@ export function EvidenceSummary() {
                   <span className="capitalize">{summary.analysis_status}</span>
                 </div>
               </div>
-              {summary.threat_level && summary.threat_level !== 'none' && (
+              {summary.threat_assessment_status && (
                 <div className="text-right">
-                  <div className="text-xs mb-1" style={{ color: '#6b7280' }}>Threat Level</div>
-                  <div 
-                    className="px-3 py-1 rounded-full text-xs font-bold uppercase"
-                    style={{ 
-                      background: `${getThreatLevelColor(summary.threat_level)}20`,
-                      color: getThreatLevelColor(summary.threat_level)
-                    }}
-                  >
-                    {summary.threat_level}
+                  <div className="text-xs mb-1" style={{ color: '#6b7280' }}>
+                    Communication indicators
+                  </div>
+                  <div className="text-xs font-semibold" role="status">
+                    {summary.threat_assessment_status === 'review_required'
+                      ? 'Review rule-matched excerpts'
+                      : summary.threat_assessment_status === 'no_configured_indicators'
+                        ? 'No configured rule matched; this does not establish safety'
+                        : 'Not assessed'}
                   </div>
                 </div>
               )}
@@ -330,7 +314,7 @@ export function EvidenceSummary() {
                 <div className="flex items-center gap-2 mb-2">
                   <AlertTriangle size={16} style={{ color: '#ef4444' }} />
                   <h4 className="text-sm font-semibold" style={{ color: isLight ? '#111827' : 'var(--color-foreground)' }}>
-                    Suspicious Text
+                    Rule-matched excerpts
                   </h4>
                 </div>
                 {summary.suspicious_text_found?.length > 0 ? (
@@ -351,7 +335,11 @@ export function EvidenceSummary() {
                     )}
                   </div>
                 ) : (
-                  <p className="text-xs" style={{ color: '#6b7280' }}>No suspicious text detected</p>
+                  <p className="text-xs" style={{ color: '#6b7280' }}>
+                    {summary.threat_assessment_status === 'no_configured_indicators'
+                      ? 'No configured indicator matched. This does not establish that the communication is safe.'
+                      : 'No communication indicator assessment is available for this evidence.'}
+                  </p>
                 )}
               </div>
 

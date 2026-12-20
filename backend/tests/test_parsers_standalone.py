@@ -170,16 +170,16 @@ def test_encrypted_parser():
     print(f"\nParsed: {random_file.name} (Random/Encrypted)")
     print(f"  Success: {result1.get('success')}")
     print(f"  Entropy: {result1.get('entropy'):.4f} / 8.0")
-    print(f"  Is Encrypted: {result1.get('is_encrypted')}")
-    print(f"  Predicted Type: {result1.get('predicted_type', {}).get('type')}")
+    print(f"  Encryption status: {result1.get('encryption_status')}")
+    print(f"  Entropy profile: {result1.get('entropy_profile', {}).get('band')}")
     
     # Test text file (low entropy)
     result2 = parser.parse(str(text_file))
     print(f"\nParsed: {text_file.name} (Repetitive Text)")
     print(f"  Success: {result2.get('success')}")
     print(f"  Entropy: {result2.get('entropy'):.4f} / 8.0")
-    print(f"  Is Encrypted: {result2.get('is_encrypted')}")
-    print(f"  Predicted Type: {result2.get('predicted_type', {}).get('type')}")
+    print(f"  Encryption status: {result2.get('encryption_status')}")
+    print(f"  Entropy profile: {result2.get('entropy_profile', {}).get('band')}")
     
     print(f"  [OK] Encrypted Parser Working!")
 

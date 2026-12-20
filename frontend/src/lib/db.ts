@@ -1,13 +1,9 @@
-/**
- * OFFLINE DB — no InsForge SDK.
- * All data lives in LocalStorage under namespaced keys.
- */
+import { apiFetch, apiJson } from '../services/api';
 
-export const EVIDENCE_BUCKET = 'evidence'; // kept for compatibility
+export const EVIDENCE_BUCKET = 'evidence';
 
 export interface CaseRow {
   id: string;
-  user_id: string;
   case_name: string;
   case_number: string | null;
   investigator: string;
@@ -29,7 +25,6 @@ export type CaseDetailsUpdate = Partial<Pick<
 export interface EvidenceRow {
   id: string;
   case_id: string;
-  user_id: string;
   file_name: string;
   file_size: number;
   file_type: string;
@@ -53,22 +48,53 @@ export interface EntityRow {
   created_at: string;
 }
 
-// ─── LocalStorage helpers ────────────────────────────────────────────────────
-
-function lsGet<T>(key: string, fallback: T): T {
-  try {
-    const v = localStorage.getItem(key);
-    return v ? (JSON.parse(v) as T) : fallback;
-  } catch {
-    return fallback;
-  }
+interface ApiCase extends Omit<CaseRow, 'date_opened'> {
+  owner_id: string | null;
 }
 
-function lsSet(key: string, value: unknown) {
-  localStorage.setItem(key, JSON.stringify(value));
+interface ApiEvidence {
+  id: string;
+  case_id: string;
+  filename: string;
+  original_filename: string;
+  file_size_bytes: number;
+  mime_type: string | null;
+  sha256_hash: string;
+  analysis_status: string;
+  uploaded_at: string;
 }
 
-// ─── SHA-256 (still computed locally for chain-of-custody) ──────────────────
+function mapCase(row: ApiCase): CaseRow {
+  return {
+    ...row,
+    date_opened: row.created_at.slice(0, 10),
+  };
+}
+
+function mapEvidence(row: ApiEvidence): EvidenceRow {
+  const status: EvidenceRow['status'] =
+    row.analysis_status === 'completed'
+      ? 'Analyzed'
+      : row.analysis_status === 'failed'
+        ? 'Failed'
+        : row.analysis_status === 'analyzing'
+          ? 'Processing'
+          : 'Pending';
+  return {
+    id: row.id,
+    case_id: row.case_id,
+    file_name: row.original_filename,
+    file_size: row.file_size_bytes,
+    file_type: row.mime_type || 'unknown',
+    storage_key: row.filename,
+    storage_url: '',
+    sha256_hash: row.sha256_hash,
+    status,
+    parsed_at: status === 'Analyzed' ? row.uploaded_at : null,
+    created_at: row.uploaded_at,
+    updated_at: row.uploaded_at,
+  };
+}
 
 export async function computeSha256Hex(file: File): Promise<string> {
   const buffer = await file.arrayBuffer();
@@ -78,31 +104,17 @@ export async function computeSha256Hex(file: File): Promise<string> {
     .join('');
 }
 
-// ─── Cases ───────────────────────────────────────────────────────────────────
-
-function casesKey(userId: string) {
-  return `vt_cases_${userId}`;
-}
-
-export async function listCases(userId: string): Promise<CaseRow[]> {
-  return lsGet<CaseRow[]>(casesKey(userId), []);
+export async function listCases(): Promise<CaseRow[]> {
+  const rows = await apiJson<ApiCase[]>('/api/cases');
+  return rows.map(mapCase);
 }
 
 export async function getCase(caseId: string): Promise<CaseRow> {
-  // Search all users (offline — single user normally)
-  for (let i = 0; i < localStorage.length; i++) {
-    const k = localStorage.key(i);
-    if (k && k.startsWith('vt_cases_')) {
-      const rows = lsGet<CaseRow[]>(k, []);
-      const found = rows.find((c) => c.id === caseId);
-      if (found) return found;
-    }
-  }
-  throw new Error(`Case ${caseId} not found`);
+  const row = await apiJson<ApiCase>(`/api/cases/${encodeURIComponent(caseId)}`);
+  return mapCase(row);
 }
 
 export async function createCase(payload: {
-  user_id: string;
   case_name: string;
   investigator: string;
   case_type: string;
@@ -111,159 +123,76 @@ export async function createCase(payload: {
   classification?: string;
   description?: string;
 }): Promise<CaseRow> {
-  const year = new Date().getFullYear();
-  const rand = Math.floor(1000 + Math.random() * 9000);
-  const now = new Date().toISOString();
-  const newCase: CaseRow = {
-    id: `case-${Date.now()}-${rand}`,
-    user_id: payload.user_id,
-    case_name: payload.case_name.trim(),
-    case_number: `VT-${year}-${rand}`,
-    investigator: payload.investigator.trim(),
-    case_type: payload.case_type,
-    status: payload.status,
-    priority: payload.priority,
-    classification: payload.classification?.trim() ?? 'Restricted - Level 2',
-    description: payload.description?.trim() ?? null,
-    date_opened: now.split('T')[0],
-    created_at: now,
-    updated_at: now,
-  };
-  const key = casesKey(payload.user_id);
-  const existing = lsGet<CaseRow[]>(key, []);
-  lsSet(key, [newCase, ...existing]);
-  return newCase;
+  const row = await apiJson<ApiCase>('/api/cases', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return mapCase(row);
 }
 
-export async function updateCaseStatus(
-  caseId: string,
-  userId: string,
-  status: string
-): Promise<void> {
-  const key = casesKey(userId);
-  const rows = lsGet<CaseRow[]>(key, []);
-  lsSet(
-    key,
-    rows.map((c) =>
-      c.id === caseId ? { ...c, status, updated_at: new Date().toISOString() } : c
-    )
-  );
+export async function updateCaseStatus(caseId: string, status: string): Promise<void> {
+  await updateCaseDetails(caseId, { status });
 }
 
 export async function updateCaseDetails(
   caseId: string,
-  userId: string,
   changes: CaseDetailsUpdate,
 ): Promise<CaseRow> {
-  const key = casesKey(userId);
-  const rows = lsGet<CaseRow[]>(key, []);
-  const index = rows.findIndex((row) => row.id === caseId);
-  if (index < 0) throw new Error('The selected case could not be found.');
-
-  const current = rows[index];
-  const updated: CaseRow = {
-    ...current,
-    ...changes,
-    case_name: changes.case_name?.trim() ?? current.case_name,
-    investigator: changes.investigator?.trim() ?? current.investigator,
-    case_number: changes.case_number === undefined
-      ? current.case_number
-      : changes.case_number?.trim() || null,
-    classification: changes.classification === undefined
-      ? current.classification
-      : changes.classification?.trim() || null,
-    description: changes.description === undefined
-      ? current.description
-      : changes.description?.trim() || null,
-    updated_at: new Date().toISOString(),
-  };
-  if (!updated.case_name) throw new Error('Case name is required.');
-  if (!updated.investigator) throw new Error('Lead investigator is required.');
-
-  rows[index] = updated;
-  lsSet(key, rows);
-  return updated;
+  const row = await apiJson<ApiCase>(`/api/cases/${encodeURIComponent(caseId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(changes),
+  });
+  return mapCase(row);
 }
 
-export async function deleteCase(caseId: string, userId: string): Promise<void> {
-  const key = casesKey(userId);
-  const rows = lsGet<CaseRow[]>(key, []);
-  if (!rows.some((row) => row.id === caseId)) {
-    throw new Error('The selected case could not be found.');
-  }
-  lsSet(key, rows.filter((row) => row.id !== caseId));
-  localStorage.removeItem(evidenceKey(caseId));
-}
-
-// ─── Evidence ────────────────────────────────────────────────────────────────
-
-function evidenceKey(caseId: string) {
-  return `vt_evidence_${caseId}`;
+export async function deleteCase(caseId: string): Promise<void> {
+  await apiFetch(`/api/cases/${encodeURIComponent(caseId)}`, { method: 'DELETE' });
 }
 
 export async function listEvidence(caseId: string): Promise<EvidenceRow[]> {
-  return lsGet<EvidenceRow[]>(evidenceKey(caseId), []);
-}
-
-export function clearCaseEvidence(caseId: string): void {
-  localStorage.removeItem(evidenceKey(caseId));
+  const rows = await apiJson<ApiEvidence[]>(
+    `/api/cases/${encodeURIComponent(caseId)}/evidence`,
+  );
+  return rows.map(mapEvidence);
 }
 
 export async function uploadAndRegisterEvidence(params: {
   caseId: string;
-  userId: string;
   file: File;
+  autoAnalyze?: boolean;
 }): Promise<EvidenceRow> {
-  const { caseId, userId, file } = params;
-  const sha256 = await computeSha256Hex(file);
-  const now = new Date().toISOString();
-  const id = `ev-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const inferredType =
-    file.type ||
-    (file.name.includes('.')
-      ? file.name.split('.').pop()!.toUpperCase()
-      : 'application/octet-stream');
-
-  const row: EvidenceRow = {
-    id,
-    case_id: caseId,
-    user_id: userId,
-    file_name: file.name,
-    file_size: file.size,
-    file_type: inferredType,
-    storage_key: `${userId}/${caseId}/${id}`,
-    storage_url: '',
-    sha256_hash: sha256,
-    status: 'Pending',
-    parsed_at: null,
-    created_at: now,
-    updated_at: now,
-  };
-
-  const key = evidenceKey(caseId);
-  const existing = lsGet<EvidenceRow[]>(key, []);
-  lsSet(key, [row, ...existing]);
-  return row;
+  const { caseId, file, autoAnalyze = true } = params;
+  const formData = new FormData();
+  formData.append('file', file, file.name);
+  formData.append('auto_analyze', String(autoAnalyze));
+  const result = await apiJson<{ file_id: string }>(
+    `/api/cases/${encodeURIComponent(caseId)}/evidence`,
+    { method: 'POST', body: formData },
+  );
+  const rows = await listEvidence(caseId);
+  const evidence = rows.find((row) => row.id === result.file_id);
+  if (!evidence) {
+    throw new Error('Evidence was uploaded but its server record could not be loaded.');
+  }
+  return evidence;
 }
 
-export async function updateEvidenceStatus(
-  evidenceId: string,
-  caseId: string,
-  status: EvidenceRow['status']
-): Promise<void> {
-  const key = evidenceKey(caseId);
-  const rows = lsGet<EvidenceRow[]>(key, []);
-  lsSet(
-    key,
-    rows.map((e) =>
-      e.id === evidenceId
-        ? {
-            ...e,
-            status,
-            parsed_at: status === 'Analyzed' ? new Date().toISOString() : e.parsed_at,
-            updated_at: new Date().toISOString(),
-          }
-        : e
-    )
+export async function getCaseWorkspace<T>(caseId: string): Promise<T> {
+  const response = await apiJson<{ data: T }>(
+    `/api/cases/${encodeURIComponent(caseId)}/workspace`,
   );
+  return response.data;
+}
+
+export async function saveCaseWorkspace(
+  caseId: string,
+  data: unknown,
+): Promise<void> {
+  await apiJson(`/api/cases/${encodeURIComponent(caseId)}/workspace`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data }),
+  });
 }

@@ -76,29 +76,6 @@ export interface CrossCaseAlert {
   detectedAt: string;
 }
 
-// ─── LocalStorage key for cross-case entity store ────────────────────────────
-const ENTITY_STORE_KEY = 'vt_entity_store';
-
-interface StoredEntity {
-  value: string;
-  type: EntityType;
-  caseId: string;
-  caseName: string;
-  detectedAt: string;
-}
-
-function getEntityStore(): StoredEntity[] {
-  try {
-    return JSON.parse(localStorage.getItem(ENTITY_STORE_KEY) ?? '[]');
-  } catch {
-    return [];
-  }
-}
-
-function saveEntityStore(store: StoredEntity[]) {
-  localStorage.setItem(ENTITY_STORE_KEY, JSON.stringify(store));
-}
-
 // ─── File reading ─────────────────────────────────────────────────────────────
 
 export function readFileAsText(file: File): Promise<string> {
@@ -386,55 +363,8 @@ function buildSummary(
 
 // ─── Cross-Case Alert Engine ──────────────────────────────────────────────────
 
-function checkCrossCaseAlerts(
-  entities: ExtractedEntity[],
-  currentCaseId: string,
-  currentCaseName: string
-): CrossCaseAlert[] {
-  const store = getEntityStore();
-  const alerts: CrossCaseAlert[] = [];
-  const seen = new Set<string>();
-
-  for (const ent of entities) {
-    // Only check high-value entity types
-    if (!['Email', 'IP Address', 'Crypto Wallet', 'Phone Number'].includes(ent.type)) continue;
-
-    const matches = store.filter(
-      (s) => s.value === ent.value && s.caseId !== currentCaseId
-    );
-    for (const match of matches) {
-      const alertKey = `${ent.value}::${match.caseId}`;
-      if (!seen.has(alertKey)) {
-        seen.add(alertKey);
-        alerts.push({
-          id: `alert-${Date.now()}-${alerts.length}`,
-          entityValue: ent.value,
-          entityType: ent.type,
-          currentCaseId,
-          previousCaseId: match.caseId,
-          previousCaseName: match.caseName,
-          detectedAt: new Date().toISOString(),
-        });
-      }
-    }
-  }
-
-  // Persist current entities into store for future cross-case matching
-  const newEntries: StoredEntity[] = entities
-    .filter((e) => ['Email', 'IP Address', 'Crypto Wallet', 'Phone Number'].includes(e.type))
-    .map((e) => ({
-      value: e.value,
-      type: e.type,
-      caseId: currentCaseId,
-      caseName: currentCaseName,
-      detectedAt: new Date().toISOString(),
-    }));
-
-  // Merge (avoid duplicates for same case + value)
-  const existing = store.filter((s) => s.caseId !== currentCaseId);
-  saveEntityStore([...existing, ...newEntries]);
-
-  return alerts;
+function checkCrossCaseAlerts(): CrossCaseAlert[] {
+  return [];
 }
 
 // ─── Main parse entry point ───────────────────────────────────────────────────
@@ -442,7 +372,7 @@ function checkCrossCaseAlerts(
 export async function parseEvidence(
   file: File,
   caseId: string,
-  caseName: string
+  _caseName: string
 ): Promise<ParsedResult> {
   let text = '';
 
@@ -461,7 +391,7 @@ export async function parseEvidence(
   }
 
   const entities = extractEntities(text, file.name);
-  const crossAlerts = checkCrossCaseAlerts(entities, caseId, caseName);
+  const crossAlerts = checkCrossCaseAlerts();
   const timeline = getEvidenceTimeline(entities);
   const { nodes, links } = buildGraph(entities);
   const riskLevel = computeRisk(entities, crossAlerts);
@@ -479,15 +409,6 @@ export async function parseEvidence(
     crossCaseAlerts: crossAlerts,
     processedAt: new Date().toISOString(),
   };
-}
-
-/** Clear the cross-case entity store (useful for testing) */
-export function clearEntityStore() {
-  localStorage.removeItem(ENTITY_STORE_KEY);
-}
-
-export function clearCaseEntityIndex(caseId: string) {
-  saveEntityStore(getEntityStore().filter((entity) => entity.caseId !== caseId));
 }
 
 // ─── Folder / multi-file batch processing ────────────────────────────────────
@@ -541,7 +462,7 @@ export async function parseFolderEvidence(
 async function parseCombined(
   files: File[],
   caseId: string,
-  caseName: string,
+  _caseName: string,
   onProgress?: (done: number, total: number, currentFile: string) => void,
 ): Promise<ParsedResult> {
   const textParts: string[] = [];
@@ -565,7 +486,7 @@ async function parseCombined(
 
   const corpus   = textParts.join('\n');
   const entities = extractEntities(corpus);
-  const crossAlerts = checkCrossCaseAlerts(entities, caseId, caseName);
+  const crossAlerts = checkCrossCaseAlerts();
 
   // Label: use root folder name if determinable, else file count
   const folderLabel = deriveFolderLabel(files);
@@ -595,7 +516,7 @@ async function parseCombined(
 async function parsePerFile(
   files: File[],
   caseId: string,
-  caseName: string,
+  _caseName: string,
   onProgress?: (done: number, total: number, currentFile: string) => void,
 ): Promise<ParsedResult> {
   const entityMap = new Map<string, ExtractedEntity>();
@@ -632,7 +553,7 @@ async function parsePerFile(
     .sort((a, b) => b.occurrences - a.occurrences)
     .map((e, i) => ({ ...e, id: `ent-${i}` }));
 
-  const crossAlerts = checkCrossCaseAlerts(mergedEntities, caseId, caseName);
+  const crossAlerts = checkCrossCaseAlerts();
   const folderLabel = deriveFolderLabel(files);
   const timeline = getEvidenceTimeline(mergedEntities);
   const { nodes, links } = buildGraph(mergedEntities);

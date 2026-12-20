@@ -1,5 +1,5 @@
 import { getEvidenceTimeline, type ParsedResult } from './forensics';
-import { getApiBaseUrl } from '../services/api';
+import { apiRawFetch } from '../services/api';
 
 export type AnswerSource = 'backend' | 'local' | 'offline';
 
@@ -143,7 +143,7 @@ export async function askQuestion(
 ): Promise<ChatAnswer> {
   let response: Response;
   try {
-    response = await fetch(`${getApiBaseUrl()}/api/chat`, {
+    response = await apiRawFetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(30000),
@@ -185,7 +185,7 @@ export async function askQuestion(
 
 export async function checkAIStatus(): Promise<AIStatus> {
   try {
-    const response = await fetch(`${getApiBaseUrl()}/api/chat/status`, {
+    const response = await apiRawFetch('/api/chat/status', {
       signal: AbortSignal.timeout(3000),
     });
     if (!response.ok) {

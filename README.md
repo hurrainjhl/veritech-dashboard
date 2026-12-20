@@ -32,16 +32,21 @@ Evidence upload uses `/api/cases/{case_id}/evidence`. The worker verifies the
 SHA-256 checksum, parses the file, runs the agents, and stores parsed and
 summarized results. Agent outputs are grounded against parser evidence where
 applicable. PostgreSQL, Redis, and Neo4j are separate infrastructure services.
+The timeline and GPS endpoints read parsed evidence artifacts; network-flow
+extraction is not implemented and its endpoint explicitly returns an empty,
+`not_implemented` result instead of sample traffic. Graph/entity endpoints
+return empty unavailable states when Neo4j has no evidence or is disconnected;
+they no longer substitute demo entities.
 
 ## AI Models
 
-| Model | Actual source | Purpose | Assigned agent(s) | Status |
+| Model | Purpose | Assigned Agent | Integration Status | Test Status |
 |---|---|---|---|---|
-| Ollama `llama3` (default configurable tag) | [Ollama library: llama3](https://ollama.com/library/llama3) | Local generative extraction and case chat | Entity, Timeline, Communication, Location, Financial, Steganography, Encrypted File, Vault App; chat | Existing provider; not available in the inspected environment because Ollama was not installed/running |
-| DistilBERT SST-2 | [Hugging Face repository](https://huggingface.co/distilbert/distilbert-base-uncased-finetuned-sst-2-english) | `POSITIVE` / `NEGATIVE` sentiment classification only | CommunicationAgent | Integrated; local inference previously verified |
-| Encrypted-file Random Forest | Local `backend/app/models/encrypted_file_rf.pkl`; original training source not present | Predicts one of its embedded file classes from 256 byte-frequency values plus entropy | EncryptedFileAgent | Integrated; inference previously verified with pipeline input |
-| Vault-app Random Forest | Local `backend/app/models/vault_app_rf.pkl`; original training source not present | Binary classification with 14 numeric inputs | VaultAppAgent | Artifact loads, but prediction is blocked because exact feature names/order/preprocessing are unknown |
-| Llama 3.1 LoRA adapter | Local PEFT adapter in `backend/app/models/ollama-3.1`; base repository [meta-llama/Llama-3.1-8B](https://huggingface.co/meta-llama/Llama-3.1-8B) | Causal-language-model adapter; training purpose/dataset are not specified by the supplied files | Shared generative provider for all eight agents and chat when `LLM_PROVIDER=transformers_lora` | Adapter/tokenizer files validate; base weights are gated and absent here, so no adapter generation has been verified |
+| Ollama `llama3.1:8b` ([Ollama library](https://ollama.com/library/llama3.1)) | Local generative extraction and case chat (configurable tag) | Entity, Timeline, Location, Financial, Steganography, Encrypted File, Vault App; chat | Integrated via `llm_service.py` and `ollama_runtime.py` (`OLLAMA_AUTO_PULL=false` default) | Unit/routing tests pass; live inference **blocked** (Ollama not installed / port 11434 offline) |
+| DistilBERT SST-2 ([Hugging Face](https://huggingface.co/distilbert/distilbert-base-uncased-finetuned-sst-2-english)) | `POSITIVE` / `NEGATIVE` sentiment classification only (never threat score) | CommunicationAgent | Integrated in `communication_agent.py` separately from literal threat-indicator rules | **Passed** real local cached inference (`test_distilbert_runs_from_local_cache`) |
+| Encrypted-file Random Forest (`backend/app/models/encrypted_file_rf.pkl`) | Classifies byte profile into `JPEG`, `PDF`, `TXT`, or `ZIP` (257 inputs: 256 byte frequencies + Shannon entropy) | EncryptedFileAgent | Integrated via `ml_model_service.py` with strict input validation; scores uncalibrated, encryption remains `unconfirmed` | **Passed** real inference with validated input (`test_ml_model_integration`) |
+| Vault-app Random Forest (`backend/app/models/vault_app_rf.pkl`) | Binary classifier (`[0, 1]`) expecting 14 numeric inputs | VaultAppAgent | Artifact loads; prediction **schema-blocked** (no `feature_names_in_`, training script, or preprocessing pipeline present) | Load/block guard **passed**; inference **blocked** pending original 14-feature schema |
+| Llama 3.1 LoRA adapter (`backend/app/models/ollama-3.1/`, base [meta-llama/Llama-3.1-8B](https://huggingface.co/meta-llama/Llama-3.1-8B)) | PEFT LoRA `CAUSAL_LM` adapter (`r=8`, `alpha=16`, `q_proj`/`v_proj`); training task/dataset unknown from supplied files | Shared generative provider for seven generative agents and chat when `LLM_PROVIDER=transformers_lora` | Integrated via `llm_service.py` (`HF_TOKEN` env `SecretStr`, `LORA_LOCAL_FILES_ONLY=true` default) and `model_status_service.py` | Adapter/safetensors (128 tensors)/tokenizer validated; generation **blocked** (gated base weights not cached) |
 
 The `distilbert-base-uncased-finetuned-sst-2-english` model is a sentiment
 classifier, not a threat classifier. The application does not interpret it as
@@ -52,16 +57,18 @@ for values 0–255 followed by Shannon entropy; its embedded classes are
 
 ## AI Agents
 
-All eight generative agents use the shared `LLMService`. Its default is local
-Ollama; setting `LLM_PROVIDER=transformers_lora` selects the optional local
-Transformers/PEFT adapter path. The DistilBERT and encrypted-file classifiers
-remain separate task-specific components.
+The generative agents and chat use the shared `LLMService`, except
+CommunicationAgent, which now reports transparent literal indicators and
+separate SST-2 sentiment without generative threat scoring. The provider defaults
+to local Ollama; setting `LLM_PROVIDER=transformers_lora` selects the optional
+local Transformers/PEFT adapter path. The DistilBERT and Random Forest
+classifiers remain separate task-specific components.
 
 | Agent | Responsibility | Input and processing | Output |
 |---|---|---|---|
 | EntityAgent | Extract evidence entities | Parsed evidence; shared local LLM; verbatim quote validation | People, emails, IPs, phones, wallets, URLs, locations |
 | TimelineAgent | Reconstruct timestamps | Parsed evidence; shared local LLM; quote validation and sorting | Evidence-backed timestamped events |
-| CommunicationAgent | Analyze communication evidence | Parsed communication; DistilBERT sentiment plus shared local LLM extraction | Sentiment, extracted indicators, keywords and excerpts |
+| CommunicationAgent | Surface explicit communication indicators and sentiment | Parsed communication; literal-pattern indicators plus DistilBERT SST-2 when cached | Matched excerpts and sentiment; threat score remains unassessed |
 | LocationAgent | Identify geographic evidence | Parsed text and image metadata; shared local LLM and EXIF data | Text locations and GPS records |
 | FinancialAgent | Extract financial activity | Parsed evidence; shared local LLM and quote validation | Transactions and evidence-grounded anomalies |
 | SteganographyAgent | Review image parser indicators | Image metadata and shared local LLM interpretation | Parser indicators and observations |
@@ -83,8 +90,9 @@ needed. The adapter cannot be used directly by Ollama. Two distinct choices are
 available:
 
 1. **Existing Ollama provider (default):** install Ollama separately, then
-   `ollama pull llama3` (or `ollama pull llama3.1`) and set `OLLAMA_MODEL` to the
-   downloaded tag. This runs the Ollama model and does not apply the PEFT
+   `ollama pull llama3.1:8b` and set `OLLAMA_MODEL=llama3.1:8b` if the default
+   is overridden. `OLLAMA_AUTO_PULL` defaults to `false`; set it to `true` only
+   to allow the backend to pull the configured tag at startup. This runs the Ollama model and does not apply the PEFT
    adapter.
 2. **Supplied PEFT adapter:** request/accept access to the gated Hugging Face
    base repository and download its full weights. Log in using the Hugging Face
@@ -185,7 +193,8 @@ commit that file or credentials. Relevant settings:
 ```text
 LLM_PROVIDER=ollama
 OLLAMA_BASE_URL=http://localhost:11434
-OLLAMA_MODEL=llama3
+OLLAMA_MODEL=llama3.1:8b
+OLLAMA_AUTO_PULL=false
 OLLAMA_TIMEOUT_SECONDS=120
 LLM_MAX_INPUT_CHARS=16000
 LOCAL_ML_MODELS_DIR=./app/models
@@ -193,6 +202,8 @@ LORA_ADAPTER_PATH=./app/models/ollama-3.1
 BASE_MODEL_NAME=meta-llama/Llama-3.1-8B
 LORA_LOCAL_FILES_ONLY=true
 LORA_MAX_INPUT_TOKENS=8192
+# Optional Hugging Face token for gated base-model access. Never commit it.
+HF_TOKEN=
 ```
 
 Set `LLM_PROVIDER=transformers_lora` only after the gated base weights are
@@ -234,7 +245,7 @@ Run backend tests and the focused model/agent tests:
 ```powershell
 cd backend
 .\venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py"
-.\venv\Scripts\python.exe -m unittest tests.test_ml_model_integration tests.test_llm_service
+.\venv\Scripts\python.exe -m unittest tests.test_ml_model_integration tests.test_llm_service tests.test_ollama_runtime tests.test_data_routes tests.test_health tests.test_neo4j_service
 ```
 
 Build the frontend with `npm run build` from `frontend/`. Check backend health
@@ -243,45 +254,65 @@ gated base weights are locally available, set `LLM_PROVIDER=transformers_lora`,
 restart the backend and worker, then test chat and an evidence-processing job.
 Unit tests of provider routing do not substitute for base-model inference.
 
-## Project Structure
+The optional live pipeline script `backend/tests/test_pipeline.py` does not
+download datasets. Set `VERITECH_TEST_EVIDENCE_FILE` to a local test evidence
+file and start PostgreSQL, Redis, Neo4j (optional), the backend and Celery worker
+before running it. Do not use case evidence containing sensitive data in tests.
 
-```text
-backend/
-  app/
-    api/routes/       FastAPI endpoints, including provider-aware chat
-    core/             settings, database, Celery, security
-    models/           SQL/Pydantic models and local model assets
-      ollama-3.1/     Hugging Face PEFT adapter and tokenizer (not GGUF/Ollama)
-    services/
-      agents/         Eight evidence-analysis agents
-      parsers/        Text, email, image, office and binary parsers
-      llm_service.py
-      ml_model_service.py
-      model_status_service.py
-      ollama_runtime.py
-    worker/           Celery evidence pipeline
-  tests/
-frontend/
-  src/
-    components/
-    context/
-    lib/
-    pages/
-    services/
-    types/
-```
+## Project Structure & Folder Documentation
+
+Every relevant source, configuration, migration, test, and asset folder includes a dedicated `README.md`:
+
+- **Root & migrations**
+  - [`migrations/README.md`](migrations/README.md) — Legacy InsForge SQL migration
+  - [`test-evidence/README.md`](test-evidence/README.md) — Top-level synthetic evidence samples
+- **Backend ([`backend/README.md`](backend/README.md))**
+  - [`backend/app/README.md`](backend/app/README.md) — FastAPI application package
+  - [`backend/app/api/README.md`](backend/app/api/README.md) — Auth, ownership, and DB dependencies
+  - [`backend/app/api/routes/README.md`](backend/app/api/routes/README.md) — REST endpoints (`auth`, `cases`, `data`, `chat`, `alerts`, `tasks`)
+  - [`backend/app/core/README.md`](backend/app/core/README.md) — Settings (`HF_TOKEN`, Ollama), DB, security, Celery
+  - [`backend/app/models/README.md`](backend/app/models/README.md) — SQLAlchemy models, Pydantic schemas, RF artifacts
+  - [`backend/app/models/ollama-3.1/README.md`](backend/app/models/ollama-3.1/README.md) — PEFT LoRA adapter metadata and setup
+  - [`backend/app/services/README.md`](backend/app/services/README.md) — LLM, ML, Ollama runtime, Neo4j, file, and report services
+  - [`backend/app/services/agents/README.md`](backend/app/services/agents/README.md) — Eight evidence-analysis agents
+  - [`backend/app/services/parsers/README.md`](backend/app/services/parsers/README.md) — Read-only file detection and parsers
+  - [`backend/app/worker/README.md`](backend/app/worker/README.md) — Celery background pipeline
+  - [`backend/migrations/README.md`](backend/migrations/README.md) & [`backend/migrations/versions/README.md`](backend/migrations/versions/README.md) — Alembic PostgreSQL migrations
+  - [`backend/test-evidence/README.md`](backend/test-evidence/README.md) — Backend synthetic evidence fixtures
+  - [`backend/tests/README.md`](backend/tests/README.md) — Automated unit and optional live tests
+- **Frontend ([`frontend/README.md`](frontend/README.md))**
+  - [`frontend/public/README.md`](frontend/public/README.md) — Logos and opportunistic tile-caching service worker
+  - [`frontend/src/README.md`](frontend/src/README.md) — React/TypeScript/Vite source overview
+  - [`frontend/src/components/README.md`](frontend/src/components/README.md) — Component groups
+    - [`frontend/src/components/common/README.md`](frontend/src/components/common/README.md)
+    - [`frontend/src/components/dashboard/README.md`](frontend/src/components/dashboard/README.md)
+    - [`frontend/src/components/layout/README.md`](frontend/src/components/layout/README.md)
+  - [`frontend/src/context/README.md`](frontend/src/context/README.md) — JWT auth, owner-scoped cases, PostgreSQL workspace sync, theme, toast
+  - [`frontend/src/lib/README.md`](frontend/src/lib/README.md) — API persistence wrappers, parsing, chat engine, settings
+  - [`frontend/src/pages/README.md`](frontend/src/pages/README.md) — Dashboard, evidence, graphs, GPS map, chat, login, settings
+  - [`frontend/src/services/README.md`](frontend/src/services/README.md) — Typed HTTP client and `sessionStorage` JWT helper
+  - [`frontend/src/types/README.md`](frontend/src/types/README.md) — Shared TypeScript interfaces
+  - [`frontend/src/utils/README.md`](frontend/src/utils/README.md) — Tailwind class-merging helper
+
+## Online vs. Offline Requirements
+
+- **Works offline (no internet required):** UI rendering (system font stack; Google Fonts removed), client-side evidence parsing, cached DistilBERT SST-2 sentiment inference, local `encrypted_file_rf.pkl` inference, literal communication indicator rules, backend unit tests, and frontend production build.
+- **Works with local services only (no internet required once set up):** PostgreSQL case/workspace persistence, Redis/Celery worker pipeline, Neo4j knowledge graph, and Ollama inference once `llama3.1:8b` is pulled.
+- **Requires internet access:** Pulling Ollama models for the first time, authenticating/downloading gated `meta-llama/Llama-3.1-8B` weights from Hugging Face, and loading uncached external map tiles (Carto Dark Matter, OpenTopoMap, Esri Satellite) in `GPSMap.tsx`. When tiles are unavailable, coordinates and pins remain visible with an inline notice.
 
 ## Limitations
 
-- Ollama and its local model were unavailable in the inspected environment.
-- The Llama 3.1 base model is gated and not cached here; the LoRA adapter has
-  not completed actual text generation.
-- The Llama adapter's training task/data are unknown from supplied metadata.
-- The vault Random Forest is blocked until its exact training schema is recovered.
-- The encrypted-file Random Forest's class prediction is not proof of encryption.
-- DistilBERT reports SST-2 sentiment, not threat likelihood.
-- Browser LocalStorage state is separate from backend PostgreSQL state.
-- External resources such as map tiles and fonts may require network access.
+- Ollama was not installed/running in the tested environment (port 11434 closed); live Ollama inference and provider-backed API/agent workflows were not verified.
+- The Llama 3.1 base model is gated and not cached here; the LoRA adapter has not completed actual text generation.
+- The Llama adapter's training task/dataset are unknown from supplied metadata (`trainer_state.json` shows 160/619 steps, ~0.26 epoch, no dataset name).
+- The vault Random Forest (`vault_app_rf.pkl`) is blocked until its exact 14-feature training schema, order, and preprocessing are recovered from original training artifacts.
+- The encrypted-file Random Forest's class prediction (`JPEG`, `PDF`, `TXT`, `ZIP`) is uncalibrated and is not proof of encryption.
+- DistilBERT reports SST-2 sentiment (`POSITIVE`/`NEGATIVE`), not threat likelihood; threat assessment currently uses transparent literal-indicator rules only.
+- Packet-capture/network-flow extraction is not implemented; `GET /api/cases/{case_id}/network` explicitly returns `not_implemented`.
+- When Neo4j is offline or a case has no graph entities, graph and entity APIs report empty unavailable/no-evidence states rather than demo data.
+- Authenticated cases and workspaces synchronize with PostgreSQL via JWT-protected API routes (`GET`/`PUT /api/cases/{case_id}/workspace`, Alembic migration `0001_owned_cases_and_workspaces.py`). Legacy browser-only `localStorage` records are preserved separately (never deleted or auto-uploaded to an account) and can be exported from Settings. Live PostgreSQL/Redis/Neo4j runtime verification requires those services running locally.
+- Map tile providers require network access; up to 300 visited Carto Dark Matter tiles may be cached opportunistically, so offline map coverage is not guaranteed. Fonts use system stacks and do not require Google Fonts.
+- Unknown binary data is described with statistical indicators only; entropy does not establish encryption or file identity.
 
 ## References
 

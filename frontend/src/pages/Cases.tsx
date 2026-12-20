@@ -90,7 +90,6 @@ export function Cases() {
 
     try {
       const created = await createCase({
-        user_id: user.id,
         case_name: formData.case_name,
         investigator: formData.investigator,
         case_type: formData.case_type,
@@ -108,7 +107,7 @@ export function Cases() {
       setSubmitError(
         err instanceof Error
           ? err.message
-        : 'Failed to create the local case.'
+        : 'Failed to create the case.'
       );
     } finally {
       setSubmitting(false);
@@ -154,7 +153,7 @@ export function Cases() {
     setDeleteError(null);
     try {
       await deleteCase(deletingCase.id);
-      resetCase(deletingCase.id);
+      resetCase(deletingCase.id, false);
       notify(`Case ${deletingCase.case_name} deleted.`, 'warning');
       setDeletingCase(null);
       if (wasActive) navigate('/');

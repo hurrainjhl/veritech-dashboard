@@ -15,7 +15,7 @@ import {
 } from '../lib/db';
 import { useAuth } from './AuthContext';
 
-const ACTIVE_CASE_STORAGE_KEY = 'veritech-active-case-id';
+const activeCaseStorageKey = (userId: string) => `veritech-active-case-id:${userId}`;
 
 interface CaseContextType {
   cases: CaseRow[];
@@ -34,34 +34,40 @@ const CaseContext = createContext<CaseContextType | undefined>(undefined);
 export function CaseProvider({ children }: { children: ReactNode }) {
   const { user, loading: authLoading } = useAuth();
   const [cases, setCases] = useState<CaseRow[]>([]);
-  const [activeCaseId, setActiveCaseIdState] = useState<string | null>(() =>
-    localStorage.getItem(ACTIVE_CASE_STORAGE_KEY)
-  );
+  const [casesOwnerId, setCasesOwnerId] = useState<string | null>(null);
+  const [activeCaseId, setActiveCaseIdState] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const setActiveCaseId = useCallback((id: string | null) => {
     setActiveCaseIdState(id);
-    if (id) localStorage.setItem(ACTIVE_CASE_STORAGE_KEY, id);
-    else localStorage.removeItem(ACTIVE_CASE_STORAGE_KEY);
-  }, []);
+    if (!user) return;
+    const key = activeCaseStorageKey(user.id);
+    if (id) sessionStorage.setItem(key, id);
+    else sessionStorage.removeItem(key);
+  }, [user]);
 
   const refreshCases = useCallback(async () => {
     if (authLoading || !user) {
       setCases([]);
+      setCasesOwnerId(null);
+      setActiveCaseIdState(null);
       return;
     }
 
     setLoading(true);
     setError(null);
     try {
-      const rows = await listCases(user.id);
+      const rows = await listCases();
       setCases(rows);
+      setCasesOwnerId(user.id);
+      const savedActiveCaseId = sessionStorage.getItem(activeCaseStorageKey(user.id));
       setActiveCaseIdState((prev) => {
-        if (prev && rows.some((c) => c.id === prev)) return prev;
+        const preferred = savedActiveCaseId || prev;
+        if (preferred && rows.some((c) => c.id === preferred)) return preferred;
         const firstId = rows[0]?.id ?? null;
-        if (firstId) localStorage.setItem(ACTIVE_CASE_STORAGE_KEY, firstId);
-        else localStorage.removeItem(ACTIVE_CASE_STORAGE_KEY);
+        if (firstId) sessionStorage.setItem(activeCaseStorageKey(user.id), firstId);
+        else sessionStorage.removeItem(activeCaseStorageKey(user.id));
         return firstId;
       });
     } catch (err: unknown) {
@@ -91,27 +97,28 @@ export function CaseProvider({ children }: { children: ReactNode }) {
 
   const updateCaseDetails = useCallback(async (caseId: string, changes: CaseDetailsUpdate) => {
     if (!user) throw new Error('Sign in before editing a case.');
-    const updated = await updateCaseRecord(caseId, user.id, changes);
+    const updated = await updateCaseRecord(caseId, changes);
     setCases((prev) => prev.map((row) => row.id === caseId ? updated : row));
     return updated;
   }, [user]);
 
   const deleteCase = useCallback(async (caseId: string) => {
     if (!user) throw new Error('Sign in before deleting a case.');
-    await deleteCaseRecord(caseId, user.id);
+    await deleteCaseRecord(caseId);
     const remaining = cases.filter((row) => row.id !== caseId);
     setCases(remaining);
     if (activeCaseId === caseId) setActiveCaseId(null);
   }, [activeCaseId, cases, setActiveCaseId, user]);
 
+  const visibleCases = casesOwnerId === user?.id ? cases : [];
   const activeCase = activeCaseId
-    ? cases.find((c) => c.id === activeCaseId) ?? null
+    ? visibleCases.find((c) => c.id === activeCaseId) ?? null
     : null;
 
   return (
     <CaseContext.Provider
       value={{
-        cases,
+        cases: visibleCases,
         activeCase,
         loading,
         error,

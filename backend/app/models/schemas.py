@@ -15,7 +15,7 @@ class UserLogin(BaseModel):
 class UserRegister(BaseModel):
     username: Optional[str] = Field(None, max_length=50)
     email: EmailStr
-    password: str = Field(..., min_length=6)
+    password: str = Field(..., min_length=12, max_length=128)
     full_name: Optional[str] = None
     role: Optional[str] = "investigator"
 
@@ -51,28 +51,55 @@ class CaseCreate(BaseModel):
     investigator: str = Field(..., description="Assigned lead forensic investigator")
     case_type: str = Field(..., description="E.g. Fraud, Homicide, Cybercrime, Narcotics")
     status: Optional[str] = Field("Active", description="Case status: Active, In Progress, Closed")
+    priority: str = Field("medium", max_length=30)
+    classification: Optional[str] = Field(None, max_length=100)
     description: Optional[str] = Field(None, description="Detailed case notes or brief")
 
 
 class CaseUpdate(BaseModel):
     case_name: Optional[str] = None
+    case_number: Optional[str] = Field(None, max_length=100)
     investigator: Optional[str] = None
     case_type: Optional[str] = None
     status: Optional[str] = None
+    priority: Optional[str] = None
+    classification: Optional[str] = None
     description: Optional[str] = None
 
 
 class CaseResponse(BaseModel):
     id: str
+    owner_id: Optional[str] = None
     case_name: str
+    case_number: Optional[str] = None
     investigator: str
     case_type: str
     status: str
+    priority: str = "medium"
+    classification: Optional[str] = None
     description: Optional[str] = None
     created_at: datetime
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class CaseWorkspaceUpdate(BaseModel):
+    data: Dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("data")
+    @classmethod
+    def limit_workspace_size(cls, value: Dict[str, Any]) -> Dict[str, Any]:
+        if len(json.dumps(value, ensure_ascii=False, default=str).encode("utf-8")) > 5_000_000:
+            raise ValueError("Workspace data must not exceed 5 MB.")
+        return value
+
+
+class CaseWorkspaceResponse(BaseModel):
+    case_id: str
+    data: Dict[str, Any]
+    updated_at: Optional[datetime] = None
+    status: str
 
 
 class CaseNoteCreate(BaseModel):
@@ -174,6 +201,8 @@ class GraphResponse(BaseModel):
     edges: List[ReactFlowEdge] = Field(default_factory=list)
     total_nodes: int = 0
     total_edges: int = 0
+    status: str = "available"
+    message: Optional[str] = None
 
 
 # ==============================================================================
@@ -193,6 +222,8 @@ class TimelineResponse(BaseModel):
     case_id: str
     total_events: int
     events: List[TimelineEvent]
+    status: str = "available"
+    message: Optional[str] = None
 
 
 class EntityItem(BaseModel):
@@ -208,6 +239,8 @@ class EntitiesResponse(BaseModel):
     case_id: str
     total_entities: int
     entities: List[EntityItem]
+    status: str = "available"
+    message: Optional[str] = None
 
 
 class FeedbackCreate(BaseModel):
@@ -234,7 +267,7 @@ class GPSCoordinate(BaseModel):
     id: str
     latitude: float
     longitude: float
-    timestamp: datetime
+    timestamp: Optional[datetime] = None
     device_id: Optional[str] = None
     label: Optional[str] = None
     accuracy_meters: Optional[float] = None
@@ -244,6 +277,8 @@ class GPSResponse(BaseModel):
     case_id: str
     total_points: int
     points: List[GPSCoordinate]
+    status: str = "available"
+    message: Optional[str] = None
 
 
 class NetworkConnection(BaseModel):
@@ -255,13 +290,15 @@ class NetworkConnection(BaseModel):
     packets: Optional[int] = 0
     bytes: Optional[int] = 0
     timestamp: Optional[datetime] = None
-    threat_level: Optional[str] = "Normal"  # Normal, Suspicious, Critical
+    threat_level: Optional[str] = None
 
 
 class NetworkDataResponse(BaseModel):
     case_id: str
     nodes: List[Dict[str, Any]]
     connections: List[NetworkConnection]
+    status: str = "available"
+    message: Optional[str] = None
 
 
 # ==============================================================================

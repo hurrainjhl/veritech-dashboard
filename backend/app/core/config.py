@@ -1,6 +1,7 @@
 import os
-from typing import List, Union
-from pydantic import AnyHttpUrl, field_validator
+import secrets
+from typing import List, Optional, Union
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,9 +12,9 @@ class Settings(BaseSettings):
     API_V1_STR: str = "/api"
 
     # Security & JWT
-    SECRET_KEY: str = "veritech-super-secure-secret-key-change-in-production-2026"
+    SECRET_KEY: str = Field(default_factory=lambda: secrets.token_urlsafe(48))
     ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 1 day
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
 
     # CORS
     ALLOWED_ORIGINS: Union[str, List[str]] = [
@@ -31,6 +32,13 @@ class Settings(BaseSettings):
         elif isinstance(v, list):
             return v
         return []
+
+    @field_validator("HF_TOKEN", mode="before")
+    @classmethod
+    def empty_hf_token_is_unset(cls, value):
+        if value is None or not str(value).strip():
+            return None
+        return value
 
     # PostgreSQL Database
     DATABASE_URL: str = "postgresql+asyncpg://veritech:veritech_secret@localhost:5432/veritech_db"
@@ -51,7 +59,9 @@ class Settings(BaseSettings):
 
     # Local-only Ollama inference
     OLLAMA_BASE_URL: str = "http://localhost:11434"
-    OLLAMA_MODEL: str = "llama3"
+    OLLAMA_MODEL: str = "llama3.1:8b"
+    OLLAMA_AUTO_PULL: bool = False
+    OLLAMA_PULL_TIMEOUT_SECONDS: float = 1800.0
     OLLAMA_TIMEOUT_SECONDS: float = 120.0
     OLLAMA_NUM_PREDICT: int = 1024
     LLM_MAX_INPUT_CHARS: int = 16000
@@ -63,6 +73,7 @@ class Settings(BaseSettings):
     VAULT_APP_RF_SCHEMA: str = ""
     LORA_ADAPTER_PATH: str = "./app/models/ollama-3.1"
     BASE_MODEL_NAME: str = "meta-llama/Llama-3.1-8B"
+    HF_TOKEN: Optional[SecretStr] = None
     LORA_LOCAL_FILES_ONLY: bool = True
     LORA_MAX_INPUT_TOKENS: int = 8192
 

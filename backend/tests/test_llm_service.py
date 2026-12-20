@@ -7,7 +7,6 @@ from unittest.mock import AsyncMock, Mock, patch
 from app.core.config import settings
 from app.api.routes.chat import chat_status
 from app.services.agents import (
-    CommunicationAgent,
     EncryptedFileAgent,
     EntityAgent,
     FinancialAgent,
@@ -155,7 +154,7 @@ class LLMServiceTests(unittest.TestCase):
         )
         generate.assert_called_once()
 
-    def test_all_eight_agents_use_structured_local_inference(self):
+    def test_seven_structured_agents_use_shared_local_inference(self):
         test_cases = [
             (
                 TimelineAgent(),
@@ -167,19 +166,6 @@ class LLMServiceTests(unittest.TestCase):
                     "description": "User logged in",
                     "evidence_quote": "2024-01-15 10:30 User logged in",
                 }]},
-            ),
-            (
-                CommunicationAgent(),
-                {"success": True, "subject": "Threat", "body": {"plain": "Threat mentioned."}},
-                "email",
-                {
-                    "threat_score": 0.3,
-                    "threat_level": "low",
-                    "sentiment": "negative",
-                    "keywords_found": ["Threat"],
-                    "behavioral_indicators": [],
-                    "suspicious_text": ["Threat mentioned."],
-                },
             ),
             (
                 LocationAgent(),

@@ -2,47 +2,25 @@ import os
 import sys
 import time
 import requests
-import kagglehub
 from pathlib import Path
 
 # Fix the path so it can find the 'app' module
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-# Ensure Kaggle API token is loaded from ~/.kaggle/access_token if present
-TOKEN_PATH = os.path.expanduser("~/.kaggle/access_token")
-if os.path.exists(TOKEN_PATH):
-    try:
-        with open(TOKEN_PATH, "rb") as f:
-            raw = f.read()
-        for enc in ["utf-16", "utf-8-sig", "utf-8"]:
-            try:
-                tok = raw.decode(enc).strip()
-                if tok:
-                    os.environ["KAGGLE_API_TOKEN"] = tok
-                    break
-            except Exception:
-                continue
-    except Exception as e:
-        print(f"Warning reading Kaggle token: {e}")
-
 BASE_URL = "http://127.0.0.1:8000/api"
-
-print("Downloading/Locating Kaggle Dataset...")
-DATASET_PATH = kagglehub.dataset_download("marryum333/final-trained")
-dataset_files = list(Path(DATASET_PATH).rglob("own_dataset.json"))
-
-if not dataset_files:
-    cache_path = Path(os.path.expanduser("~/.cache/kagglehub/datasets/marryum333/final-trained"))
-    dataset_files = list(cache_path.rglob("own_dataset.json"))
-
-if not dataset_files:
-    raise FileNotFoundError(f"own_dataset.json was not found inside {DATASET_PATH}")
-
-REAL_DATASET_FILE = str(dataset_files[0])
-print(f"Using Evidence File: {REAL_DATASET_FILE}")
 
 
 def run_test():
+    evidence_file = os.environ.get("VERITECH_TEST_EVIDENCE_FILE")
+    if not evidence_file:
+        raise RuntimeError(
+            "Set VERITECH_TEST_EVIDENCE_FILE to a local evidence file before running this "
+            "manual end-to-end test. The test does not download datasets."
+        )
+    evidence_path = Path(evidence_file).expanduser().resolve()
+    if not evidence_path.is_file():
+        raise FileNotFoundError(f"Evidence file does not exist: {evidence_path}")
+
     # 1. Create a new case
     print("1. Creating a new case...")
     case_data = {
@@ -57,16 +35,10 @@ def run_test():
     case_id = response.json()["id"]
     print(f"   -> Created Case ID: {case_id}")
 
-    # 2. Check if file exists
-    if not os.path.exists(REAL_DATASET_FILE):
-        print(f"❌ ERROR: File not found at {REAL_DATASET_FILE}")
-        print("Please update the REAL_DATASET_FILE path in the script.")
-        return
-
     # 3. Upload the evidence file
-    print(f"2. Uploading real dataset file: {os.path.basename(REAL_DATASET_FILE)}...")
-    with open(REAL_DATASET_FILE, "rb") as f:
-        files = {"file": (os.path.basename(REAL_DATASET_FILE), f, "application/json")}
+    print(f"2. Uploading local evidence file: {evidence_path.name}...")
+    with evidence_path.open("rb") as f:
+        files = {"file": (evidence_path.name, f, "application/octet-stream")}
         response = requests.post(f"{BASE_URL}/cases/{case_id}/evidence", files=files)
         response.raise_for_status()
         task_id = response.json()["task_id"]

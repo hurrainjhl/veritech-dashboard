@@ -1,4 +1,8 @@
 import { defaultAppSettings, getAppSettings, normalizeApiBaseUrl } from '../lib/appSettings';
+import {
+  getAccessToken,
+  notifySessionExpired,
+} from './authSession';
 
 export const API_BASE_URL =
   import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
@@ -16,6 +20,18 @@ export interface CreateCaseRequest {
   investigator: string;
   case_type: string;
   status: string;
+  priority?: string;
+  classification?: string | null;
+  description?: string | null;
+}
+
+export interface ApiCaseResponse {
+  id: string;
+  case_name: string;
+  status: string;
+  priority: string;
+  investigator: string;
+  created_at: string;
 }
 
 export interface Message {
@@ -29,153 +45,123 @@ export interface FeedbackPayload {
   action: 'confirm' | 'correct';
 }
 
-function delay(ms = 200) {
-  return new Promise<void>((r) => setTimeout(r, ms));
+export async function apiRawFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  const token = getAccessToken();
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+
+  const response = await fetch(`${getApiBaseUrl()}${path}`, {
+    ...init,
+    headers,
+  });
+  if (response.status === 401 && token) notifySessionExpired();
+  return response;
 }
 
-// LocalStorage key for mock cases
-const CASES_KEY = 'vt_offline_cases';
-
-function readCases(): any[] {
-  try {
-    return JSON.parse(localStorage.getItem(CASES_KEY) ?? '[]');
-  } catch {
-    return [];
+export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const response = await apiRawFetch(path, init);
+  if (!response.ok) {
+    const body = await response.text();
+    let detail = body || response.statusText;
+    try {
+      const parsed = JSON.parse(body) as { detail?: unknown };
+      if (typeof parsed.detail === 'string') detail = parsed.detail;
+    } catch {
+      // Keep the response body as the explicit error detail.
+    }
+    throw new Error(`Request failed (${response.status}): ${detail}`);
   }
+  return response;
 }
 
-function writeCases(cases: any[]) {
-  localStorage.setItem(CASES_KEY, JSON.stringify(cases));
+export async function apiJson<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await apiFetch(path, init);
+  return response.json() as Promise<T>;
+}
+
+export interface ApiSummaryResponse {
+  case_id: string;
+  total_files: number;
+  summaries: Array<Record<string, unknown>>;
+}
+
+export interface ApiGraphResponse {
+  nodes?: Array<Record<string, unknown>>;
+  edges?: Array<Record<string, unknown>>;
+}
+
+export interface ApiTimelineResponse {
+  events?: Array<Record<string, unknown>>;
+}
+
+export interface ApiEntitiesResponse {
+  entities?: Array<Record<string, unknown>>;
+}
+
+export interface ApiAgentsStatusResponse {
+  agents?: Record<string, string>;
+}
+
+export interface ApiFeedbackResponse {
+  status?: string;
+  message?: string;
 }
 
 export const api = {
-  getCases: async () => {
-    try {
-      const res = await fetch(`${getApiBaseUrl()}/api/cases`);
-      if (res.ok) return await res.json();
-    } catch {
-      // Fallback to localStorage offline mode
-    }
-    await delay();
-    return readCases();
-  },
+  getCases: () => apiJson<ApiCaseResponse[]>('/api/cases'),
 
-  createCase: async (data: CreateCaseRequest) => {
-    try {
-      const res = await fetch(`${getApiBaseUrl()}/api/cases`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
-      });
-      if (res.ok) return await res.json();
-    } catch {
-      // Fallback to localStorage offline mode
-    }
-    await delay();
-    const year = new Date().getFullYear();
-    const id = `case-${Date.now()}`;
-    const created = {
-      id,
-      title: data.case_name,
-      status: data.status || 'open',
-      priority: 'medium',
-      createdAt: new Date().toISOString().split('T')[0],
-      assignedTo: data.investigator,
-      case_number: `VT-${year}-${Math.floor(1000 + Math.random() * 9000)}`,
-      case_name: data.case_name,
-      investigator: data.investigator,
-      case_type: data.case_type,
-    };
-    writeCases([created, ...readCases()]);
-    return created;
-  },
+  createCase: (data: CreateCaseRequest) =>
+    apiJson('/api/cases', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    }),
 
   uploadBinaryEvidence: async (caseId: string, file: File, autoAnalyze = true) => {
-    const buffer = await file.arrayBuffer();
-    const blob = new Blob([buffer], { type: file.type || 'application/octet-stream' });
     const formData = new FormData();
-    formData.append('file', blob, file.name);
+    formData.append('file', file, file.name);
     formData.append('auto_analyze', String(autoAnalyze));
-
-    const res = await fetch(`${getApiBaseUrl()}/api/cases/${caseId}/evidence`, {
+    return apiJson(`/api/cases/${encodeURIComponent(caseId)}/evidence`, {
       method: 'POST',
       body: formData,
     });
-    if (!res.ok) {
-      const errText = await res.text().catch(() => res.statusText);
-      throw new Error(`Upload failed (${res.status}): ${errText}`);
-    }
-    return await res.json();
   },
 
-  uploadEvidence: async (caseId: string, formData: FormData) => {
-    try {
-      const res = await fetch(`${getApiBaseUrl()}/api/cases/${caseId}/evidence`, {
-        method: 'POST',
-        body: formData,
-      });
-      if (res.ok) return await res.json();
-    } catch {
-      // Offline fallback
-    }
-    await delay(500);
-    return { id: `ev-${Date.now()}`, status: 'Pending' };
-  },
+  uploadEvidence: (caseId: string, formData: FormData) =>
+    apiJson(`/api/cases/${encodeURIComponent(caseId)}/evidence`, {
+      method: 'POST',
+      body: formData,
+    }),
 
-  getSummary: async (caseId: string) => {
-    const res = await fetch(`${getApiBaseUrl()}/api/cases/${caseId}/summary`);
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}: ${res.statusText}`);
-    }
-    return await res.json();
-  },
+  getSummary: <T = ApiSummaryResponse>(caseId: string) =>
+    apiJson<T>(`/api/cases/${encodeURIComponent(caseId)}/summary`),
 
-  getTaskStatus: async (_taskId: string) => {
-    await delay();
-    return { status: 'completed', progress: 100 };
-  },
+  getTaskStatus: (taskId: string) =>
+    apiJson<Record<string, unknown>>(`/api/tasks/${encodeURIComponent(taskId)}/status`),
 
-  getGraph: async (caseId: string) => {
-    const res = await fetch(`${getApiBaseUrl()}/api/cases/${caseId}/graph`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
-  },
+  getGraph: <T = ApiGraphResponse>(caseId: string) =>
+    apiJson<T>(`/api/cases/${encodeURIComponent(caseId)}/graph`),
 
-  getTimeline: async (caseId: string) => {
-    const res = await fetch(`${getApiBaseUrl()}/api/cases/${caseId}/timeline`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
-  },
+  getTimeline: <T = ApiTimelineResponse>(caseId: string) =>
+    apiJson<T>(`/api/cases/${encodeURIComponent(caseId)}/timeline`),
 
-  getEntities: async (caseId: string) => {
-    const res = await fetch(`${getApiBaseUrl()}/api/cases/${caseId}/entities`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
-  },
+  getEntities: <T = ApiEntitiesResponse>(caseId: string) =>
+    apiJson<T>(`/api/cases/${encodeURIComponent(caseId)}/entities`),
 
-  getAgentStatuses: async (caseId: string) => {
-    const res = await fetch(`${getApiBaseUrl()}/api/cases/${caseId}/agents`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
-  },
+  getAgentStatuses: <T = ApiAgentsStatusResponse>(caseId: string) =>
+    apiJson<T>(`/api/cases/${encodeURIComponent(caseId)}/agents`),
 
-  submitFeedback: async (caseId: string, payload: FeedbackPayload) => {
-    const res = await fetch(`${getApiBaseUrl()}/api/cases/${caseId}/feedback`, {
+  submitFeedback: (caseId: string, payload: FeedbackPayload) =>
+    apiJson<ApiFeedbackResponse>(`/api/cases/${encodeURIComponent(caseId)}/feedback`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
-      const errText = await res.text().catch(() => res.statusText);
-      throw new Error(`Feedback failed (${res.status}): ${errText}`);
-    }
-    return await res.json();
-  },
+    }),
 
-  sendChatMessage: async (_caseId: string, msg: Message) => {
-    await delay(800);
-    return {
-      response: `[Offline Mode] You asked: "${msg.message}". The VERITECH AI Analyst is running offline. Evidence parsed locally — check the Knowledge Graph, Timeline, and Summary panels for extracted findings.`,
-    };
-  },
+  sendChatMessage: (caseId: string, msg: Message) =>
+    apiJson<Record<string, unknown>>(`/api/cases/${encodeURIComponent(caseId)}/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ case_id: caseId, question: msg.message, include_context: true }),
+    }),
 };

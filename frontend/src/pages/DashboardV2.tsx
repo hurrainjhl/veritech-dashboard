@@ -5,7 +5,7 @@ import AgentStatus, { AGENTS } from '../components/common/AgentStatus'
 import { useForensics, type FileItem } from '../context/ForensicsContext'
 import { useCases } from '../context/CaseContext'
 import { useToast } from '../context/ToastContext'
-import { clearCaseEvidence } from '../lib/db'
+import { uploadAndRegisterEvidence } from '../lib/db'
 import {
   parseEvidence,
   parseFolderEvidence,
@@ -20,7 +20,6 @@ import {
   formatBytes,
   type DroppedFile,
 } from '../lib/folderReader'
-import { api } from '../services/api'
 import {
   UploadCloud,
   Loader2,
@@ -342,7 +341,6 @@ export function DashboardV2() {
 
     try {
       resetCase(activeCase.id)
-      clearCaseEvidence(activeCase.id)
       rawFilesRef.current.clear()
       setResult(null)
       setFlowNodes([])
@@ -351,7 +349,7 @@ export function DashboardV2() {
       setParseError(null)
       setReadProgress(null)
       setProcessProgress(null)
-      notify('Case analysis and evidence list cleared. Upload new evidence to continue.', 'success')
+      notify('Analysis workspace reset. Previously uploaded evidence remains in the case vault.', 'info')
       navigate(`/cases/${activeCase.id}/evidence`)
     } catch (error: unknown) {
       notify(error instanceof Error ? error.message : 'Unable to clear this case.', 'error')
@@ -508,17 +506,12 @@ export function DashboardV2() {
     )
 
     try {
-      // Read actual binary ArrayBuffer/Blob and send to backend when available
       const binaryFiles: File[] = []
       for (const f of rawFiles) {
         const { blob } = await readFileAsBinaryBlob(f)
         const binFile = new File([blob], f.name, { type: f.type || 'application/octet-stream' })
         binaryFiles.push(binFile)
-        try {
-          await api.uploadBinaryEvidence(caseId, binFile, true)
-        } catch {
-          // Offline mode fallback — continue local parsing
-        }
+        await uploadAndRegisterEvidence({ caseId, file: binFile, autoAnalyze: true })
       }
 
       let parsed: ParsedResult

@@ -26,6 +26,11 @@
 # Python bytecode
 __pycache__/
 *.py[cod]
+**/venv/
+**/.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
 # Local model training/runtime caches
 backend/app/models/ollama-3.1/optimizer.pt
@@ -33,4 +38,8 @@ backend/app/models/ollama-3.1/rng_state.pth
 backend/app/models/ollama-3.1/scheduler.pt
 backend/app/models/ollama-3.1/training_args.bin
 backend/app/models/ollama-3.1/trainer_state.json
+
+# Frontend dependencies and build output
+node_modules/
+frontend/dist/
 

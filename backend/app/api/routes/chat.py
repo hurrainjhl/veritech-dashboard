@@ -12,11 +12,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.schemas import ChatRequest, ChatResponse
-from app.models.sql_models import Case, EvidenceFile
+from app.models.sql_models import EvidenceFile, User
 from app.services.ai_service import ai_service
 from app.services.chat_fallback import FALLBACK_NOTICE, UNAVAILABLE_NOTICE, keyword_answer
 from app.services.llm_service import LLMModelNotFoundError, LLMServiceError, llm_service
 from app.services.model_status_service import model_status_service
+from app.api.deps import get_current_user, require_owned_case
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["AI Forensic Chat"])
@@ -111,11 +112,16 @@ async def chat_status():
 
 
 @router.post("/chat", response_model=ChatResponse)
-async def chat_with_local_context(chat_in: ChatRequest):
-    """Answers from browser-parsed case context without requiring PostgreSQL."""
+async def chat_with_local_context(
+    chat_in: ChatRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Answers from browser-parsed evidence only for an owned case."""
     case_id = chat_in.case_id
     if not case_id:
         raise HTTPException(status_code=422, detail="case_id is required.")
+    await require_owned_case(db, case_id, current_user)
 
     evidence_context = chat_in.evidence_context
     if chat_in.include_context and evidence_context is not None:
@@ -182,6 +188,8 @@ def _read_case_evidence(evidence_files: List[EvidenceFile]) -> List[Dict[str, An
                 key: summary_data[key]
                 for key in (
                     "suspicious_text_found",
+                    "threat_indicators",
+                    "threat_assessment_status",
                     "ip_addresses_found",
                     "locations_found",
                     "threat_level",
@@ -204,29 +212,26 @@ async def chat_with_case_ai(
     case_id: str,
     chat_in: ChatRequest,
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """Answers case questions using parsed evidence stored for this case."""
-    case_result = await db.execute(select(Case).where(Case.id == case_id))
-    case_record = case_result.scalar_one_or_none()
+    await require_owned_case(db, case_id, current_user)
     browser_context = chat_in.evidence_context
-    if not case_record and not (
-        chat_in.include_context and isinstance(browser_context, dict)
-    ):
-        raise HTTPException(status_code=404, detail="Case not found")
+    if chat_in.case_id and chat_in.case_id != case_id:
+        raise HTTPException(status_code=422, detail="case_id does not match the request path.")
 
     context: Dict[str, Any] = {"evidence_files": []}
     if chat_in.include_context:
-        if case_record:
-            evidence_result = await db.execute(
-                select(EvidenceFile)
-                .where(EvidenceFile.case_id == case_id)
-                .order_by(EvidenceFile.uploaded_at.desc())
-                .limit(10)
-            )
-            evidence_files = evidence_result.scalars().all()
-            context["evidence_files"] = await asyncio.to_thread(
-                _read_case_evidence, evidence_files
-            )
+        evidence_result = await db.execute(
+            select(EvidenceFile)
+            .where(EvidenceFile.case_id == case_id)
+            .order_by(EvidenceFile.uploaded_at.desc())
+            .limit(10)
+        )
+        evidence_files = evidence_result.scalars().all()
+        context["evidence_files"] = await asyncio.to_thread(
+            _read_case_evidence, evidence_files
+        )
         if not context["evidence_files"] and isinstance(browser_context, dict):
             evidence_files = browser_context.get("evidence_files")
             if not isinstance(evidence_files, list) or not all(

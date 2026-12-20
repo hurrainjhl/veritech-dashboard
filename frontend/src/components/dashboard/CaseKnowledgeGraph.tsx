@@ -411,6 +411,10 @@ function CaseKnowledgeGraphInner({ initialNodes, initialEdges, loading }: CaseKn
           <div className="h-full flex items-center justify-center text-xs text-slate-400">
             Loading Knowledge Graph...
           </div>
+        ) : nodes.length === 0 ? (
+          <div className="h-full flex items-center justify-center text-xs text-slate-400">
+            No extracted entities are available for this case yet.
+          </div>
         ) : (
           <ReactFlow
             nodes={nodes}

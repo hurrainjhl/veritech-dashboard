@@ -70,7 +70,7 @@ class FileDetector:
             Dictionary containing:
                 - mime_type: Detected MIME type
                 - extension: File extension
-                - category: High-level category (text, email, image, encrypted, etc.)
+                - category: High-level category (text, email, image, binary, etc.)
                 - is_supported: Whether VERITECH can process this file
         
         Security:
@@ -143,7 +143,7 @@ class FileDetector:
             - pdf: PDF documents
             - network: PCAP files
             - archive: ZIP archives
-            - encrypted: Unknown/encrypted binary files
+            - binary: Unknown binary files; encryption is not confirmed
         """
         if not mime_type:
             mime_type = ""
@@ -166,7 +166,7 @@ class FileDetector:
         elif ext == "zip" or "zip" in mime_type:
             return "archive"
         elif mime_type == "application/octet-stream" or ext in ["bin", "encrypted"]:
-            return "encrypted"
+            return "binary"
         else:
             return "unknown"
 

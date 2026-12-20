@@ -13,13 +13,12 @@ export function Login() {
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const navigate = useNavigate();
   const { theme, setTheme } = useTheme();
-  const { signIn, signUp } = useAuth();
+  const { signIn, signUp, authError } = useAuth();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -28,7 +27,7 @@ export function Login() {
 
     try {
       if (mode === 'login') {
-        const { error: err } = await signIn(email, password, rememberMe);
+        const { error: err } = await signIn(email, password);
         if (err) {
           setError(err);
           return;
@@ -190,7 +189,7 @@ export function Login() {
             <p className="text-sm" style={{ color: '#6b7280' }}>
               {mode === 'login'
                 ? 'Sign in to your investigation workspace.'
-                : 'Create a local investigator account to get started.'}
+                : 'Create an investigator account to get started.'}
             </p>
           </div>
 
@@ -247,7 +246,7 @@ export function Login() {
                   Password
                 </label>
                 <span className="text-xs" style={{ color: '#6b7280' }}>
-                  Min. 6 characters
+                  {mode === 'signup' ? 'Min. 12 characters' : 'At least 6 characters'}
                 </span>
               </div>
               <div className="relative">
@@ -259,7 +258,7 @@ export function Login() {
                   placeholder="Enter your password"
                   className="w-full px-4 py-2.5 pr-11 rounded-lg text-sm outline-none focus:ring-2 focus:ring-amber-400/50 transition"
                   style={inputStyle}
-                  minLength={6}
+                  minLength={mode === 'signup' ? 12 : 6}
                   required
                 />
                 <button
@@ -273,21 +272,7 @@ export function Login() {
               </div>
             </div>
 
-            {mode === 'login' && (
-              <label className="flex items-center gap-2 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="w-4 h-4 rounded accent-amber-400"
-                />
-                <span className="text-xs sm:text-sm" style={{ color: '#6b7280' }}>
-                  Remember this device
-                </span>
-              </label>
-            )}
-
-            {error && (
+            {(error || authError) && (
               <div
                 className="px-4 py-3 rounded-lg text-xs sm:text-sm"
                 style={{
@@ -296,7 +281,7 @@ export function Login() {
                   border: '1px solid rgba(239,68,68,.25)',
                 }}
               >
-                {error}
+                {error ?? authError}
               </div>
             )}
 

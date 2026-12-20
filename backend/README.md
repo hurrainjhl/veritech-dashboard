@@ -1,6 +1,6 @@
 # VERITECH: Local, Offline AI Forensic Analyst — Backend
 
-VERITECH is a modular, asynchronous, offline-capable forensic analyst backend built with **FastAPI**, **Celery + Redis**, **PostgreSQL**, **Neo4j**, and a local **Ollama** model. The backend's eight evidence-analysis agents and Analyst Chat use the shared loopback-only `llm_service.py`; model weights must be installed locally before an air-gapped run.
+VERITECH is a modular forensic analyst backend built with **FastAPI**, **Celery + Redis**, **PostgreSQL** (with Alembic migrations), optional **Neo4j**, local parsers, and local ML models. Generative agents and Analyst Chat use `llm_service.py`; `CommunicationAgent` instead uses literal indicator rules and optional DistilBERT SST-2 sentiment inference. Authenticated frontend cases and analysis workspaces synchronize with PostgreSQL via JWT-protected, owner-scoped API routes (`GET`/`PUT /api/cases/{case_id}/workspace`); legacy browser-only `localStorage` data is preserved separately and not auto-uploaded.
 
 ---
 
@@ -27,13 +27,15 @@ backend/
 │   ├── models/               # Data models & validation schemas
 │   │   ├── sql_models.py     # SQLAlchemy PostgreSQL models
 │   │   └── schemas.py        # Pydantic v2 validation schemas
-│   ├── services/             # Core business logic
+│   ├── services/             # Core business logic and evidence agents
+│   │   ├── agents/            # Eight evidence-analysis agents
+│   │   ├── parsers/           # File detection and evidence parsers
 │   │   ├── file_service.py   # SHA-256 computation & read-only file handling
-│   │   ├── llm_service.py    # Loopback-only Ollama HTTP client and JSON validation
+│   │   ├── llm_service.py    # Local Ollama/Transformers routing and JSON validation
 │   │   ├── ai_service.py     # Evidence analysis and context-grounded chat orchestration
 │   │   ├── neo4j_service.py  # Graph DB queries & React Flow formatter
 │   │   └── report_service.py # Preliminary PDF & JSON forensic summary reports
-│   ├── services/agents/      # Eight Ollama-powered, evidence-grounded analysis agents
+│   ├── models/               # SQL schemas and local model assets
 │   ├── worker/
 │   │   └── tasks.py          # Celery pipeline task (Ingest -> AI -> Graph -> Alerts -> Report)
 │   └── main.py               # FastAPI entry point, CORS & lifespan events
@@ -55,14 +57,14 @@ cd backend
 docker compose up -d
 ```
 Services available:
-- **PostgreSQL:** `localhost:5432` (`user: veritech`, `password: veritech_secret`, `db: veritech_db`)
+- **PostgreSQL:** `localhost:5432` (development credentials configured in Compose and `.env.example`; replace for non-local use)
 - **Redis:** `localhost:6379`
-- **Neo4j Browser:** `http://localhost:7474` (Bolt: `bolt://localhost:7687`, `user: neo4j`, `password: veritech_graph_secret`)
+- **Neo4j Browser:** `http://localhost:7474` (Bolt: `bolt://localhost:7687`, development credentials configured in Compose and `.env.example`)
 
 ### 2. Configure Environment Variables
 Copy `.env.example` to `.env`:
-```bash
-cp .env.example .env
+```powershell
+Copy-Item .env.example .env
 ```
 
 ### 3. Install Python Dependencies
@@ -87,10 +89,10 @@ celery -A app.core.celery_app.celery_app worker --loglevel=info
 Install Ollama and download the selected model **before disconnecting from the internet**:
 
 ```bash
-ollama pull llama3
+ollama pull llama3.1:8b
 ```
 
-The default model setting is `llama3`. To use another model such as Phi-3, pull it before going offline and set `OLLAMA_MODEL=phi3` in `backend/.env`. FastAPI checks the configured local endpoint at startup and launches the installed Ollama server in the background if it is not already running. Browser chat requests go to FastAPI, so Ollama CORS settings such as `OLLAMA_ORIGINS="*"` are not needed. Ollama must be installed locally and the desired model must already be downloaded; the backend does not download model weights or use a cloud service.
+The default model setting is `llama3.1:8b`; a local `.env` value overrides it. FastAPI checks the configured local endpoint at startup and starts the installed Ollama server if it is not already running. Model pulling is disabled by default. To permit an explicit startup pull, set `OLLAMA_AUTO_PULL=true` and configure `OLLAMA_PULL_TIMEOUT_SECONDS`; otherwise pull the selected model yourself before running offline. Browser chat requests go to FastAPI, so Ollama CORS settings such as `OLLAMA_ORIGINS="*"` are not needed. Ollama is optional when using `LLM_PROVIDER=transformers_lora`, but that provider still requires approved, locally available gated base weights.
 
 For an air-gapped installation, transfer Ollama and the already-downloaded model to the target according to your organization's software and model-transfer procedures, then verify the model is listed with `ollama list`.
 
@@ -104,9 +106,9 @@ Interactive API documentation: **[http://localhost:8000/docs](http://localhost:8
 
 ## 🧠 Local LLM Integration
 
-`backend/app/services/llm_service.py` sends generation requests to Ollama's local `/api/generate` endpoint. It supports text and JSON-mode responses, applies time/token limits, rejects non-loopback URLs, and reports when the service or configured model is unavailable. `backend/app/services/ollama_runtime.py` starts the local server detached at FastAPI startup when Ollama is installed and no instance is responding.
+`backend/app/services/llm_service.py` routes generation to local Ollama or the optional Transformers/PEFT adapter provider. The Ollama client uses the local `/api/generate` endpoint, supports text and JSON-mode responses, applies time/token limits, rejects non-loopback URLs, and reports when the service or configured model is unavailable. `backend/app/services/ollama_runtime.py` starts the local server detached at FastAPI startup when Ollama is installed and no instance is responding.
 
-The entity, timeline, communication, location, financial, steganography, encrypted-file, and vault-app agents call this shared service from the Celery pipeline. Extracted values and event excerpts are checked against the supplied parser output before they are stored. These checks reduce unsupported output but do not make LLM analysis infallible.
+The entity, timeline, location, financial, steganography, encrypted-file, and vault-app agents call this shared service from the Celery pipeline. `CommunicationAgent` does not use generative output for threat assessment; it returns configured literal matches with no threat score and separately labels SST-2 sentiment. Extracted values and event excerpts from generative agents are checked against parser output where implemented. These checks do not make model analysis infallible.
 
 The `POST /api/chat` endpoint accepts bounded parsed context from the browser and does not require PostgreSQL. The existing per-case endpoint can also load parsed summaries, entities, timelines, and agent findings from server evidence records. Chat prompts require evidence-only answers; when Ollama or the configured model is unavailable, the backend answers supported keyword queries using the supplied case context and returns a fallback notice. Prompt instructions cannot mathematically guarantee that a language model never hallucinates; analysts must verify responses.
 
@@ -132,7 +134,7 @@ The backend is specifically engineered to feed React components:
   - Edges include relationships such as `CONTACTED`, `OWNED`, `LOCATED_AT`, `TRANSFERRED`.
 - **`GET /api/cases/{case_id}/timeline`**: Returns chronological events for the timeline viewer.
 - **`GET /api/cases/{case_id}/gps`**: Returns coordinates `(lat, lon, timestamp)` for map components.
-- **`GET /api/cases/{case_id}/network`**: Returns network graph nodes and IP connection traces.
+- **`GET /api/cases/{case_id}/network`**: Currently returns an explicit `not_implemented` status and empty data; packet-capture/network-flow extraction is not implemented.
 - **`GET /api/cases/{case_id}/agents`**: Returns persisted outcomes for Entity, Timeline, Communication, Location, Financial, Steganography, Encrypted File, and Vault App Analysis.
 
 ---

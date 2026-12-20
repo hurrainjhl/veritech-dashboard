@@ -1,4 +1,5 @@
 import math
+import logging
 from datetime import datetime, date, time
 from typing import List, Dict, Any, Optional
 from neo4j import GraphDatabase, Driver
@@ -18,6 +19,8 @@ from app.models.schemas import (
     NetworkConnection,
     NetworkDataResponse,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def sanitize_neo4j_value(val: Any) -> Any:
@@ -275,12 +278,19 @@ class Neo4jService:
                         )
 
         except Exception as e:
-            print(f"[Neo4j] Error fetching React Flow graph: {e}")
-            return self._get_fallback_graph(case_id)
+            logger.warning("Could not retrieve graph data for case %s: %s", case_id, e)
+            return GraphResponse(
+                case_id=case_id,
+                status="unavailable",
+                message="Neo4j graph data is unavailable.",
+            )
 
-        # Fallback if no nodes found for this case
         if not nodes:
-            return self._get_fallback_graph(case_id)
+            return GraphResponse(
+                case_id=case_id,
+                status="no_evidence",
+                message="No graph entities have been extracted for this case.",
+            )
 
         return GraphResponse(
             case_id=case_id,
@@ -288,6 +298,7 @@ class Neo4jService:
             edges=edges,
             total_nodes=len(nodes),
             total_edges=len(edges),
+            status="available",
         )
 
     # ==========================================================================
@@ -305,6 +316,7 @@ class Neo4jService:
             properties(e) AS props
         """
         entities: List[EntityItem] = []
+        retrieval_error = False
         try:
             with self.get_driver().session(database=settings.NEO4J_DATABASE) as session:
                 records = session.run(query, case_id=case_id)
@@ -326,20 +338,27 @@ class Neo4jService:
                         )
                     )
         except Exception as e:
-            print(f"[Neo4j] Error getting entities: {e}")
-
-        # Fallback sample entities if empty
-        if not entities:
-            entities = [
-                EntityItem(id="person_1", name="Alice Vance", type="Person", source_file="chat_logs.txt", properties={"phone": "+1-555-0199", "source_file": "chat_logs.txt"}),
-                EntityItem(id="device_1", name="iPhone 13 Pro", type="Device", source_file="device_dump.json", properties={"imei": "358912091283741", "source_file": "device_dump.json"}),
-                EntityItem(id="account_1", name="BTC Wallet #841", type="Account", source_file="ledger.xlsx", properties={"address": "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh", "source_file": "ledger.xlsx"}),
-            ]
+            logger.warning("Could not retrieve entities for case %s: %s", case_id, e)
+            retrieval_error = True
 
         return EntitiesResponse(
             case_id=case_id,
             total_entities=len(entities),
             entities=entities,
+            status=(
+                "unavailable"
+                if retrieval_error
+                else "available"
+                if entities
+                else "no_evidence"
+            ),
+            message=(
+                "Neo4j entity data is unavailable."
+                if retrieval_error
+                else None
+                if entities
+                else "No graph entities have been extracted for this case."
+            ),
         )
 
     # ==========================================================================
@@ -372,47 +391,5 @@ class Neo4jService:
             print(f"[Neo4j] Error detecting cross-case intelligence: {e}")
 
         return matches
-
-    def _get_fallback_graph(self, case_id: str) -> GraphResponse:
-        """Provides an illustrative React Flow graph when Neo4j has no data yet."""
-        nodes = [
-            ReactFlowNode(
-                id="Alice",
-                type="person",
-                data=ReactFlowNodeData(label="Alice Vance (Suspect)", entity_type="person", properties={"role": "Target"}),
-                position={"x": 250.0, "y": 120.0},
-            ),
-            ReactFlowNode(
-                id="Bob",
-                type="person",
-                data=ReactFlowNodeData(label="Bob Miller (Associate)", entity_type="person", properties={"role": "Contact"}),
-                position={"x": 550.0, "y": 120.0},
-            ),
-            ReactFlowNode(
-                id="iPhone_12",
-                type="device",
-                data=ReactFlowNodeData(label="iPhone 12 (Seized)", entity_type="device", properties={"os": "iOS 16.4"}),
-                position={"x": 250.0, "y": 340.0},
-            ),
-            ReactFlowNode(
-                id="Safehouse_A",
-                type="location",
-                data=ReactFlowNodeData(label="Warehouse 4B", entity_type="location", properties={"city": "Seattle"}),
-                position={"x": 400.0, "y": 480.0},
-            ),
-        ]
-        edges = [
-            ReactFlowEdge(id="e1", source="Alice", target="iPhone_12", label="OWNED", animated=False, data={}),
-            ReactFlowEdge(id="e2", source="Alice", target="Bob", label="CONTACTED", animated=True, data={}),
-            ReactFlowEdge(id="e3", source="iPhone_12", target="Safehouse_A", label="PINGED_AT", animated=False, data={}),
-        ]
-        return GraphResponse(
-            case_id=case_id,
-            nodes=nodes,
-            edges=edges,
-            total_nodes=len(nodes),
-            total_edges=len(edges),
-        )
-
 
 neo4j_service = Neo4jService()

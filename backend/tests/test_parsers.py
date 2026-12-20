@@ -183,8 +183,8 @@ def test_encrypted_parser():
         print(f"\nParsed: {test_file.name}")
         print(f"  Success: {result.get('success')}")
         print(f"  Entropy: {result.get('entropy')}")
-        print(f"  Is Encrypted: {result.get('is_encrypted')}")
-        print(f"  Predicted Type: {result.get('predicted_type', {}).get('type')}")
+        print(f"  Encryption status: {result.get('encryption_status')}")
+        print(f"  Entropy profile: {result.get('entropy_profile', {}).get('band')}")
         print(f"  Chi-Square: {result.get('statistics', {}).get('chi_square', 0):.2f}")
         print(f"  Is Random: {result.get('statistics', {}).get('is_random')}")
 

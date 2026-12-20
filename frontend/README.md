@@ -12,7 +12,7 @@ A premium forensic investigation dashboard built with React, TypeScript, and Tai
 - **Entity Management**: Searchable data table with role-based filtering
 - **AI Chat**: Interactive chat interface with AI analyst
 - **Theme Switcher**: Light, Dark, and Cyber themes
-- **100% Offline**: All assets and dependencies run locally
+- **Offline-capable workflows**: Browser parsing and LocalStorage can work without the backend; model analysis, backend persistence, and map basemaps require their configured local services or network resources
 
 ## 🛠️ Tech Stack
 
@@ -74,7 +74,7 @@ Themes use CSS variables for seamless switching without page reload.
 
 ## 🔌 Backend Integration
 
-All API calls point to `http://127.0.0.1:8000`. Ensure your FastAPI backend is running.
+Backend API calls default to `http://127.0.0.1:8000`. Authenticated cases, evidence uploads, and analysis workspaces synchronize with PostgreSQL via JWT-protected FastAPI endpoints (`/api/cases`, `/api/cases/{id}/workspace`). Legacy browser-only `localStorage` data is preserved separately and can be exported from Settings without automatic upload or deletion.
 
 ### Required Endpoints:
 
@@ -136,12 +136,12 @@ Edit `src/index.css` to customize theme colors:
 2. Add route in `src/App.tsx`
 3. Add menu item in `src/components/layout/Sidebar.tsx`
 
-## 🔒 Security Notes
+## 🔒 Deployment and offline notes
 
-- All assets served locally (no external CDNs)
-- Backend runs on localhost only
-- No external API calls
-- Safe for air-gapped environments
+- Authentication uses backend JWT endpoints (`/api/auth/login`, `/api/auth/register`, `/api/auth/me`) with access tokens stored in `sessionStorage`.
+- Authenticated cases and workspaces are stored in PostgreSQL and isolated by owner (`owner_id`). Legacy browser-only `localStorage` records remain separate until explicitly exported/associated.
+- The GPS map uses external tile providers (Carto, OpenTopoMap, Esri); cached Carto tiles are opportunistic and do not guarantee offline basemaps, though parsed coordinates and pins remain visible on tile failure.
+- Fonts use system stacks and do not require Google Fonts.
 
 ## 📝 Available Scripts
 
@@ -156,7 +156,7 @@ npm run lint         # Run ESLint
 
 ### Backend Connection Issues
 
-If API calls fail, the app gracefully falls back to mock data for development. Ensure:
+Some legacy case-list and case-creation API calls fall back to browser LocalStorage when the backend request fails. Evidence upload and analysis APIs do not all have such a fallback, and a local fallback record is not a backend write. Ensure:
 
 1. Backend is running on `http://127.0.0.1:8000`
 2. CORS is configured to allow `http://localhost:5173`

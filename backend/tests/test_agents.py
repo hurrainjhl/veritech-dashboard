@@ -58,7 +58,7 @@ def test_entity_agent():
 def test_communication_agent():
     """Test CommunicationAgent with threatening text."""
     print("\n" + "="*60)
-    print("TESTING COMMUNICATION AGENT (BERT)")
+    print("TESTING COMMUNICATION AGENT (RULE INDICATORS + SST-2 SENTIMENT)")
     print("="*60)
     
     agent = CommunicationAgent()
@@ -79,10 +79,10 @@ def test_communication_agent():
     
     if result['success']:
         findings = result['findings']
-        print(f"  Threat Score: {findings['threat_score']:.3f}")
-        print(f"  Threat Level: {findings['threat_level']}")
+        print(f"  Review status: {findings['threat_assessment_status']}")
+        print(f"  Matched indicators: {findings['threat_indicators']}")
         print(f"  Sentiment: {findings['sentiment']}")
-        print(f"  Keywords Found: {findings['keywords_found']}")
+        print(f"  No threat probability is generated.")
         print(f"  Analysis Method: {findings['analysis_method']}")
         print(f"  [OK] Communication Agent Working!")
 
@@ -194,8 +194,8 @@ def test_encrypted_file_agent():
     if result['success']:
         findings = result['findings']
         print(f"  Entropy: {findings['entropy']:.4f}")
-        print(f"  Is Encrypted: {findings['is_encrypted']}")
-        print(f"  Predicted Type: {findings['predicted_type']}")
+        print(f"  Encryption status: {findings['encryption_status']}")
+        print(f"  ML file classification: {findings['ml_file_classification']}")
         print(f"  Is Random: {findings['is_random']}")
         print(f"  [OK] Encrypted File Agent Working!")
 

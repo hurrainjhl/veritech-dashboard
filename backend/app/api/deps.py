@@ -7,8 +7,23 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import decode_access_token
-from app.models.sql_models import User
+from app.models.sql_models import Case, User
 from app.services.neo4j_service import neo4j_service, Neo4jService
+
+
+async def require_owned_case(
+    db: AsyncSession,
+    case_id: str,
+    user: User,
+) -> Case:
+    result = await db.execute(
+        select(Case).where(Case.id == case_id, Case.owner_id == user.id)
+    )
+    case = result.scalar_one_or_none()
+    if case is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
+    return case
+
 
 # OAuth2 Bearer token scheme
 oauth2_scheme = OAuth2PasswordBearer(
@@ -39,27 +54,29 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    username: str = payload.get("sub")
-    if not username:
+    user_id: str = payload.get("sub")
+    if not user_id:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token payload missing subject identifier",
+            detail="Token payload missing user identifier",
         )
 
-    query = select(User).where(User.username == username)
+    query = select(User).where(User.id == user_id)
     result = await db.execute(query)
     user = result.scalar_one_or_none()
 
     if not user:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found in system",
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="The account for this session is no longer available",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     if not user.is_active:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Inactive investigator user account",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     return user
@@ -74,16 +91,15 @@ async def get_optional_current_user(
     """
     if not token:
         return None
-    try:
-        payload = decode_access_token(token)
-        if not payload:
-            return None
-        username: str = payload.get("sub")
-        query = select(User).where(User.username == username)
-        result = await db.execute(query)
-        return result.scalar_one_or_none()
-    except Exception:
+    payload = decode_access_token(token)
+    if not payload:
         return None
+    user_id: str = payload.get("sub")
+    if not user_id:
+        return None
+    result = await db.execute(select(User).where(User.id == user_id))
+    user = result.scalar_one_or_none()
+    return user if user and user.is_active else None
 
 
 def get_neo4j() -> Neo4jService:

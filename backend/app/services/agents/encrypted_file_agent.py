@@ -1,5 +1,6 @@
 """Encrypted File Agent - Uses BFD analysis from Module 1"""
 import logging
+import math
 from typing import Dict, Any
 import numpy as np
 from .base_agent import BaseAgent
@@ -18,10 +19,10 @@ class EncryptedFileAgent(BaseAgent):
             if not self._validate_input(parsed_data):
                 return self._create_response(None, 0.0, "Invalid input")
             
-            if file_category != "encrypted":
+            if file_category not in {"binary", "encrypted"}:
                 return self._create_response({
                     "applicable": False,
-                    "message": "Only applicable to encrypted/unknown files"
+                    "message": "Only applicable to unknown binary files."
                 }, 0.5)
 
             random_forest = self._run_random_forest(parsed_data)
@@ -55,16 +56,20 @@ class EncryptedFileAgent(BaseAgent):
 
             findings = {
                 "entropy": float(parsed_data.get('entropy', 0.0) or 0.0),
-                "is_encrypted": bool(parsed_data.get('is_encrypted', False)),
+                "is_encrypted": None,
+                "encryption_status": "unconfirmed",
+                "encryption_indicators": parsed_data.get("encryption_indicators", {}),
                 "predicted_type": parsed_data.get('predicted_type', {}),
+                "ml_file_classification": random_forest,
                 "is_random": bool(parsed_data.get('statistics', {}).get('is_random', False)),
                 "llm_assessment": llm_assessment,
+                "llm_assessment_is_confirmation": False,
                 "evidence_quote": quote,
                 "random_forest": random_forest,
                 "llm_error": llm_error,
             }
             
-            return self._create_response(findings, confidence=0.9)
+            return self._create_response(findings, confidence=None)
         except Exception as e:
             return self._create_response(None, 0.0, str(e))
 
@@ -85,15 +90,32 @@ class EncryptedFileAgent(BaseAgent):
         status = self._random_forest_status()
         byte_frequency = parsed_data.get("byte_frequency")
         entropy = parsed_data.get("entropy")
-        if not isinstance(byte_frequency, dict) or not isinstance(entropy, (int, float)):
+        if not isinstance(byte_frequency, dict) or isinstance(entropy, bool) or not isinstance(entropy, (int, float)):
             status["prediction_status"] = "unavailable"
             status["error"] = "Parser did not provide byte_frequency and entropy."
             return status
 
         try:
-            vector = [float(byte_frequency.get(str(value), byte_frequency.get(value, 0.0)))
-                      for value in range(256)]
-            vector.append(float(entropy))
+            parsed_frequency: Dict[int, float] = {}
+            for key, value in byte_frequency.items():
+                byte_value = int(key)
+                if byte_value < 0 or byte_value > 255 or byte_value in parsed_frequency:
+                    raise ValueError("byte_frequency must use unique byte keys from 0 to 255.")
+                if isinstance(value, bool) or not isinstance(value, (int, float)):
+                    raise ValueError("byte_frequency values must be numeric.")
+                frequency = float(value)
+                if not math.isfinite(frequency) or not 0 <= frequency <= 1:
+                    raise ValueError("byte_frequency values must be finite and between 0 and 1.")
+                parsed_frequency[byte_value] = frequency
+
+            if not math.isclose(sum(parsed_frequency.values()), 1.0, rel_tol=0.0, abs_tol=1e-6):
+                raise ValueError("byte_frequency values must sum to 1.")
+            entropy_value = float(entropy)
+            if not math.isfinite(entropy_value) or not 0 <= entropy_value <= 8:
+                raise ValueError("entropy must be finite and between 0 and 8 bits.")
+
+            vector = [parsed_frequency.get(value, 0.0) for value in range(256)]
+            vector.append(entropy_value)
             prediction = self._ml.predict(
                 "encrypted_file_rf.pkl",
                 np.asarray(vector, dtype=np.float64),

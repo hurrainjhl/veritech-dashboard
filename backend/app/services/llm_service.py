@@ -249,6 +249,11 @@ class LLMService:
             load_options = {
                 "local_files_only": settings.LORA_LOCAL_FILES_ONLY,
                 "torch_dtype": model_dtype,
+                "token": (
+                    settings.HF_TOKEN.get_secret_value()
+                    if settings.HF_TOKEN
+                    else None
+                ),
             }
             try:
                 tokenizer = AutoTokenizer.from_pretrained(

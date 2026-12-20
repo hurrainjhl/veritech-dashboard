@@ -1,14 +1,16 @@
 import os
 import json
+import logging
+import math
 from datetime import datetime, timezone
-from typing import List, Dict, Any
-from fastapi import APIRouter, Depends, HTTPException
+from typing import List, Dict, Any, Optional
+from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.models.sql_models import Case, AgentStatus
+from app.models.sql_models import AgentStatus, User
 from app.models.schemas import (
     GraphResponse,
     TimelineResponse,
@@ -18,29 +20,71 @@ from app.models.schemas import (
     GPSResponse,
     GPSCoordinate,
     NetworkDataResponse,
-    NetworkConnection,
     AgentsStatusResponse,
     AgentStatusItem,
 )
 from app.services.neo4j_service import neo4j_service
+from app.api.deps import get_current_user, require_owned_case
 
 router = APIRouter(prefix="/cases", tags=["Frontend Visualization Data"])
+logger = logging.getLogger(__name__)
+
+
+def _read_case_parsed_data(case_id: str) -> List[Dict[str, Any]]:
+    """Load only completed parser artifacts belonging to the requested case."""
+    parsed_dir = os.path.join(settings.EVIDENCE_STORAGE_DIR, "parsed")
+    if not os.path.isdir(parsed_dir):
+        return []
+
+    records = []
+    for filename in os.listdir(parsed_dir):
+        if not filename.endswith("_parsed.json"):
+            continue
+        path = os.path.join(parsed_dir, filename)
+        try:
+            with open(path, "r", encoding="utf-8") as file:
+                record = json.load(file)
+        except (OSError, json.JSONDecodeError) as error:
+            logger.warning("Could not read parsed evidence artifact %s: %s", path, error)
+            continue
+        if isinstance(record, dict) and record.get("case_id") == case_id:
+            records.append(record)
+    return records
+
+
+def _parse_evidence_datetime(value: Any) -> Optional[datetime]:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        return datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _timeline_sort_key(event: TimelineEvent) -> datetime:
+    timestamp = event.timestamp
+    return (
+        timestamp.replace(tzinfo=timezone.utc)
+        if timestamp.tzinfo is None
+        else timestamp.astimezone(timezone.utc)
+    )
 
 
 # ==============================================================================
 # React Flow Graph Visualizations
 # ==============================================================================
 @router.get("/{case_id}/graph", response_model=GraphResponse)
-async def get_case_graph(case_id: str, db: AsyncSession = Depends(get_db)):
+async def get_case_graph(
+    case_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     """
     Returns nodes and edges formatted specifically for React Flow.
     Queries Neo4j knowledge graph for People, Devices, Locations, Accounts,
     and edges for relationships (e.g. CONTACTED, OWNED, LOCATED_AT, TRANSFERRED).
     """
-    case_res = await db.execute(select(Case).where(Case.id == case_id))
-    if not case_res.scalar_one_or_none():
-        raise HTTPException(status_code=404, detail="Case not found")
-
+    await require_owned_case(db, case_id, current_user)
     graph_data = neo4j_service.get_react_flow_graph(case_id)
     return graph_data
 
@@ -49,68 +93,55 @@ async def get_case_graph(case_id: str, db: AsyncSession = Depends(get_db)):
 # Timeline Reconstruction
 # ==============================================================================
 @router.get("/{case_id}/timeline", response_model=TimelineResponse)
-async def get_case_timeline(case_id: str, db: AsyncSession = Depends(get_db)):
+async def get_case_timeline(
+    case_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     """
-    Returns chronological timeline events extracted from digital evidence.
+    Returns only timestamped events persisted by the evidence analysis pipeline.
     """
-    case_res = await db.execute(select(Case).where(Case.id == case_id))
-    if not case_res.scalar_one_or_none():
-        raise HTTPException(status_code=404, detail="Case not found")
+    await require_owned_case(db, case_id, current_user)
 
-    # Sample realistic chronological forensic timeline
-    now = datetime.now(timezone.utc)
-    events = [
-        TimelineEvent(
-            id="ev_001",
-            timestamp=datetime(2026, 10, 14, 2, 45, 0, tzinfo=timezone.utc),
-            event_type="Device Boot",
-            description="Target iPhone 12 powered on. Passcode unlocked.",
-            source="syslog_extraction.bin",
-            entities_involved=["iPhone 12", "Alice Vance"],
-            metadata={"battery_level": 88, "os": "iOS 16.4"},
-        ),
-        TimelineEvent(
-            id="ev_002",
-            timestamp=datetime(2026, 10, 14, 3, 15, 0, tzinfo=timezone.utc),
-            event_type="Cellular Ping",
-            description="Cell tower Sector 3 handshake near Warehouse 4B.",
-            source="carrier_cdr_records.csv",
-            entities_involved=["iPhone 12", "Warehouse 4B"],
-            metadata={"cell_id": "T-4029-SECTOR-3", "signal_dbm": -72},
-        ),
-        TimelineEvent(
-            id="ev_003",
-            timestamp=datetime(2026, 10, 14, 3, 22, 10, tzinfo=timezone.utc),
-            event_type="Encrypted Call",
-            description="VoIP call initiated via Signal to contact 'Specter' (+1-555-0199). Duration: 4m 12s.",
-            source="signal_db_dump.sqlite",
-            entities_involved=["Alice Vance", "Bob Miller"],
-            metadata={"protocol": "Signal Protocol", "duration_seconds": 252},
-        ),
-        TimelineEvent(
-            id="ev_004",
-            timestamp=datetime(2026, 10, 14, 3, 45, 0, tzinfo=timezone.utc),
-            event_type="Crypto Transaction",
-            description="Outbound transaction: 0.85 BTC broadcast to unhosted wallet bc1qxy2kgdyg...",
-            source="blockchain_ledger.json",
-            entities_involved=["BTC Wallet #841", "Unhosted Target Wallet"],
-            metadata={"txid": "7f8b910a3c4d5e...", "fee_sat": 4500},
-        ),
-        TimelineEvent(
-            id="ev_005",
-            timestamp=datetime(2026, 10, 14, 4, 10, 30, tzinfo=timezone.utc),
-            event_type="File Deletion",
-            description="14 encrypted documents purged from secure vault folder.",
-            source="ntfs_usnjrnl_log.bin",
-            entities_involved=["iPhone 12"],
-            metadata={"wiping_tool": "BleachBit / Shred", "recovered_bytes": 0},
-        ),
-    ]
+    events = []
+    for record in _read_case_parsed_data(case_id):
+        timeline_result = (record.get("agent_analysis") or {}).get("timeline") or {}
+        findings = timeline_result.get("findings") or {}
+        raw_events = findings.get("timeline_events") or []
+        if not isinstance(raw_events, list):
+            continue
+        for index, event in enumerate(raw_events):
+            if not isinstance(event, dict):
+                continue
+            timestamp = _parse_evidence_datetime(event.get("timestamp"))
+            description = event.get("content") or event.get("description")
+            if timestamp is None or not isinstance(description, str) or not description.strip():
+                continue
+            events.append(
+                TimelineEvent(
+                    id=f"{record.get('evidence_id', 'evidence')}_{index}",
+                    timestamp=timestamp,
+                    event_type=str(event.get("event_type") or "Event")[:80],
+                    description=description[:500],
+                    source=(
+                        event.get("source")
+                        if isinstance(event.get("source"), str)
+                        else record.get("original_file")
+                    ),
+                    metadata={
+                        "evidence_quote": event.get("evidence_quote"),
+                        "timestamp_timezone_unspecified": timestamp.tzinfo is None,
+                    },
+                )
+            )
+    events.sort(key=_timeline_sort_key)
 
     return TimelineResponse(
         case_id=case_id,
         total_events=len(events),
         events=events,
+        status="available" if events else "no_evidence",
+        message=None if events else "No parser-validated timeline events are available for this case.",
     )
 
 
@@ -118,14 +149,16 @@ async def get_case_timeline(case_id: str, db: AsyncSession = Depends(get_db)):
 # Extracted Entities
 # ==============================================================================
 @router.get("/{case_id}/entities", response_model=EntitiesResponse)
-async def get_case_entities(case_id: str, db: AsyncSession = Depends(get_db)):
+async def get_case_entities(
+    case_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     """
     Returns all extracted entities (People, Devices, Accounts, Locations, IPs),
     including source_file attribution from parsed JSON or Neo4j.
     """
-    case_res = await db.execute(select(Case).where(Case.id == case_id))
-    if not case_res.scalar_one_or_none():
-        raise HTTPException(status_code=404, detail="Case not found")
+    await require_owned_case(db, case_id, current_user)
 
     # Prefer parsed JSON entity_records if Neo4j is disconnected
     parsed_entities: List[EntityItem] = []
@@ -169,58 +202,59 @@ async def get_case_entities(case_id: str, db: AsyncSession = Depends(get_db)):
 # GPS Coordinates (For GPS Map Component)
 # ==============================================================================
 @router.get("/{case_id}/gps", response_model=GPSResponse)
-async def get_case_gps_data(case_id: str, db: AsyncSession = Depends(get_db)):
+async def get_case_gps_data(
+    case_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     """
-    Returns GPS coordinates extracted from EXIF metadata, cell tower CDRs,
-    and Wi-Fi positioning logs for the frontend map component.
+    Returns GPS coordinates extracted from image EXIF parser results.
     """
-    case_res = await db.execute(select(Case).where(Case.id == case_id))
-    if not case_res.scalar_one_or_none():
-        raise HTTPException(status_code=404, detail="Case not found")
+    await require_owned_case(db, case_id, current_user)
 
-    points = [
-        GPSCoordinate(
-            id="gps_1",
-            latitude=47.6062,
-            longitude=-122.3321,
-            timestamp=datetime(2026, 10, 14, 2, 50, 0, tzinfo=timezone.utc),
-            device_id="iPhone 12",
-            label="Suspect Residence (Departure)",
-            accuracy_meters=4.5,
-        ),
-        GPSCoordinate(
-            id="gps_2",
-            latitude=47.5925,
-            longitude=-122.3250,
-            timestamp=datetime(2026, 10, 14, 3, 12, 0, tzinfo=timezone.utc),
-            device_id="iPhone 12",
-            label="Transit Waypoint (I-5 Southbound)",
-            accuracy_meters=15.0,
-        ),
-        GPSCoordinate(
-            id="gps_3",
-            latitude=47.5810,
-            longitude=-122.3360,
-            timestamp=datetime(2026, 10, 14, 3, 20, 0, tzinfo=timezone.utc),
-            device_id="iPhone 12",
-            label="Warehouse 4B Logistics Yard (Arrival)",
-            accuracy_meters=3.2,
-        ),
-        GPSCoordinate(
-            id="gps_4",
-            latitude=47.5815,
-            longitude=-122.3365,
-            timestamp=datetime(2026, 10, 14, 4, 5, 0, tzinfo=timezone.utc),
-            device_id="iPhone 12",
-            label="Warehouse 4B Dock Side (Signal Transmission)",
-            accuracy_meters=2.8,
-        ),
-    ]
+    points = []
+    for record in _read_case_parsed_data(case_id):
+        for index, parsed_file in enumerate(record.get("parsed_files") or []):
+            if not isinstance(parsed_file, dict):
+                continue
+            parsed_data = parsed_file.get("parsed_data") or {}
+            gps = parsed_data.get("gps")
+            if not isinstance(gps, dict):
+                continue
+            latitude = gps.get("latitude")
+            longitude = gps.get("longitude")
+            if (
+                isinstance(latitude, bool)
+                or isinstance(longitude, bool)
+                or not isinstance(latitude, (int, float))
+                or not isinstance(longitude, (int, float))
+                or not math.isfinite(latitude)
+                or not math.isfinite(longitude)
+                or not -90 <= latitude <= 90
+                or not -180 <= longitude <= 180
+            ):
+                continue
+            timestamps = parsed_data.get("timestamps") or {}
+            timestamp = _parse_evidence_datetime(
+                timestamps.get("datetime_original")
+                or timestamps.get("datetime_digitized")
+            )
+            points.append(
+                GPSCoordinate(
+                    id=f"{record.get('evidence_id', 'evidence')}_{index}",
+                    latitude=latitude,
+                    longitude=longitude,
+                    timestamp=timestamp,
+                    label=parsed_file.get("source_file") or parsed_file.get("file_name"),
+                )
+            )
 
     return GPSResponse(
         case_id=case_id,
         total_points=len(points),
         points=points,
+        status="available" if points else "no_evidence",
+        message=None if points else "No parser-validated GPS coordinates are available for this case.",
     )
 
 
@@ -228,63 +262,22 @@ async def get_case_gps_data(case_id: str, db: AsyncSession = Depends(get_db)):
 # Network Connections (For Network Graph Component)
 # ==============================================================================
 @router.get("/{case_id}/network", response_model=NetworkDataResponse)
-async def get_case_network_data(case_id: str, db: AsyncSession = Depends(get_db)):
+async def get_case_network_data(
+    case_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     """
-    Returns extracted network connections, IP addresses, ports, and protocols
-    from packet captures (PCAP) or firewall logs.
+    Reports network-flow extraction availability without fabricating sample data.
     """
-    case_res = await db.execute(select(Case).where(Case.id == case_id))
-    if not case_res.scalar_one_or_none():
-        raise HTTPException(status_code=404, detail="Case not found")
-
-    nodes = [
-        {"id": "192.168.1.105", "label": "Host (192.168.1.105)", "role": "Investigated Host"},
-        {"id": "104.244.42.1", "label": "Twitter/X Gateway", "role": "Public Service"},
-        {"id": "185.220.101.5", "label": "Tor Exit Relay", "role": "Anonymization Network"},
-        {"id": "45.142.214.88", "label": "C2 Server (Malicious)", "role": "Suspect Infrastructure"},
-        {"id": "8.8.8.8", "label": "Google DNS", "role": "Resolver"},
-    ]
-
-    connections = [
-        NetworkConnection(
-            id="net_1",
-            source_ip="192.168.1.105",
-            target_ip="185.220.101.5",
-            protocol="TCP / TLS",
-            port=9001,
-            packets=1420,
-            bytes=1849200,
-            timestamp=datetime(2026, 10, 14, 3, 20, 15, tzinfo=timezone.utc),
-            threat_level="Suspicious",
-        ),
-        NetworkConnection(
-            id="net_2",
-            source_ip="192.168.1.105",
-            target_ip="45.142.214.88",
-            protocol="HTTPS",
-            port=443,
-            packets=890,
-            bytes=421000,
-            timestamp=datetime(2026, 10, 14, 3, 35, 40, tzinfo=timezone.utc),
-            threat_level="Critical",
-        ),
-        NetworkConnection(
-            id="net_3",
-            source_ip="192.168.1.105",
-            target_ip="8.8.8.8",
-            protocol="UDP / DNS",
-            port=53,
-            packets=45,
-            bytes=5400,
-            timestamp=datetime(2026, 10, 14, 3, 10, 0, tzinfo=timezone.utc),
-            threat_level="Normal",
-        ),
-    ]
+    await require_owned_case(db, case_id, current_user)
 
     return NetworkDataResponse(
         case_id=case_id,
-        nodes=nodes,
-        connections=connections,
+        nodes=[],
+        connections=[],
+        status="not_implemented",
+        message="Network-flow extraction is not implemented; no sample connections are returned as evidence.",
     )
 
 
@@ -292,13 +285,15 @@ async def get_case_network_data(case_id: str, db: AsyncSession = Depends(get_db)
 # Agent Pipeline Statuses
 # ==============================================================================
 @router.get("/{case_id}/agents", response_model=AgentsStatusResponse)
-async def get_case_agent_statuses(case_id: str, db: AsyncSession = Depends(get_db)):
+async def get_case_agent_statuses(
+    case_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     """
     Returns persisted status for the eight implemented evidence-analysis agents.
     """
-    case_res = await db.execute(select(Case).where(Case.id == case_id))
-    if not case_res.scalar_one_or_none():
-        raise HTTPException(status_code=404, detail="Case not found")
+    await require_owned_case(db, case_id, current_user)
 
     result = await db.execute(select(AgentStatus).where(AgentStatus.case_id == case_id))
     records = result.scalars().all()

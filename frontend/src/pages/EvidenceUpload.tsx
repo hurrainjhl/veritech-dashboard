@@ -19,14 +19,12 @@ import { useForensics } from '../context/ForensicsContext';
 import { useToast } from '../context/ToastContext';
 import { parseEvidence, parseFolderEvidence } from '../lib/forensics';
 import { readFileAsBinaryBlob } from '../lib/folderReader';
-import { api } from '../services/api';
 import {
   CaseRow,
   EvidenceRow,
   getCase,
   listEvidence,
   uploadAndRegisterEvidence,
-  updateEvidenceStatus,
 } from '../lib/db';
 
 interface PendingUploadItem {
@@ -119,28 +117,22 @@ export function EvidenceUpload() {
         ...prev,
       ]);
       try {
-        // Read actual binary ArrayBuffer/Blob before sending to backend
         const { blob } = await readFileAsBinaryBlob(file);
         const binaryFile = new File([blob], file.name, { type: file.type || 'application/octet-stream' });
-
-        // Attempt upload to FastAPI backend if running (non-blocking if offline)
-        try {
-          await api.uploadBinaryEvidence(effectiveCaseId, binaryFile, true);
-        } catch (backendErr) {
-          console.warn('[EvidenceUpload] Backend upload unavailable, continuing local ingestion:', backendErr);
-        }
-
-        const created = await uploadAndRegisterEvidence({ caseId: effectiveCaseId, userId: user.id, file: binaryFile });
+        const created = await uploadAndRegisterEvidence({
+          caseId: effectiveCaseId,
+          file: binaryFile,
+          autoAnalyze: true,
+        });
+        setEvidenceList((prev) => [created, ...prev.filter((row) => row.id !== created.id)]);
         setPendingUploads((prev) =>
           prev.map((item) => item.tempId === tempId ? { ...item, state: 'parsing' } : item)
         );
         const parsed = await parseEvidence(binaryFile, effectiveCaseId, caseName);
         saveResult(parsed);
         if (parsed.crossCaseAlerts.length > 0) setCrossAlertCount((n) => n + parsed.crossCaseAlerts.length);
-        await updateEvidenceStatus(created.id, effectiveCaseId, 'Analyzed');
-        const analyzed: EvidenceRow = { ...created, status: 'Analyzed', parsed_at: new Date().toISOString() };
         setPendingUploads((prev) => prev.filter((item) => item.tempId !== tempId));
-        setEvidenceList((prev) => [analyzed, ...prev]);
+        await loadCaseAndEvidence();
         dismiss(processingToastId);
         notify(
           `Evidence processed! Found ${parsed.entities.length} entities and ${parsed.crossCaseAlerts.length} alerts.`,
@@ -150,6 +142,7 @@ export function EvidenceUpload() {
           notify('High Priority: Shared entity found in previous investigations!', 'warning');
         }
       } catch (err: unknown) {
+        await loadCaseAndEvidence();
         const message = err instanceof Error ? err.message : `Processing failed for ${file.name}`;
         setPendingUploads((prev) =>
           prev.map((item) => item.tempId === tempId ? { ...item, state: 'error', errorMessage: message } : item)
@@ -179,26 +172,22 @@ export function EvidenceUpload() {
         const { blob } = await readFileAsBinaryBlob(file);
         const binaryFile = new File([blob], file.name, { type: file.type || 'application/octet-stream' });
         binaryFiles.push(binaryFile);
-        try {
-          await api.uploadBinaryEvidence(effectiveCaseId, binaryFile, true);
-        } catch (backendErr) {
-          console.warn('[EvidenceUpload] Backend upload unavailable for', file.name, backendErr);
-        }
-        const r = await uploadAndRegisterEvidence({ caseId: effectiveCaseId, userId: user.id, file: binaryFile });
+        const r = await uploadAndRegisterEvidence({
+          caseId: effectiveCaseId,
+          file: binaryFile,
+          autoAnalyze: true,
+        });
         rows.push(r);
       }
+      setEvidenceList((prev) => [...rows, ...prev]);
       setPendingUploads((prev) =>
         prev.map((item) => item.tempId === tempId ? { ...item, state: 'parsing' } : item)
       );
       const parsed = await parseFolderEvidence(binaryFiles, effectiveCaseId, caseName);
       saveResult(parsed);
       if (parsed.crossCaseAlerts.length > 0) setCrossAlertCount((n) => n + parsed.crossCaseAlerts.length);
-      for (const row of rows) {
-        await updateEvidenceStatus(row.id, effectiveCaseId, 'Analyzed');
-      }
-      const analyzedRows = rows.map((r) => ({ ...r, status: 'Analyzed' as const, parsed_at: new Date().toISOString() }));
       setPendingUploads((prev) => prev.filter((item) => item.tempId !== tempId));
-      setEvidenceList((prev) => [...analyzedRows, ...prev]);
+      await loadCaseAndEvidence();
       dismiss(processingToastId);
       notify(
         `Evidence processed! Found ${parsed.entities.length} entities and ${parsed.crossCaseAlerts.length} alerts.`,
@@ -208,6 +197,7 @@ export function EvidenceUpload() {
         notify('High Priority: Shared entity found in previous investigations!', 'warning');
       }
     } catch (err: unknown) {
+      await loadCaseAndEvidence();
       const message = err instanceof Error ? err.message : 'Folder processing failed';
       setPendingUploads((prev) =>
         prev.map((item) => item.tempId === tempId ? { ...item, state: 'error', errorMessage: message } : item)

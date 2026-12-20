@@ -1,17 +1,35 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from celery.result import AsyncResult
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.celery_app import celery_app
+from app.core.database import get_db
 from app.models.schemas import TaskStatusResponse
+from app.models.sql_models import Case, EvidenceFile, User
+from app.api.deps import get_current_user
 
 router = APIRouter(prefix="/tasks", tags=["Async Task Status"])
 
 
 @router.get("/{task_id}/status", response_model=TaskStatusResponse)
-async def get_task_status(task_id: str):
+async def get_task_status(
+    task_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     """
     Checks the real-time execution status and progress of an asynchronous Celery task.
     Returns: PENDING, STARTED, PROGRESS, SUCCESS, or FAILURE along with percentage and step details.
     """
+    evidence_result = await db.execute(
+        select(EvidenceFile.id).join(Case, EvidenceFile.case_id == Case.id).where(
+            EvidenceFile.task_id == task_id,
+            Case.owner_id == current_user.id,
+        )
+    )
+    if evidence_result.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+
     async_result = AsyncResult(task_id, app=celery_app)
 
     try:

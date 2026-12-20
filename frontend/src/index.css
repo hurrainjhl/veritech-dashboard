@@ -46,7 +46,7 @@
   --color-info: #3b82f6;
 
   --radius: 6px;
-  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 /* ---- Light Theme ---- */

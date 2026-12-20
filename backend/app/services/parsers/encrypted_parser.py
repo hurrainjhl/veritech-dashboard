@@ -1,52 +1,17 @@
-"""
-Encrypted File Parser
-Handles encrypted or unknown binary files using Byte Frequency Distribution (BFD).
-Predicts file type without decrypting by analyzing byte patterns.
-"""
+"""Analyze unknown binary evidence using byte frequencies and entropy only."""
 
 import logging
 import numpy as np
 from pathlib import Path
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any
 from collections import Counter
 
 logger = logging.getLogger(__name__)
 
 
 class EncryptedParser:
-    """
-    Analyzes encrypted or unknown binary files using Byte Frequency Distribution.
-    Can predict file type without decryption by comparing byte patterns.
-    """
-
-    # Known byte frequency signatures for common file types
-    # These are typical entropy and frequency patterns
-    FILE_SIGNATURES = {
-        "encrypted_strong": {
-            "entropy_range": (7.9, 8.0),  # Very high entropy
-            "description": "Strongly encrypted file (AES, TwoFish, etc.)"
-        },
-        "compressed": {
-            "entropy_range": (7.5, 7.9),  # High entropy
-            "description": "Compressed file (ZIP, GZIP, etc.)"
-        },
-        "text": {
-            "entropy_range": (3.0, 5.5),  # Low-medium entropy
-            "description": "Text-based file"
-        },
-        "binary": {
-            "entropy_range": (5.5, 7.5),  # Medium-high entropy
-            "description": "Binary executable or data file"
-        },
-        "image": {
-            "entropy_range": (6.0, 7.8),  # Variable entropy
-            "description": "Image file (JPEG, PNG, etc.)"
-        }
-    }
-
     def __init__(self):
-        """Initialize the encrypted file parser."""
-        logger.info("EncryptedParser initialized")
+        logger.info("Unknown binary parser initialized")
 
     def parse(self, file_path: str, sample_size: int = 1024 * 1024) -> Dict[str, Any]:
         """
@@ -60,8 +25,8 @@ class EncryptedParser:
             Dictionary containing:
                 - entropy: Shannon entropy (0-8 bits)
                 - byte_frequency: Frequency distribution of bytes
-                - predicted_type: Predicted file type based on BFD
-                - is_encrypted: Likely encrypted if entropy > 7.9
+                - entropy_profile: Entropy band, not a file-type prediction
+                - encryption_status: Unconfirmed without cryptographic evidence
                 - statistics: Various statistical measures
         
         Security:
@@ -89,24 +54,36 @@ class EncryptedParser:
             # Calculate Shannon entropy
             entropy = self._calculate_entropy(data)
 
-            # Predict file type
-            predicted_type = self._predict_file_type(entropy, bfd)
-
-            # Detect encryption
-            is_encrypted = entropy > 7.9
+            entropy_profile = self._describe_entropy(entropy)
 
             # Statistical analysis
             statistics = self._calculate_statistics(data, bfd)
+            encryption_indicators = {
+                "high_entropy": entropy >= 7.9,
+                "byte_distribution_looks_random": statistics["is_random"],
+                "interpretation": (
+                    "Statistical indicators only; compression and other high-entropy "
+                    "data can produce similar measurements."
+                ),
+            }
 
             # File metadata
             stat = path.stat()
 
             result = {
-                "file_type": "encrypted" if is_encrypted else "binary",
+                "file_type": "unknown_binary",
                 "entropy": round(entropy, 4),
                 "byte_frequency": bfd,
-                "predicted_type": predicted_type,
-                "is_encrypted": is_encrypted,
+                "entropy_profile": entropy_profile,
+                "predicted_type": {
+                    "type": "unknown",
+                    "description": "Entropy does not identify a file format.",
+                    "confidence": None,
+                },
+                "encryption_indicators": encryption_indicators,
+                "encryption_status": "unconfirmed",
+                "confirmed_encrypted": None,
+                "is_encrypted": None,
                 "statistics": statistics,
                 "metadata": {
                     "file_name": path.name,
@@ -148,7 +125,7 @@ class EncryptedParser:
         Calculate Shannon entropy of the data.
         
         Entropy ranges from 0 (all same byte) to 8 (perfectly random).
-        High entropy (> 7.9) typically indicates encryption or compression.
+        High entropy is consistent with encryption, compression, and other data.
         
         Formula: H = -Σ(p(x) * log2(p(x)))
         """
@@ -168,28 +145,20 @@ class EncryptedParser:
 
         return entropy
 
-    def _predict_file_type(self, entropy: float, bfd: Dict[int, float]) -> Dict[str, Any]:
-        """
-        Predict file type based on entropy and byte frequency distribution.
-        """
-        # Match entropy to known signatures
-        for file_type, signature in self.FILE_SIGNATURES.items():
-            entropy_min, entropy_max = signature["entropy_range"]
-            if entropy_min <= entropy <= entropy_max:
-                return {
-                    "type": file_type,
-                    "confidence": "medium",
-                    "description": signature["description"],
-                    "entropy": entropy
-                }
-
-        # No match
-        return {
-            "type": "unknown",
-            "confidence": "low",
-            "description": "Unknown file type",
-            "entropy": entropy
-        }
+    @staticmethod
+    def _describe_entropy(entropy: float) -> Dict[str, Any]:
+        """Describe measured entropy without inferring file type or encryption."""
+        if entropy >= 7.9:
+            band = "very_high"
+        elif entropy >= 7.5:
+            band = "high"
+        elif entropy >= 5.5:
+            band = "moderate"
+        elif entropy >= 3.0:
+            band = "low_to_moderate"
+        else:
+            band = "low"
+        return {"band": band, "entropy": entropy}
 
     def _calculate_statistics(self, data: bytes, bfd: Dict[int, float]) -> Dict[str, Any]:
         """
@@ -208,15 +177,18 @@ class EncryptedParser:
             "least_common_byte": min(bfd, key=bfd.get) if bfd else None,
         }
 
-        # Chi-square test for randomness
-        # Compare to uniform distribution
+        # Compare all 256 byte counts to the uniform-distribution expectation.
         expected_freq = len(data) / 256
+        byte_counts = Counter(data)
         chi_square = sum(
-            ((count - expected_freq) ** 2) / expected_freq
-            for count in Counter(data).values()
+            ((byte_counts.get(byte_value, 0) - expected_freq) ** 2) / expected_freq
+            for byte_value in range(256)
         )
         statistics["chi_square"] = float(chi_square)
-        statistics["is_random"] = bool(chi_square < 300)  # Threshold for randomness
+        statistics["is_random"] = bool(chi_square < 300)
+        statistics["randomness_interpretation"] = (
+            "Heuristic chi-square threshold only; not evidence that data is encrypted."
+        )
 
         return statistics
 
@@ -295,44 +267,25 @@ class EncryptedParser:
         elif similarity > 0.7 and entropy_diff < 1.0:
             return "Files are similar (possibly related or same type)"
         elif entropy_diff > 2.0:
-            return "Files are very different (likely different types or one is encrypted)"
+            return "Files have substantially different byte-frequency profiles."
         else:
             return "Files have moderate differences"
 
     def detect_encryption_algorithm(self, file_path: str) -> Dict[str, Any]:
-        """
-        Attempt to detect the encryption algorithm used.
-        
-        Note: This is heuristic-based and not guaranteed to be accurate.
-        """
+        """Return statistics without claiming that an algorithm was identified."""
         try:
             result = self.parse(file_path)
             
             if not result["success"]:
                 return result
 
-            entropy = result["entropy"]
-            statistics = result["statistics"]
-
-            # Heuristics for common encryption algorithms
-            if entropy > 7.99 and statistics["is_random"]:
-                algorithm_guess = "AES or other strong symmetric encryption"
-                confidence = "high"
-            elif 7.9 < entropy < 7.99:
-                algorithm_guess = "Moderate encryption or strong compression"
-                confidence = "medium"
-            elif entropy < 7.0:
-                algorithm_guess = "Not encrypted (or weak encryption)"
-                confidence = "high"
-            else:
-                algorithm_guess = "Unknown"
-                confidence = "low"
-
             return {
-                "algorithm_guess": algorithm_guess,
-                "confidence": confidence,
-                "entropy": entropy,
-                "is_encrypted": result["is_encrypted"],
+                "algorithm_guess": None,
+                "status": "not_inferable_from_entropy",
+                "entropy": result["entropy"],
+                "encryption_indicators": result["encryption_indicators"],
+                "encryption_status": "unconfirmed",
+                "confirmed_encrypted": None,
                 "success": True
             }
 

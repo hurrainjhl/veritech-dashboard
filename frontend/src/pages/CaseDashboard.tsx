@@ -10,64 +10,6 @@ import { CaseKnowledgeGraph, mapEntityToNodeType } from '../components/dashboard
 import { CaseAgentStatus } from '../components/dashboard/CaseAgentStatus';
 import { ActiveLearningFeedback } from '../components/dashboard/ActiveLearningFeedback';
 
-const FALLBACK_TIMELINE: UnifiedTimelineEvent[] = [
-  {
-    id: 'ev_001',
-    timestamp: '2026-10-14T02:45:00Z',
-    event_type: 'Device Boot',
-    title: 'iPhone 12 Powered On',
-    description: 'Target iPhone 12 powered on and passcode unlocked.',
-    category: 'device',
-  },
-  {
-    id: 'ev_002',
-    timestamp: '2026-10-14T03:15:00Z',
-    event_type: 'Location Ping',
-    title: 'Warehouse 4B Cell Tower',
-    description: 'Cell tower Sector 3 handshake near Warehouse 4B.',
-    category: 'location',
-  },
-  {
-    id: 'ev_003',
-    timestamp: '2026-10-14T03:22:10Z',
-    event_type: 'Email / Message',
-    title: 'Encrypted Contact Handshake',
-    description: "VoIP & encrypted email initiated to contact 'Specter'.",
-    category: 'email',
-  },
-  {
-    id: 'ev_004',
-    timestamp: '2026-10-14T03:45:00Z',
-    event_type: 'Financial Transfer',
-    title: '0.85 BTC Outbound',
-    description: 'Outbound transaction broadcast to unhosted wallet bc1qxy2k...',
-    category: 'financial',
-  },
-  {
-    id: 'ev_005',
-    timestamp: '2026-10-14T04:10:30Z',
-    event_type: 'Security Alert',
-    title: 'Vault Purge Detected',
-    description: '14 encrypted documents purged from secure vault folder.',
-    category: 'alert',
-  },
-];
-
-const FALLBACK_NODES: Node<{ label: string; entity_type?: string }>[] = [
-  { id: 'Alice', type: 'person', position: { x: 250, y: 120 }, data: { label: 'Alice Vance (Suspect)', entity_type: 'person' } },
-  { id: 'Bob', type: 'person', position: { x: 520, y: 120 }, data: { label: 'Bob Miller (Associate)', entity_type: 'person' } },
-  { id: 'iPhone_12', type: 'device', position: { x: 250, y: 310 }, data: { label: 'iPhone 12 (Seized)', entity_type: 'device' } },
-  { id: 'BTC_Wallet', type: 'transaction', position: { x: 520, y: 310 }, data: { label: '0.85 BTC Transfer', entity_type: 'transaction' } },
-  { id: 'Warehouse_4B', type: 'location', position: { x: 385, y: 440 }, data: { label: 'Warehouse 4B', entity_type: 'location' } },
-];
-
-const FALLBACK_EDGES: Edge[] = [
-  { id: 'e1', source: 'Alice', target: 'iPhone_12', label: 'OWNED', animated: false },
-  { id: 'e2', source: 'Alice', target: 'Bob', label: 'CONTACTED', animated: true },
-  { id: 'e3', source: 'iPhone_12', target: 'Warehouse_4B', label: 'PINGED_AT', animated: false },
-  { id: 'e4', source: 'Alice', target: 'BTC_Wallet', label: 'TRANSFERRED', animated: true },
-];
-
 export function CaseDashboard() {
   const { id: routeCaseId } = useParams<{ id: string }>();
   const { activeCase, setActiveCaseId } = useCases();
@@ -76,9 +18,9 @@ export function CaseDashboard() {
   const caseId = routeCaseId || activeCase?.id || 'offline-default';
   const localResult = getResult(caseId);
 
-  const [timelineEvents, setTimelineEvents] = useState<UnifiedTimelineEvent[]>(FALLBACK_TIMELINE);
-  const [graphNodes, setGraphNodes] = useState<Node<{ label: string; entity_type?: string }>[]>(FALLBACK_NODES);
-  const [graphEdges, setGraphEdges] = useState<Edge[]>(FALLBACK_EDGES);
+  const [timelineEvents, setTimelineEvents] = useState<UnifiedTimelineEvent[]>([]);
+  const [graphNodes, setGraphNodes] = useState<Node<{ label: string; entity_type?: string }>[]>([]);
+  const [graphEdges, setGraphEdges] = useState<Edge[]>([]);
   const [agentStatuses, setAgentStatuses] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
 
@@ -90,7 +32,7 @@ export function CaseDashboard() {
     setLoading(true);
     try {
       const [tlRes, graphRes, agentsRes] = await Promise.allSettled([
-        api.getTimeline(caseId),
+        api.getTimeline<{ events?: UnifiedTimelineEvent[] }>(caseId),
         api.getGraph(caseId),
         api.getAgentStatuses(caseId),
       ]);
@@ -108,7 +50,7 @@ export function CaseDashboard() {
           }))
         );
       } else {
-        setTimelineEvents(FALLBACK_TIMELINE);
+        setTimelineEvents([]);
       }
 
       if (graphRes.status === 'fulfilled' && Array.isArray(graphRes.value?.nodes) && graphRes.value.nodes.length > 0) {
@@ -157,8 +99,8 @@ export function CaseDashboard() {
           }))
         );
       } else {
-        setGraphNodes(FALLBACK_NODES);
-        setGraphEdges(FALLBACK_EDGES);
+        setGraphNodes([]);
+        setGraphEdges([]);
       }
 
       if (agentsRes.status === 'fulfilled' && agentsRes.value?.agents) {

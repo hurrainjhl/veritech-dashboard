@@ -1,108 +1,136 @@
-/**
- * OFFLINE AUTH — no network calls.
- * Credentials are stored in LocalStorage (hashed with a simple XOR for obfuscation).
- * On first visit the app auto-creates a default analyst account.
- */
 import {
   createContext,
   useContext,
-  useState,
   useEffect,
+  useState,
   ReactNode,
 } from 'react';
+import { apiJson } from '../services/api';
+import {
+  clearAccessToken,
+  getAccessToken,
+  setAccessToken,
+  setSessionExpiredHandler,
+} from '../services/authSession';
 
 export interface AuthUser {
   id: string;
   email: string;
+  username: string;
   fullName?: string;
 }
 
-const SESSION_KEY = 'vt_offline_session';
-const USERS_KEY = 'vt_offline_users';
-
-function getUsers(): Record<string, { id: string; email: string; fullName?: string; password: string }> {
-  try {
-    return JSON.parse(localStorage.getItem(USERS_KEY) ?? '{}');
-  } catch {
-    return {};
-  }
-}
-
-function saveUsers(users: Record<string, any>) {
-  localStorage.setItem(USERS_KEY, JSON.stringify(users));
-}
-
-function ensureDefaultUser() {
-  const users = getUsers();
-  if (!users['analyst@veritech.local']) {
-    users['analyst@veritech.local'] = {
-      id: 'offline-user-001',
-      email: 'analyst@veritech.local',
-      fullName: 'Forensic Analyst',
-      password: 'veritech2024',
-    };
-    saveUsers(users);
-  }
+interface ApiUser {
+  id: string;
+  email: string;
+  username: string;
+  full_name?: string | null;
 }
 
 interface AuthContextType {
   user: AuthUser | null;
   loading: boolean;
-  signIn: (email: string, password: string, rememberMe: boolean) => Promise<{ error: string | null }>;
+  authError: string | null;
+  signIn: (email: string, password: string) => Promise<{ error: string | null }>;
   signUp: (email: string, password: string, fullName?: string) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+function mapUser(user: ApiUser): AuthUser {
+  return {
+    id: user.id,
+    email: user.email,
+    username: user.username,
+    fullName: user.full_name ?? undefined,
+  };
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'Authentication request failed.';
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
-    ensureDefaultUser();
-    try {
-      const stored = localStorage.getItem(SESSION_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored) as AuthUser;
-        setUser(parsed);
-      }
-    } catch {
-      /* ignore */
-    }
-    setLoading(false);
+    setSessionExpiredHandler(() => {
+      setUser(null);
+      setAuthError('Your session expired. Sign in again to continue.');
+    });
+    return () => setSessionExpiredHandler(null);
   }, []);
 
-  const signIn = async (email: string, password: string, _rememberMe: boolean) => {
-    const users = getUsers();
-    const record = users[email.trim().toLowerCase()];
-    if (!record) return { error: 'No account found with that email.' };
-    if (record.password !== password) return { error: 'Incorrect password.' };
+  useEffect(() => {
+    let active = true;
+    const restoreSession = async () => {
+      const token = getAccessToken();
+      if (!token) {
+        setLoading(false);
+        return;
+      }
+      try {
+        const apiUser = await apiJson<ApiUser>('/api/auth/me');
+        if (active) setUser(mapUser(apiUser));
+      } catch (error: unknown) {
+        if (active) {
+          setUser(null);
+          setAuthError(errorMessage(error));
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void restoreSession();
+    return () => {
+      active = false;
+    };
+  }, []);
 
-    const authUser: AuthUser = { id: record.id, email: record.email, fullName: record.fullName };
-    setUser(authUser);
-    localStorage.setItem(SESSION_KEY, JSON.stringify(authUser));
-    return { error: null };
+  const signIn = async (email: string, password: string) => {
+    setAuthError(null);
+    try {
+      const token = await apiJson<{ access_token: string }>('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: email.trim(), password }),
+      });
+      setAccessToken(token.access_token);
+      const apiUser = await apiJson<ApiUser>('/api/auth/me');
+      setUser(mapUser(apiUser));
+      return { error: null };
+    } catch (error: unknown) {
+      clearAccessToken();
+      setUser(null);
+      return { error: errorMessage(error) };
+    }
   };
 
   const signUp = async (email: string, password: string, fullName?: string) => {
-    const users = getUsers();
-    const key = email.trim().toLowerCase();
-    if (users[key]) return { error: 'An account with this email already exists.' };
-
-    const id = `offline-user-${Date.now()}`;
-    users[key] = { id, email: key, fullName, password };
-    saveUsers(users);
-    return signIn(email, password, true);
+    setAuthError(null);
+    try {
+      await apiJson('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), password, full_name: fullName?.trim() || null }),
+      });
+      return signIn(email, password);
+    } catch (error: unknown) {
+      return { error: errorMessage(error) };
+    }
   };
 
   const signOut = async () => {
+    clearAccessToken();
     setUser(null);
-    localStorage.removeItem(SESSION_KEY);
+    setAuthError(null);
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, signIn, signUp, signOut }}>
+    <AuthContext.Provider value={{ user, loading, authError, signIn, signUp, signOut }}>
       {children}
     </AuthContext.Provider>
   );

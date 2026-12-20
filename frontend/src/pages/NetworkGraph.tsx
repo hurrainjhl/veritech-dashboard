@@ -186,7 +186,7 @@ export function NetworkGraph() {
     ctx.stroke();
     ctx.shadowBlur = 0;
 
-    ctx.font = node.kind === 'root' ? '600 11px Inter, sans-serif' : node.kind === 'hub' ? '600 10px Inter, sans-serif' : '10px Inter, sans-serif';
+    ctx.font = node.kind === 'root' ? '600 11px system-ui, sans-serif' : node.kind === 'hub' ? '600 10px system-ui, sans-serif' : '10px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.fillStyle = dimmed ? '#475569' : node.kind === 'entity' ? '#e2e8f0' : color;
@@ -208,7 +208,7 @@ export function NetworkGraph() {
 
     ctx.save();
     ctx.globalAlpha = dimmed ? 0.12 : 0.9;
-    ctx.font = `${fontSize}px Inter, sans-serif`;
+    ctx.font = `${fontSize}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const width = ctx.measureText(link.label).width;

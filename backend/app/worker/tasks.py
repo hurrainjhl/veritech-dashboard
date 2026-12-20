@@ -473,9 +473,8 @@ def process_evidence(
             "locations": [],
         }
         aggregated_timeline_events: List[Dict[str, Any]] = []
-        max_threat_score = 0.0
-        threat_levels_order = {"none": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
-        highest_threat_level = "none"
+        communication_indicators: List[Dict[str, Any]] = []
+        communication_assessed = False
 
         for parsed_item in all_parsed_data:
             item_data = parsed_item["parsed_data"]
@@ -510,15 +509,21 @@ def process_evidence(
                                 all_locations_found.append(loc_copy)
 
                         elif agent_name == "communication":
-                            score = float(findings.get("threat_score") or 0.0)
-                            if score > max_threat_score:
-                                max_threat_score = score
-                            lvl = findings.get("threat_level", "none")
-                            if threat_levels_order.get(lvl, 0) > threat_levels_order.get(highest_threat_level, 0):
-                                highest_threat_level = lvl
-                            for st in findings.get("suspicious_text", []):
-                                if st not in suspicious_texts:
-                                    suspicious_texts.append(st)
+                            assessment_status = findings.get("threat_assessment_status")
+                            if assessment_status in {
+                                "review_required",
+                                "no_configured_indicators",
+                            }:
+                                communication_assessed = True
+                            for indicator in findings.get("threat_indicators", []):
+                                if (
+                                    isinstance(indicator, dict)
+                                    and indicator not in communication_indicators
+                                ):
+                                    communication_indicators.append(indicator)
+                                    quote = indicator.get("evidence_quote")
+                                    if isinstance(quote, str) and quote not in suspicious_texts:
+                                        suspicious_texts.append(quote)
 
                         elif agent_name == "timeline":
                             for ev in findings.get("timeline_events", []):
@@ -580,7 +585,10 @@ def process_evidence(
             agent_result = agent_results.get(agent_key)
             if agent_result and agent_result.get("success"):
                 status = "completed"
-                details = f"Processed {len(all_parsed_data)} parsed file(s) with local Ollama"
+                details = (
+                    f"Processed {len(all_parsed_data)} parsed file(s) with configured "
+                    "local analysis"
+                )
             elif agent_result:
                 status = "failed"
                 details = str(agent_result.get("error") or "Local analysis failed")
@@ -597,10 +605,18 @@ def process_evidence(
             "files_parsed": len(all_parsed_data),
             "is_archive": is_zip,
             "suspicious_text_found": suspicious_texts[:10],
+            "threat_indicators": communication_indicators[:50],
+            "threat_assessment_status": (
+                "review_required"
+                if communication_indicators
+                else "no_configured_indicators"
+                if communication_assessed
+                else "not_assessed"
+            ),
             "ip_addresses_found": merged_ips[:20],
             "locations_found": all_locations_found[:20],
-            "threat_score": round(max_threat_score, 3),
-            "threat_level": highest_threat_level,
+            "threat_score": None,
+            "threat_level": "unassessed",
             "entities_found": aggregated_entities,
             "entity_records": all_entity_records[:200],
             "total_text_extracted": sum(len(t) for t in all_text_content),
@@ -734,7 +750,7 @@ def _parse_single_file(file_path: str, category: str) -> Dict[str, Any]:
             parser = EmailParser()
         elif category == "text" or ext in ("txt", "log", "csv", "json", "md", "xml", "html"):
             parser = TextParser()
-        elif category == "encrypted" or ext in ("bin", "encrypted"):
+        elif category in ("binary", "encrypted") or ext in ("bin", "encrypted"):
             parser = EncryptedParser()
         else:
             parser = EncryptedParser()

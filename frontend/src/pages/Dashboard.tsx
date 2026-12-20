@@ -5,9 +5,24 @@ import { api } from '../services/api';
 import { Case, Agent } from '../types';
 import { cn } from '../utils/cn';
 
+function mapStatus(status: string): Case['status'] {
+  const normalized = status.trim().toLowerCase().replace(/\s+/g, '-');
+  if (normalized === 'closed') return 'closed';
+  if (normalized === 'active' || normalized === 'in-progress') return 'in-progress';
+  return 'open';
+}
+
+function mapPriority(priority: string): Case['priority'] {
+  const normalized = priority.trim().toLowerCase();
+  return ['low', 'medium', 'high', 'critical'].includes(normalized)
+    ? normalized as Case['priority']
+    : 'medium';
+}
+
 export function Dashboard() {
   const [cases, setCases] = useState<Case[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Mock agent data
   const agents: Agent[] = [
@@ -24,15 +39,17 @@ export function Dashboard() {
   const fetchCases = async () => {
     try {
       const data = await api.getCases();
-      setCases(data.slice(0, 5));
-    } catch (error) {
-      console.error('Error fetching cases:', error);
-      // Mock data for offline development
-      setCases([
-        { id: '1', title: 'Financial Fraud Case #2024-001', status: 'in-progress', priority: 'high', createdAt: '2024-01-15', assignedTo: 'John Doe' },
-        { id: '2', title: 'Cyber Attack Investigation', status: 'open', priority: 'critical', createdAt: '2024-01-14', assignedTo: 'Jane Smith' },
-        { id: '3', title: 'Data Breach Analysis', status: 'in-progress', priority: 'medium', createdAt: '2024-01-13' },
-      ]);
+      setCases(data.slice(0, 5).map((row) => ({
+        id: row.id,
+        title: row.case_name,
+        status: mapStatus(row.status),
+        priority: mapPriority(row.priority),
+        createdAt: row.created_at,
+        assignedTo: row.investigator,
+      })));
+    } catch (error: unknown) {
+      setLoadError(error instanceof Error ? error.message : 'Unable to load cases.');
+      setCases([]);
     } finally {
       setLoading(false);
     }
@@ -235,7 +252,7 @@ export function Dashboard() {
         ) : cases.length === 0 ? (
           <div className="text-center py-12">
             <FolderOpen className="mx-auto text-muted-foreground mb-3" size={48} />
-            <p className="text-muted-foreground">No cases found</p>
+            <p className="text-muted-foreground">{loadError ?? 'No cases found'}</p>
           </div>
         ) : (
           <div className="space-y-3">

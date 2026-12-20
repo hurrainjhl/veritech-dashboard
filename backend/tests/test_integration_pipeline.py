@@ -58,7 +58,7 @@ It contains important information about the case.
     test_files = [
         (log_file, "text", TextParser),
         (email_file, "email", EmailParser),
-        (encrypted_file, "encrypted", EncryptedParser),
+        (encrypted_file, "binary", EncryptedParser),
     ]
     
     detector = FileDetector()
@@ -118,9 +118,9 @@ It contains important information about the case.
                 sender = parsed_data.get('sender', {})
                 print(f"    Sender: {sender.get('email', 'N/A')}")
                 print(f"    Subject: {parsed_data.get('subject', 'N/A')}")
-            elif detected_category == "encrypted":
+            elif detected_category == "binary":
                 print(f"    Entropy: {parsed_data.get('entropy', 0):.4f}")
-                print(f"    Is Encrypted: {parsed_data.get('is_encrypted', False)}")
+                print(f"    Encryption status: {parsed_data.get('encryption_status')}")
             
             print(f"    [OK] Parsing successful")
         else:

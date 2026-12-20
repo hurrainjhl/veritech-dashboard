@@ -73,9 +73,9 @@ async def login_user(login_data: UserLogin, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=400, detail="Inactive user account")
 
     access_token = create_access_token(
-        subject=user.username,
+        subject=user.id,
         expires_delta=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
-        extra_claims={"role": user.role, "user_id": user.id},
+        extra_claims={"role": user.role},
     )
 
     return Token(
@@ -96,10 +96,13 @@ async def login_oauth2_form(form_data: OAuth2PasswordRequestForm = Depends(), db
 
     if not user or not verify_password(form_data.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Incorrect credentials")
+    if not user.is_active:
+        raise HTTPException(status_code=400, detail="Inactive user account")
 
     access_token = create_access_token(
-        subject=user.username,
+        subject=user.id,
         expires_delta=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
+        extra_claims={"role": user.role},
     )
     return Token(
         access_token=access_token,
