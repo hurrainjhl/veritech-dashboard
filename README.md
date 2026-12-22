@@ -1,4 +1,4 @@
-# VERITECH Investigator Dashboard
+# VERITECH-AI-powered FORENSICS ANALYST Investigator Dashboard
 
 VERITECH is a local digital-forensics dashboard for organizing cases, uploading
 evidence, running parsers and analysis agents, and reviewing evidence-grounded
