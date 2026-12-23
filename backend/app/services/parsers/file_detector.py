@@ -44,6 +44,7 @@ class FileDetector:
         "application/vnd.tcpdump.pcap": ["pcap", "pcapng"],
         "application/x-pcapng": ["pcapng"],
         "application/octet-stream": ["bin", "encrypted"],
+        "application/x-ewf": ["e01", "ex01"],
     }
 
     def __init__(self):
@@ -173,6 +174,8 @@ class FileDetector:
     def _is_supported(self, mime_type: Optional[str], extension: str) -> bool:
         """Check if the file type is supported by VERITECH parsers."""
         ext = (extension or "").lower()
+        if ext in ["e01", "ex01"]:
+            return True
         if not mime_type:
             return ext in [
                 "txt", "log", "csv", "json", "md", "xml", "html",
@@ -220,6 +223,8 @@ class FileDetector:
             "pcapng": "application/x-pcapng",
             "bin": "application/octet-stream",
             "encrypted": "application/octet-stream",
+            "e01": "application/x-ewf",
+            "ex01": "application/x-ewf",
         }
         return extension_map.get(extension.lower())
 
