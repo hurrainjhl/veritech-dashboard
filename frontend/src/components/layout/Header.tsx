@@ -130,7 +130,7 @@ export function Header() {
 
   return (
     <header
-      className="fixed top-0 left-64 right-0 h-14 z-40 flex items-center px-6 gap-4"
+      className="fixed top-0 left-0 right-0 h-14 z-40 flex items-center pl-14 pr-3 gap-3 sm:px-6 lg:left-64"
       style={{
         background: isLight ? '#ffffff' : 'var(--color-surface)',
         borderBottom: `1px solid ${isLight ? '#e5e7eb' : 'var(--color-border-subtle)'}`,
