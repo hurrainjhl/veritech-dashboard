@@ -117,17 +117,35 @@ export function EvidenceUpload() {
         ...prev,
       ]);
       try {
-        const { blob } = await readFileAsBinaryBlob(file);
-        const binaryFile = new File([blob], file.name, { type: file.type || 'application/octet-stream' });
+        const extension = file.name.split('.').pop()?.toLowerCase() || '';
+        const isDiskImage = ['e01', 'ex01', 'dd', 'raw', 'img', '001', 'vhd', 'vhdx', 'vmdk'].includes(extension);
+        if (file.size > 50 * 1024 * 1024 * 1024) {
+          throw new Error('Evidence files must be 50 GB or smaller.');
+        }
+        // Disk images and large files go directly to the backend. Avoid arrayBuffer()
+        // so a 10-50 GB image is not copied into browser memory.
+        const uploadFile = isDiskImage || file.size > 50 * 1024 * 1024
+          ? file
+          : new File([await readFileAsBinaryBlob(file).then(({ blob }) => blob)], file.name, {
+              type: file.type || 'application/octet-stream',
+            });
         const created = await uploadAndRegisterEvidence({
           caseId: effectiveCaseId,
-          file: binaryFile,
+          file: uploadFile,
           autoAnalyze: true,
         });
         setEvidenceList((prev) => [created, ...prev.filter((row) => row.id !== created.id)]);
         setPendingUploads((prev) =>
           prev.map((item) => item.tempId === tempId ? { ...item, state: 'parsing' } : item)
         );
+        if (isDiskImage || file.size > 50 * 1024 * 1024) {
+          setPendingUploads((prev) => prev.filter((item) => item.tempId !== tempId));
+          await loadCaseAndEvidence();
+          dismiss(processingToastId);
+          notify('Evidence uploaded securely. Server-side forensic extraction and analysis have been queued.', 'success');
+          return;
+        }
+        const binaryFile = uploadFile;
         const parsed = await parseEvidence(binaryFile, effectiveCaseId, caseName);
         saveResult(parsed);
         if (parsed.crossCaseAlerts.length > 0) setCrossAlertCount((n) => n + parsed.crossCaseAlerts.length);
