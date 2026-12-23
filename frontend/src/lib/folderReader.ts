@@ -43,8 +43,8 @@ const SKIP_EXTENSIONS = new Set([
   'class','jar','war',
 ]);
 
-/** Maximum individual file size (50 MB) */
-const MAX_FILE_BYTES = 50 * 1024 * 1024;
+/** Maximum individual evidence file size (50 GB); backend enforces the same limit. */
+const MAX_FILE_BYTES = 50 * 1024 * 1024 * 1024;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
