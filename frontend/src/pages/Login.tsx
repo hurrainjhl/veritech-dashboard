@@ -63,7 +63,7 @@ export function Login() {
           <img
             src="/logo.png"
             alt="VERITECH logo"
-            className="h-[160px] w-[160px] object-contain"
+            className="h-[200px] w-[200px] object-contain"
           />
         </div>
 
