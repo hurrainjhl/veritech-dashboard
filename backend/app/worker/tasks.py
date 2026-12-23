@@ -322,14 +322,29 @@ def process_evidence(
         
         # Check if it's a ZIP archive (do NOT treat .docx/.xlsx/.pptx as zip)
         is_office_ext = extension.lower() in {"docx", "xlsx", "xlsm", "pptx"}
-        is_zip = not is_office_ext and (
+        is_e01 = extension.lower() in {"e01", "ex01"} or category == "disk_image"
+        is_zip = not is_office_ext and not is_e01 and (
             category == "archive" or extension.lower() == "zip" or "zip" in str(mime_type).lower()
         )
         files_to_process: List[str] = []
         file_rel_paths: Dict[str, str] = {}
         temp_extract_dir = None
-        
-        if is_zip:
+        disk_image_analysis = None
+
+        if is_e01:
+            temp_extract_dir = tempfile.mkdtemp(prefix="veritech_e01_")
+            from app.services.parsers.e01_disk_image_parser import E01DiskImageParser
+            disk_image_analysis = E01DiskImageParser().extract(file_path, temp_extract_dir)
+            for item in disk_image_analysis.get("extracted_files", []):
+                extracted_path = os.path.abspath(os.path.join(temp_extract_dir, *item["path"].split("/")))
+                if os.path.commonpath([extracted_path, os.path.abspath(temp_extract_dir)]) != os.path.abspath(temp_extract_dir):
+                    raise ValueError("Unsafe E01 extraction path")
+                if os.path.isfile(extracted_path):
+                    files_to_process.append(extracted_path)
+                    file_rel_paths[extracted_path] = item["path"]
+            if not files_to_process:
+                raise ValueError("E01 image produced no extracted files; check segments, partitions and filesystem support.")
+        elif is_zip:
             print(f"[ZIP Extraction] Detected ZIP archive, extracting...")
             self.update_state(
                 state="PROGRESS",
