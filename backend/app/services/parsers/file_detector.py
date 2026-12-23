@@ -150,7 +150,9 @@ class FileDetector:
             mime_type = ""
         ext = (extension or "").lower()
 
-        if ext in ["docx", "xlsx", "xlsm", "pptx"] or "openxmlformats-officedocument" in mime_type:
+        if ext in ["e01", "ex01"]:
+            return "disk_image"
+        elif ext in ["docx", "xlsx", "xlsm", "pptx"] or "openxmlformats-officedocument" in mime_type:
             return "office"
         elif ext in ["jpg", "jpeg", "png", "gif", "bmp", "webp", "tiff", "tif"] or mime_type.startswith("image/"):
             return "image"
