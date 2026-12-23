@@ -27,7 +27,7 @@ export function AnalystNotes() {
     catch (err) { setError(err instanceof Error ? err.message : 'Unable to load case notes.'); }
     finally { setLoading(false); }
   };
-n  useEffect(() => { void loadNotes(); }, [caseId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void loadNotes(); }, [caseId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const saveNote = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
