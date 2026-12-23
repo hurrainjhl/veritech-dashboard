@@ -14,6 +14,7 @@ from app.core.config import settings
 from app.services.file_service import file_service
 from app.services.neo4j_service import neo4j_service
 from app.services.ai_service import ai_service
+from app.services.active_learning_service import active_learning_service
 from app.services.report_service import report_service
 
 logger = logging.getLogger(__name__)
@@ -111,8 +112,16 @@ def run_evidence_analysis(
         # Run async AI extraction inside event loop
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
+        # Apply only prior analyst-reviewed labels as bounded learning context.
+        # The current upload's evidence remains the source of truth; feedback never
+        # creates an entity/finding without a supporting quote in this evidence.
+        learning_examples = active_learning_service.get_examples(case_id, limit=25)
         analysis_data = loop.run_until_complete(
-            ai_service.analyze_evidence_text(raw_text, os.path.basename(file_path))
+            ai_service.analyze_evidence_text(
+                raw_text,
+                os.path.basename(file_path),
+                learning_examples=learning_examples,
+            )
         )
         loop.close()
 
