@@ -5,8 +5,11 @@ import uuid
 import platform
 import aiofiles
 from typing import Tuple
-from fastapi import UploadFile
+from fastapi import UploadFile, HTTPException
 from app.core.config import settings
+
+MAX_EVIDENCE_UPLOAD_BYTES = 50 * 1024 * 1024 * 1024
+UPLOAD_CHUNK_BYTES = 1024 * 1024
 
 
 class FileSecurityService:
@@ -35,10 +38,24 @@ class FileSecurityService:
 
         # Stream write and compute hash simultaneously
         async with aiofiles.open(destination_path, "wb") as out_file:
-            while chunk := await file.read(1024 * 1024):  # 1MB chunks
-                await out_file.write(chunk)
-                sha256.update(chunk)
-                total_size += len(chunk)
+            try:
+                while chunk := await file.read(UPLOAD_CHUNK_BYTES):
+                    total_size += len(chunk)
+                    if total_size > MAX_EVIDENCE_UPLOAD_BYTES:
+                        raise HTTPException(
+                            status_code=413,
+                            detail="Evidence upload exceeds VERITECH's 50 GB per-file limit.",
+                        )
+                    await out_file.write(chunk)
+                    sha256.update(chunk)
+            except Exception:
+                # Never leave a partial upload registered as evidence.
+                try:
+                    os.chmod(destination_path, 0o600)
+                    os.remove(destination_path)
+                except OSError:
+                    pass
+                raise
 
         computed_hash = sha256.hexdigest()
 
