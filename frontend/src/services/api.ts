@@ -142,6 +142,26 @@ export interface GlobalAgentsHealthResponse {
   }>;
 }
 
+export interface CaseNote {
+  id: string;
+  case_id: string;
+  author: string;
+  content: string;
+  created_at: string;
+}
+
+export interface CrossCaseAlert {
+  id: string;
+  alert_type: string;
+  description: string;
+  entity_type: string;
+  entity_value: string;
+  matched_case_ids: string[];
+  severity: string;
+  is_dismissed: boolean;
+  created_at: string;
+}
+
 export interface ApiFeedbackResponse {
   status?: string;
   message?: string;
@@ -193,6 +213,24 @@ export const api = {
 
   getGlobalAgentsStatus: () =>
     apiJson<GlobalAgentsHealthResponse>('/api/agents/status'),
+
+  getCaseNotes: (caseId: string) =>
+    apiJson<CaseNote[]>(`/api/cases/${encodeURIComponent(caseId)}/notes`),
+
+  addCaseNote: (caseId: string, content: string, author: string) =>
+    apiJson<CaseNote>(`/api/cases/${encodeURIComponent(caseId)}/notes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content, author }),
+    }),
+
+  getCrossCaseAlerts: (includeDismissed = false) =>
+    apiJson<CrossCaseAlert[]>(`/api/alerts?include_dismissed=${includeDismissed}`),
+
+  dismissCrossCaseAlert: (alertId: string) =>
+    apiJson<CrossCaseAlert>(`/api/alerts/${encodeURIComponent(alertId)}/dismiss`, {
+      method: 'POST',
+    }),
 
   submitFeedback: (caseId: string, payload: FeedbackPayload) =>
     apiJson<ApiFeedbackResponse>(`/api/cases/${encodeURIComponent(caseId)}/feedback`, {
