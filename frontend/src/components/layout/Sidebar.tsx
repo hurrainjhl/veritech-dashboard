@@ -9,7 +9,6 @@ import {
   MessageSquare,
   Clock,
   Users,
-  Bell,
   ChevronDown,
   HardDrive,
   LogOut,
@@ -63,7 +62,6 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
     { path: eventLogPath, matchPrefix: '/timeline',     icon: FileText, label: 'Event Log' },
     { path: chatPath,     icon: MessageSquare,           label: 'Ask VERITECH' },
     { path: activeCase ? `/cases/${activeCase.id}/notes` : '/notes', icon: NotebookPen, label: 'Analyst Notes' },
-    { path: '/cross-case-intelligence', icon: Bell, label: 'Alerts' },
   ];
 
   const themes = [
