@@ -20,6 +20,8 @@ import { CaseDashboard } from './pages/CaseDashboard';
 import { Analytics } from './pages/Analytics';
 import { Settings } from './pages/Settings';
 import { Reports } from './pages/Reports';
+import { AnalystNotes } from './pages/AnalystNotes';
+import { CrossCaseIntelligence } from './pages/CrossCaseIntelligence';
 
 const KnowledgeGraph = lazy(() =>
   import('./pages/KnowledgeGraph').then((module) => ({ default: module.KnowledgeGraph })),
@@ -96,6 +98,9 @@ function AppRoutes() {
                     <Route path="/analytics" element={<Analytics />} />
                     <Route path="/settings" element={<Settings />} />
                     <Route path="/reports" element={<Reports />} />
+                    <Route path="/cross-case-intelligence" element={<CrossCaseIntelligence />} />
+                    <Route path="/cases/:id/notes" element={<AnalystNotes />} />
+                    <Route path="/notes" element={<AnalystNotes />} />
                     <Route path="/cases/:id" element={<CaseDashboard />} />
                     <Route path="/evidence" element={<EvidenceUpload />} />
                     <Route path="/graphs" element={<Suspense fallback={<GraphLoading />}><GraphsHub /></Suspense>} />
