@@ -1,4 +1,6 @@
-import { ReactNode } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { Menu, X } from 'lucide-react';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { useForensics } from '../../context/ForensicsContext';
@@ -8,14 +10,19 @@ interface LayoutProps {
 }
 
 export function Layout({ children }: LayoutProps) {
+  const location = useLocation();
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  useEffect(() => setMobileNavOpen(false), [location.pathname]);
   const { workspaceLoading, workspaceError, retryWorkspaceSync } = useForensics();
 
   return (
     <div className="min-h-screen" style={{ background: 'var(--color-background)' }}>
-      <Sidebar />
+      <Sidebar mobileOpen={mobileNavOpen} onNavigate={() => setMobileNavOpen(false)} />
+      {mobileNavOpen && <button type="button" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)} className="fixed inset-0 z-[55] bg-black/55 lg:hidden" />}
+      <button type="button" aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen((open) => !open)} className="fixed left-3 top-3 z-[70] inline-flex h-8 w-8 items-center justify-center rounded-md border lg:hidden" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)', color: 'var(--color-foreground)' }}>{mobileNavOpen ? <X size={17}/> : <Menu size={17}/>}</button>
       <Header />
       {/* ml-64 = sidebar width, mt-14 = header height */}
-      <main className="ml-64 mt-14 p-6 min-h-[calc(100vh-3.5rem)] animate-fadein">
+      <main className="ml-0 mt-14 min-h-[calc(100vh-3.5rem)] p-4 animate-fadein lg:ml-64 lg:p-6">
         <div className="max-w-[1600px] mx-auto">
           {workspaceLoading && (
             <div className="mb-4 rounded-lg border border-blue-500/30 bg-blue-500/10 px-4 py-3 text-sm text-blue-200" role="status">
