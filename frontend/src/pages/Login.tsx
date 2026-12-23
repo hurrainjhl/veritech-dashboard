@@ -55,19 +55,19 @@ export function Login() {
 
   return (
     <main
-      className="flex min-h-screen flex-col items-center justify-center px-5 py-10"
+      className="flex min-h-screen flex-col items-center justify-center px-5 py-6"
       style={{ background: 'var(--color-background)', color: 'var(--color-foreground)' }}
     >
-      <section className="w-full max-w-[340px]">
-        <div className="mb-5 flex justify-center">
+      <section className="w-full max-w-[400px]">
+        <div className="mb-3 flex justify-center">
           <img
             src="/logo.png"
             alt="VERITECH logo"
-            className="h-[200px] w-[200px] object-contain"
+            className="h-[250px] w-[250px] object-contain"
           />
         </div>
 
-        <h1 className="mb-7 text-center text-[25px] font-semibold tracking-tight"
+        <h1 className="mb-5 text-center text-[25px] font-semibold tracking-tight"
           style={{ color: 'var(--color-foreground)' }}>
           {mode === 'login' ? 'Welcome to VERITECH' : 'Create your VERITECH account'}
         </h1>
@@ -157,7 +157,7 @@ export function Login() {
           </button>
         </div>
 
-        <div className="mt-8 flex items-center justify-center gap-2 border-t pt-5"
+        <div className="mt-6 flex items-center justify-center gap-2 border-t pt-4"
           style={{ borderColor: 'var(--color-border)' }}>
           <span className="mr-1 text-xs" style={{ color: 'var(--color-muted-fg)' }}>Appearance</span>
           {(['light', 'dark', 'cyber'] as const).map((appearance) => (
@@ -178,7 +178,7 @@ export function Login() {
           ))}
         </div>
 
-        <p className="mt-5 text-center text-[11px]" style={{ color: 'var(--color-muted-fg)' }}>
+        <p className="mt-3 text-center text-[11px]" style={{ color: 'var(--color-muted-fg)' }}>
           VERITECH · AI-Powered Forensics Analyst
         </p>
       </section>
