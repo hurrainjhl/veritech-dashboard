@@ -634,6 +634,32 @@ def process_evidence(
         parsed_data_dir = os.path.join(settings.EVIDENCE_STORAGE_DIR, "parsed")
         os.makedirs(parsed_data_dir, exist_ok=True)
         
+        # Preserve E01 extracted derivatives in case-scoped evidence storage.
+        # The finally block only removes temporary directories; this atomic move
+        # transfers ownership to the persistent evidence vault before cleanup.
+        if is_e01 and temp_extract_dir and disk_image_analysis:
+            persistent_root = os.path.join(
+                settings.EVIDENCE_STORAGE_DIR, str(case_id), "extracted", str(evidence_id)
+            )
+            os.makedirs(os.path.dirname(persistent_root), exist_ok=True)
+            if os.path.exists(persistent_root):
+                raise FileExistsError("Existing extraction directory will not be overwritten: " + persistent_root)
+            manifest = {
+                "evidence_id": evidence_id,
+                "case_id": case_id,
+                "original_file": os.path.basename(file_path),
+                "original_sha256": sha256_hash,
+                "extraction": disk_image_analysis,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "source_image_modified": False,
+            }
+            with open(os.path.join(temp_extract_dir, "extraction_manifest.json"), "w", encoding="utf-8") as manifest_file:
+                json.dump(manifest, manifest_file, indent=2, ensure_ascii=False, default=str)
+            os.replace(temp_extract_dir, persistent_root)
+            temp_extract_dir = None
+            disk_image_analysis["persistent_storage_dir"] = persistent_root
+            disk_image_analysis["manifest_path"] = os.path.join(persistent_root, "extraction_manifest.json")
+
         # Save complete parsed JSON
         parsed_file_path = os.path.join(parsed_data_dir, f"{evidence_id}_parsed.json")
         
@@ -642,6 +668,8 @@ def process_evidence(
             "case_id": case_id,
             "original_file": os.path.basename(file_path),
             "is_archive": is_zip,
+            "is_disk_image": is_e01,
+            "disk_image_extraction": disk_image_analysis,
             "files_processed": len(files_to_process),
             "file_category": category,
             "mime_type": mime_type,
@@ -682,6 +710,8 @@ def process_evidence(
             "evidence_id": evidence_id,
             "files_processed": len(files_to_process),
             "is_archive": is_zip,
+            "is_disk_image": is_e01,
+            "disk_image_extraction": disk_image_analysis,
             "parsed_file_path": parsed_file_path,
             "summary_file_path": summary_file_path,
             "summary": summary,
