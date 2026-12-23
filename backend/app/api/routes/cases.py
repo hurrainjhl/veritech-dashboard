@@ -496,42 +496,22 @@ async def submit_active_learning_feedback(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """
-    Records Active Learning feedback from the investigator to confirm or correct
-    an extracted entity name/type.
-    """
+    """Persist analyst-reviewed labels for future evidence analysis."""
     await require_owned_case(db, case_id, current_user)
-    parsed_dir = os.path.join(settings.EVIDENCE_STORAGE_DIR, "parsed")
-    os.makedirs(parsed_dir, exist_ok=True)
-    feedback_file = os.path.join(parsed_dir, f"{case_id}_feedback.json")
+    from app.services.active_learning_service import active_learning_service
 
-    existing: list = []
-    if os.path.exists(feedback_file):
-        try:
-            with open(feedback_file, "r", encoding="utf-8") as f:
-                loaded = json.load(f)
-        except (OSError, json.JSONDecodeError) as exc:
-            logger.exception("Could not read feedback records for case %s", case_id)
-            raise HTTPException(status_code=500, detail="Unable to read existing feedback data") from exc
-        if not isinstance(loaded, list):
-            raise HTTPException(status_code=500, detail="Stored feedback has an invalid format")
-        existing = loaded
-
-    entry = {
-        "case_id": case_id,
-        "author": current_user.username,
-        "entity_type": feedback.entity_type,
-        "entity_name": feedback.entity_name,
-        "correct_name": feedback.correct_name,
-        "action": feedback.action,
-    }
-    existing.append(entry)
     try:
-        with open(feedback_file, "w", encoding="utf-8") as f:
-            json.dump(existing, f, indent=2, ensure_ascii=False)
-    except OSError as exc:
-        logger.exception("Could not write feedback records for case %s", case_id)
-        raise HTTPException(status_code=500, detail="Unable to save feedback data") from exc
+        entry = active_learning_service.record_feedback(
+            case_id=case_id,
+            author=current_user.username,
+            entity_type=feedback.entity_type,
+            entity_name=feedback.entity_name,
+            correct_name=feedback.correct_name,
+            action=feedback.action,
+        )
+    except (OSError, ValueError) as exc:
+        logger.exception("Could not record active-learning feedback for case %s", case_id)
+        raise HTTPException(status_code=500, detail="Unable to persist analyst feedback") from exc
 
     action_label = "confirmed" if feedback.action == "confirm" else "corrected"
     return FeedbackResponse(
@@ -541,7 +521,7 @@ async def submit_active_learning_feedback(
         entity_name=feedback.entity_name,
         correct_name=feedback.correct_name,
         action=feedback.action,
-        message=f"Entity '{feedback.entity_name}' ({feedback.entity_type}) {action_label} for active learning.",
+        message=f"Feedback {action_label} and queued as a reviewed learning example for future analysis.",
     )
 
 
