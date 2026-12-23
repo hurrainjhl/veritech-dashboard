@@ -9,16 +9,16 @@ materializing hundreds of gigabytes on the analysis host.
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
-import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_MAX_FILES = 50000
-DEFAULT_MAX_EXTRACTED_BYTES = 10 * 1024 * 1024 * 1024
+DEFAULT_MAX_FILES = int(os.getenv("VERITECH_E01_MAX_FILES", "5000"))
+DEFAULT_MAX_EXTRACTED_BYTES = int(os.getenv("VERITECH_E01_MAX_EXTRACTED_BYTES", str(2 * 1024 * 1024 * 1024)))
 READ_CHUNK_SIZE = 1024 * 1024
 
 
@@ -178,6 +178,7 @@ class E01DiskImageParser:
                         os.makedirs(os.path.dirname(destination), exist_ok=True)
                         file_obj = fs.open(inode=meta.addr)
                         written = 0
+                        file_hash = hashlib.sha256()
                         with open(destination, "xb") as output:
                             while written < bytes_to_copy:
                                 chunk_size = min(READ_CHUNK_SIZE, bytes_to_copy - written)
@@ -185,8 +186,13 @@ class E01DiskImageParser:
                                 if not chunk:
                                     break
                                 output.write(chunk)
+                                file_hash.update(chunk)
                                 written += len(chunk)
                         total_bytes += written
+                        try:
+                            os.chmod(destination, 0o444)
+                        except OSError:
+                            logger.warning("Could not mark extracted derivative read-only: %s", destination)
                         extracted_files.append({
                             "path": os.path.relpath(destination, output_dir).replace("\\", "/"),
                             "original_path": entry_path,
@@ -194,6 +200,7 @@ class E01DiskImageParser:
                             "inode": int(meta.addr),
                             "size_bytes": file_size,
                             "extracted_bytes": written,
+                            "sha256": file_hash.hexdigest(),
                             "complete": written == file_size,
                             "mtime": int(meta.mtime) if meta.mtime else None,
                             "ctime": int(meta.ctime) if meta.ctime else None,
