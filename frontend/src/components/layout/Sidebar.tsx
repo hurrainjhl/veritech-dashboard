@@ -14,6 +14,8 @@ import {
   HardDrive,
   LogOut,
   BarChart3,
+  NotebookPen,
+  GitBranch,
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
@@ -51,13 +53,15 @@ export function Sidebar() {
     { path: graphPath, matchPrefix: '/graphs', icon: Network, label: 'Graphs' },
     { path: '/reports', icon: FileText, label: 'Reports' },
     { path: '/analytics', icon: BarChart3, label: 'Analytics' },
+    { path: '/cross-case-intelligence', icon: GitBranch, label: 'Cross-Case Intelligence' },
   ];
 
   const caseToolsNav = [
     { path: timelinePath, matchPrefix: 'case-timeline', icon: Clock, label: 'Case Timeline' },
     { path: eventLogPath, matchPrefix: '/timeline',     icon: FileText, label: 'Event Log' },
     { path: chatPath,     icon: MessageSquare,           label: 'Ask VERITECH' },
-    { path: '/cases',     icon: Bell,                    label: 'Alerts' },
+    { path: activeCase ? `/cases/${activeCase.id}/notes` : '/notes', icon: NotebookPen, label: 'Analyst Notes' },
+    { path: '/cross-case-intelligence', icon: Bell, label: 'Alerts' },
   ];
 
   const themes = [
