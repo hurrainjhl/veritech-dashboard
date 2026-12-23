@@ -1,4 +1,5 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { FileText, Loader2, Plus, RefreshCw } from 'lucide-react';
 import { useCases } from '../context/CaseContext';
