@@ -22,7 +22,9 @@ import { useAuth } from '../../context/AuthContext';
 import { useCases } from '../../context/CaseContext';
 import { BrandLogo } from '../common/BrandLogo';
 
-export function Sidebar() {
+interface SidebarProps { mobileOpen?: boolean; onNavigate?: () => void; }
+
+export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const { theme, setTheme } = useTheme();
@@ -79,7 +81,7 @@ export function Sidebar() {
 
   return (
     <aside
-      className="fixed left-0 top-0 h-screen w-64 flex flex-col z-50 overflow-y-auto"
+      className={`fixed left-0 top-0 h-screen w-64 flex flex-col z-[60] overflow-y-auto transition-transform duration-200 lg:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}
       style={{
         background: isLight ? '#ffffff' : 'var(--color-surface)',
         borderRight: `1px solid ${isLight ? '#e5e7eb' : 'var(--color-border-subtle)'}`,
@@ -176,6 +178,7 @@ export function Sidebar() {
               <Link
                 key={item.label}
                 to={item.path}
+                onClick={onNavigate}
                 className="flex items-center justify-between px-3 py-2 rounded-lg text-sm transition-all"
                 style={{
                   background: active ? 'var(--color-gold-dim)' : 'transparent',
@@ -224,6 +227,7 @@ export function Sidebar() {
               <Link
                 key={item.label}
                 to={item.path}
+                onClick={onNavigate}
                 className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-all"
                 style={{
                   background: active ? 'var(--color-gold-dim)' : 'transparent',
@@ -272,6 +276,7 @@ export function Sidebar() {
       <div className="px-3 pb-2">
         <Link
           to="/settings"
+          onClick={onNavigate}
           className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition"
           style={{ color: '#6b7280' }}
         >
