@@ -96,10 +96,11 @@ class FinancialAnalysisService:
         robust_z_threshold: float = 3.5,
         minimum_counterparties: int = 3,
     ) -> Dict[str, Any]:
+        transaction_rows = list(transactions or [])
         normalized: List[Dict[str, Any]] = []
         warnings: List[Dict[str, Any]] = []
 
-        for index, raw in enumerate(transactions or []):
+        for index, raw in enumerate(transaction_rows):
             if not isinstance(raw, dict):
                 warnings.append({"index": index, "reason": "transaction_not_an_object"})
                 continue
@@ -271,7 +272,7 @@ class FinancialAnalysisService:
 
         return {
             "analysis_method": "deterministic_transaction_rules_and_robust_statistics",
-            "transactions_received": len(list(transactions or [])) if not isinstance(transactions, list) else len(transactions),
+            "transactions_received": len(transaction_rows),
             "transactions_normalized": len(normalized),
             "transactions": normalized,
             "normalization_warnings": warnings,
