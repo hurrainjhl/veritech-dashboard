@@ -166,7 +166,7 @@ class CommunicationAgent(BaseAgent):
                 value = body.get(key)
                 if isinstance(value, str) and value:
                     parts.append(value)
-        for key in ("text", "content"):
+        for key in ("text", "content", "message", "messages", "chat_messages", "conversation"):
             value = parsed_data.get(key)
             if isinstance(value, str) and value:
                 parts.append(value)
