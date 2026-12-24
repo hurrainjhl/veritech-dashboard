@@ -192,8 +192,8 @@ class CommunicationAgent(BaseAgent):
         if any(parsed_data.get(field) for field in communication_fields):
             return True
         return bool(re.search(
-            r"(?im)^\\s*(?:from|to|subject|sender|recipient|message|sms|"
-            r"whatsapp|telegram|signal)\\s*[:>-]",
+            r"(?im)^\s*(?:from|to|subject|sender|recipient|message|sms|"
+            r"whatsapp|telegram|signal)\s*[:>-]",
             evidence_text,
         ))
 
