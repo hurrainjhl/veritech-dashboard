@@ -31,7 +31,11 @@ export interface EvidenceRow {
   storage_key: string;
   storage_url: string;
   sha256_hash: string | null;
-  status: 'Pending' | 'Processing' | 'Analyzed' | 'Failed';
+  status: 'Pending' | 'Processing' | 'Analyzed' | 'Failed' | 'Unsupported' | 'Corrupt' | 'Type mismatch' | 'Unknown';
+  validation_status: string | null;
+  detected_format: string | null;
+  identification_basis: string | null;
+  validation_details: string | null;
   parsed_at: string | null;
   created_at: string;
   updated_at: string;
@@ -61,6 +65,10 @@ interface ApiEvidence {
   mime_type: string | null;
   sha256_hash: string;
   analysis_status: string;
+  validation_status?: string | null;
+  detected_format?: string | null;
+  identification_basis?: string | null;
+  validation_details?: string | null;
   uploaded_at: string;
 }
 
@@ -72,14 +80,24 @@ function mapCase(row: ApiCase): CaseRow {
 }
 
 function mapEvidence(row: ApiEvidence): EvidenceRow {
+  const lifecycleStatus = row.analysis_status?.toLowerCase();
+  const validationStatus = row.validation_status?.toLowerCase();
   const status: EvidenceRow['status'] =
-    row.analysis_status === 'completed'
+    lifecycleStatus === 'completed' || lifecycleStatus === 'parsed'
       ? 'Analyzed'
-      : row.analysis_status === 'failed'
+      : lifecycleStatus === 'failed'
         ? 'Failed'
-        : row.analysis_status === 'analyzing'
+        : lifecycleStatus === 'analyzing' || lifecycleStatus === 'processing' || lifecycleStatus === 'queued'
           ? 'Processing'
-          : 'Pending';
+          : validationStatus === 'unsupported' || lifecycleStatus === 'unsupported'
+            ? 'Unsupported'
+            : validationStatus === 'corrupt' || lifecycleStatus === 'corrupt'
+              ? 'Corrupt'
+              : validationStatus === 'type_mismatch' || lifecycleStatus === 'type_mismatch'
+                ? 'Type mismatch'
+                : validationStatus === 'unknown' || lifecycleStatus === 'unknown'
+                  ? 'Unknown'
+                  : 'Pending';
   return {
     id: row.id,
     case_id: row.case_id,
@@ -90,6 +108,10 @@ function mapEvidence(row: ApiEvidence): EvidenceRow {
     storage_url: '',
     sha256_hash: row.sha256_hash,
     status,
+    validation_status: row.validation_status ?? null,
+    detected_format: row.detected_format ?? null,
+    identification_basis: row.identification_basis ?? null,
+    validation_details: row.validation_details ?? null,
     parsed_at: status === 'Analyzed' ? row.uploaded_at : null,
     created_at: row.uploaded_at,
     updated_at: row.uploaded_at,
