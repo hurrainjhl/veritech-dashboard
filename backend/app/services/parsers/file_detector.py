@@ -195,6 +195,13 @@ class FileDetector:
     def _signature_from_bytes(self, data: bytes) -> Optional[Tuple[str, str, str]]:
         for signature, mime, fmt, category in self.SIGNATURES:
             if data.startswith(signature):
+                # BMP's two-byte marker is too weak by itself; validate the DIB header.
+                if fmt == "bmp":
+                    if len(data) < 26:
+                        return None
+                    dib_header_size = int.from_bytes(data[14:18], "little")
+                    if dib_header_size not in (12, 40, 52, 56, 108, 124):
+                        return None
                 # A bare/truncated magic prefix is not sufficient for these formats.
                 if fmt == "png" and len(data) < 24:
                     return None
