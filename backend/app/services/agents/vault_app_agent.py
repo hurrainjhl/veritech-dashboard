@@ -1,4 +1,5 @@
 import logging
+import re
 from typing import Any, Dict
 from .base_agent import BaseAgent
 from app.services.ml_model_service import ml_model_service
@@ -17,6 +18,23 @@ class VaultAppAgent(BaseAgent):
             if not self._validate_input(parsed_data):
                 return self._create_response(None, 0.0, "Invalid input")
             
+            evidence_text = self._serialize_evidence(parsed_data)
+            vault_signal = re.search(
+                r"\b(?:vault|hidden\s+(?:photos?|files?|folder)|private\s+(?:photos?|folder)|"
+                r"secret\s+folder|calculator\s+vault|gallery\s+lock|app\s+lock|"
+                r"hide\s+(?:photos?|files?))\b|com\.[a-z0-9_.-]*vault",
+                evidence_text,
+                re.IGNORECASE,
+            )
+            if not vault_signal:
+                return self._create_response({
+                    "applicable": False,
+                    "app_data_found": False,
+                    "indicators": [],
+                    "analysis_scope": "No explicit vault-app indicator was present in parser output.",
+                    "random_forest": self._random_forest_status(),
+                }, confidence=1.0)
+
             model_data = self._generate_json(
                 task=(
                     "Identify explicit references to vault applications or vault-app "
