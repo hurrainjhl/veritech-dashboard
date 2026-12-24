@@ -7,6 +7,9 @@ from app.services.location_analysis_service import location_analysis_service, ha
 from app.services.financial_analysis_service import financial_analysis_service
 from app.services.parsers.transaction_extractor import extract_transaction_rows, extract_json_transactions
 from app.services.parsers.office_parser import OfficeParser
+from app.services.parsers.image_parser import ImageParser
+from app.services.parsers.text_parser import TextParser
+from app.services.agents.location_agent import LocationAgent
 from app.services.agents.financial_agent import FinancialAgent
 
 
@@ -34,6 +37,52 @@ class LocationAnalysisServiceTests(unittest.TestCase):
         self.assertEqual(result["observations_received"], 1)
         self.assertEqual(result["valid_observations"], 1)
         self.assertTrue(result["observations"][0]["timestamp"].endswith("+00:00"))
+
+    def test_image_parser_extracts_exif_gps_and_raw_timestamp_fields(self):
+        parser = ImageParser()
+        gps = parser._extract_gps({
+            "GPSInfo": {
+                1: "N",
+                2: ((33, 1), (41, 1), (0, 1)),
+                3: "E",
+                4: ((73, 1), (2, 1), (0, 1)),
+                7: ((12, 1), (30, 1), (0, 1)),
+                29: "2026:01:01",
+            }
+        })
+        self.assertIsNotNone(gps)
+        self.assertAlmostEqual(gps["latitude"], 33 + 41 / 60, places=5)
+        self.assertAlmostEqual(gps["longitude"], 73 + 2 / 60, places=5)
+        self.assertEqual(gps["datestamp"], "2026:01:01")
+        self.assertEqual(gps["timestamp"], ((12, 1), (30, 1), (0, 1)))
+        self.assertIn("GPSLatitude", gps["raw"])
+
+    def test_location_agent_consumes_image_parser_gps_schema(self):
+        agent = LocationAgent()
+        agent._generate_json = Mock(return_value={"locations": []})
+        response = agent.analyze({
+            "success": True,
+            "gps": {
+                "latitude": 33.6844,
+                "longitude": 73.0479,
+                "timestamp": ((12, 1), (30, 1), (0, 1)),
+                "datestamp": "2026:01:01",
+                "raw": {
+                    "GPSLatitude": ((33, 1), (41, 1), (0, 1)),
+                    "GPSLatitudeRef": "N",
+                    "GPSLongitude": ((73, 1), (2, 1), (0, 1)),
+                    "GPSLongitudeRef": "E",
+                },
+                "location_string": "33.684400, 73.047900",
+            },
+            "exif": {},
+            "timestamps": {},
+            "metadata": {"file_name": "gps.jpg"},
+        }, "image")
+        self.assertTrue(response["success"])
+        self.assertTrue(response["findings"]["has_gps"])
+        self.assertEqual(response["findings"]["geospatial_analysis"]["valid_observations"], 1)
+        agent._generate_json.assert_called_once()
 
     def test_raw_exif_coordinates_are_compared_to_normalized_coordinates(self):
         result = location_analysis_service.analyze_observations([{
@@ -114,6 +163,28 @@ class FinancialAnalysisServiceTests(unittest.TestCase):
         })
         self.assertEqual(len(json_transactions), 2)
         self.assertIn('"amount": "100 USD"', json_transactions[0]["evidence_quote"])
+
+    def test_text_parser_reads_csv_and_json_transaction_records(self):
+        with tempfile.TemporaryDirectory() as directory:
+            csv_path = Path(directory) / "transactions.csv"
+            csv_path.write_text(
+                "Date,Amount,Currency,From Account,To Account\\n"
+                "2026-01-01,1500,PKR,A-001,B-001\\n",
+                encoding="utf-8",
+            )
+            json_path = Path(directory) / "transactions.json"
+            json_path.write_text(
+                '{"transactions":[{"date":"2026-01-02","amount":"2500","currency":"PKR","sender_account":"A-002","receiver_account":"B-002"}]}',
+                encoding="utf-8",
+            )
+            csv_result = TextParser().parse(str(csv_path))
+            json_result = TextParser().parse(str(json_path))
+        self.assertTrue(csv_result["success"])
+        self.assertTrue(json_result["success"])
+        self.assertEqual(len(csv_result["transactions"]), 1)
+        self.assertEqual(csv_result["transactions"][0]["source_row"], 2)
+        self.assertEqual(len(json_result["transactions"]), 1)
+        self.assertEqual(json_result["transactions"][0]["sender_account"], "A-002")
 
     def test_cycle_detection(self):
         rows = [
