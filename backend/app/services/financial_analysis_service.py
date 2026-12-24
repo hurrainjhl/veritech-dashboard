@@ -13,7 +13,7 @@ from statistics import median
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 
-_AMOUNT_PATTERN = re.compile(r"[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?")
+_AMOUNT_PATTERN = re.compile(r"[-+]?(?:\d[\d.,]*\d|\d)")
 _SYMBOL_CURRENCIES = {"$": "USD", "€": "EUR", "£": "GBP", "₨": "PKR", "₹": "INR"}
 
 
@@ -50,8 +50,19 @@ def _parse_amount(value: Any) -> Optional[Decimal]:
     match = _AMOUNT_PATTERN.search(compact)
     if not match:
         return None
+    token = match.group(0)
+    comma, dot = token.rfind(","), token.rfind(".")
+    if comma >= 0 and dot >= 0:
+        decimal_separator = "," if comma > dot else "."
+        grouping_separator = "." if decimal_separator == "," else ","
+        token = token.replace(grouping_separator, "")
+        if decimal_separator == ",":
+            token = token.replace(",", ".")
+    elif comma >= 0:
+        digits_after = len(token) - comma - 1
+        token = token.replace(",", ".") if digits_after in (1, 2) else token.replace(",", "")
     try:
-        amount = Decimal(match.group(0).replace(",", ""))
+        amount = Decimal(token)
         # Parentheses are a common accounting convention for negative values.
         if compact.startswith("(") and compact.endswith(")"):
             amount = -abs(amount)
