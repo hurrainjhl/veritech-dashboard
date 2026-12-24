@@ -139,7 +139,14 @@ class FileDetector:
             signature = self._identify_text(sample)
 
         if signature is None:
-            # A .bin name or high-entropy sample is not sufficient to establish a format.
+            # A known-format extension with incompatible bytes is a mismatch, not a
+            # reason to trust the filename. Generic .bin names remain unknown.
+            if extension in self.EXTENSION_FORMATS and extension not in ("bin", "encrypted"):
+                return self._result(
+                    file_name, file_size, extension, magic_mime, None, "unknown", False,
+                    "type_mismatch", "extension_without_matching_content",
+                    f"Filename extension .{extension} claims a known format, but the content did not validate as that format.",
+                )
             return self._result(
                 file_name, file_size, extension, magic_mime, None, "unknown", False,
                 "unknown", "no_validated_signature",
