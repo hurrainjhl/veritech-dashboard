@@ -90,6 +90,12 @@ def _account(value: Any) -> Optional[str]:
     return value.strip()[:200]
 
 
+def _timestamp_sort_key(value: datetime) -> Tuple[int, float]:
+    if value.tzinfo is not None:
+        return (0, value.astimezone(timezone.utc).timestamp())
+    return (1, value.timestamp())
+
+
 def _seconds_between(left: datetime, right: datetime) -> Optional[float]:
     if (left.tzinfo is None) != (right.tzinfo is None):
         return None
@@ -212,7 +218,7 @@ class FinancialAnalysisService:
                 counterparties[receiver].add(sender)
 
         for (sender, currency), entries in by_sender.items():
-            entries.sort(key=lambda item: item[0].isoformat())
+            entries.sort(key=lambda item: _timestamp_sort_key(item[0]))
             for start in range(len(entries)):
                 window = [idx for stamp, idx in entries[start:]
                           if _seconds_between(stamp, entries[start][0]) is not None
@@ -225,7 +231,7 @@ class FinancialAnalysisService:
                     break
 
         for (sender, currency, amount), entries in repeated.items():
-            entries.sort(key=lambda item: item[0].isoformat())
+            entries.sort(key=lambda item: _timestamp_sort_key(item[0]))
             for start in range(len(entries)):
                 window = [idx for stamp, idx in entries[start:]
                           if _seconds_between(stamp, entries[start][0]) is not None
