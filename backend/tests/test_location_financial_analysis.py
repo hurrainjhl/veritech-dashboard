@@ -101,6 +101,27 @@ class FinancialAnalysisServiceTests(unittest.TestCase):
         result = financial_analysis_service.analyze_transactions(rows)
         self.assertIn("circular_transfer_path", {item["pattern"] for item in result["alerts"]})
 
+    def test_locale_amounts_and_debit_credit_direction(self):
+        result = financial_analysis_service.analyze_transactions([
+            {"amount": "1.234,56", "currency": "EUR", "sender_account": "A"},
+            {"amount": "1,234.56", "currency": "USD", "sender_account": "A"},
+            {"amount": "1500", "currency": "PKR", "amount_direction": "debit", "sender_account": "A"},
+            {"amount": "1500", "currency": "PKR", "amount_direction": "credit", "sender_account": "A"},
+        ])
+        self.assertEqual(result["transactions"][0]["amount"], "1234.56")
+        self.assertEqual(result["transactions"][1]["amount"], "1234.56")
+        self.assertEqual(result["transactions"][2]["amount"], "-1500")
+        self.assertEqual(result["transactions"][3]["amount"], "1500")
+
+    def test_debit_credit_table_columns(self):
+        rows = [
+            {"Date": "2026-01-01", "Debit": "1,500.00", "Credit": "", "Account": "A"},
+            {"Date": "2026-01-02", "Debit": "", "Credit": "2,000.00", "Account": "A"},
+        ]
+        transactions = extract_transaction_rows(rows)
+        self.assertEqual(len(transactions), 2)
+        self.assertEqual([row["amount_direction"] for row in transactions], ["debit", "credit"])
+
     def test_invalid_amount_is_reported_not_guessed(self):
         result = financial_analysis_service.analyze_transactions([{"amount": "not a valid amount"}])
         self.assertEqual(result["transactions_normalized"], 1)
