@@ -77,6 +77,7 @@ def extract_transaction_rows(
                 "evidence_quote": quote[:2000],
                 "source_row": offset,
                 "amount_column": amount_field,
+                "amount_direction": amount_field if amount_field in ("debit", "credit") else None,
                 "extraction_method": "structured_table_column_mapping",
                 "source_prefix": source_prefix,
             }
