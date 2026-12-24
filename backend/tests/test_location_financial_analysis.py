@@ -2,6 +2,7 @@ import unittest
 
 from app.services.location_analysis_service import location_analysis_service, haversine_distance_meters
 from app.services.financial_analysis_service import financial_analysis_service
+from app.services.parsers.transaction_extractor import extract_transaction_rows, extract_json_transactions
 
 
 class LocationAnalysisServiceTests(unittest.TestCase):
@@ -13,6 +14,21 @@ class LocationAnalysisServiceTests(unittest.TestCase):
         self.assertEqual(result["valid_observations"], 1)
         self.assertEqual(len(result["invalid_observations"]), 1)
         self.assertEqual(result["authenticity_assessment"], "not_verifiable_from_metadata_alone")
+
+    def test_generator_input_is_counted_and_gps_utc_is_parsed(self):
+        observations = (
+            row for row in [{
+                "latitude": 33.6844,
+                "longitude": 73.0479,
+                "datestamp": "2026:01:01",
+                "gps_timestamp": [(12, 1), (30, 1), (0, 1)],
+                "source_file": "gps.jpg",
+            }]
+        )
+        result = location_analysis_service.analyze_observations(observations)
+        self.assertEqual(result["observations_received"], 1)
+        self.assertEqual(result["valid_observations"], 1)
+        self.assertTrue(result["observations"][0]["timestamp"].endswith("+00:00"))
 
     def test_haversine_distance(self):
         self.assertAlmostEqual(
@@ -49,6 +65,32 @@ class FinancialAnalysisServiceTests(unittest.TestCase):
         self.assertIn("high_transaction_frequency", patterns)
         self.assertIn("repeated_similar_amount_activity", patterns)
         self.assertIsNone(result["fraud_probability"])
+
+    def test_generator_input_is_counted(self):
+        transactions = (
+            row for row in [
+                {"timestamp": "2026-01-01T00:00:00Z", "amount": "12.50", "sender_account": "A"}
+            ]
+        )
+        result = financial_analysis_service.analyze_transactions(transactions)
+        self.assertEqual(result["transactions_received"], 1)
+        self.assertEqual(result["transactions_normalized"], 1)
+
+    def test_csv_and_json_structured_transaction_extraction(self):
+        csv_rows = [
+            {"Transaction Date": "2026-01-01", "Amount": "₨ 1,500", "Currency": "PKR", "From Account": "A", "To Account": "B", "Description": "Transfer"},
+        ]
+        csv_transactions = extract_transaction_rows(csv_rows)
+        self.assertEqual(len(csv_transactions), 1)
+        self.assertEqual(csv_transactions[0]["sender_account"], "A")
+        json_transactions = extract_json_transactions({
+            "transactions": [
+                {"date": "2026-01-01", "amount": "100 USD", "sender_account": "X", "receiver_account": "Y"},
+                {"date": "2026-01-02", "amount": "200 USD", "sender_account": "X", "receiver_account": "Z"},
+            ]
+        })
+        self.assertEqual(len(json_transactions), 2)
+        self.assertIn('"amount": "100 USD"', json_transactions[0]["evidence_quote"])
 
     def test_cycle_detection(self):
         rows = [
