@@ -265,8 +265,11 @@ class LLMServiceTests(unittest.TestCase):
         self.assertEqual(gps_location["latitude"], 0.0)
         self.assertEqual(gps_location["longitude"], 0.0)
 
-    def test_financial_agent_drops_unquoted_fields(self):
-        parsed_data = {"success": True, "lines": ["Transfer of $20 on 2024-01-15"]}
+    def test_financial_agent_drops_transaction_without_supported_amount(self):
+        parsed_data = {
+            "success": True,
+            "lines": ["Transfer of $20 on 2024-01-15"],
+        }
         model_result = {
             "transactions": [{
                 "date": "2024-01-15",
@@ -278,16 +281,20 @@ class LLMServiceTests(unittest.TestCase):
             }],
             "anomalies": [],
         }
+
         with patch(
             "app.services.agents.base_agent.llm_service.generate_json",
             return_value=model_result,
         ):
             result = FinancialAgent().analyze(parsed_data, "text")
 
-        transaction = result["findings"]["transactions"][0]
-        self.assertEqual(transaction["amount"], None)
-        self.assertEqual(transaction["date"], "2024-01-15")
-        self.assertIsNone(transaction["account_identifier"])
+        self.assertTrue(result["success"])
+        self.assertEqual(result["findings"]["transactions"], [])
+        self.assertEqual(result["findings"]["transactions_found"], 0)
+        self.assertEqual(
+            result["findings"]["extraction_source"],
+            "llm_with_quote_validation",
+        )
 
     def test_relationship_ids_match_truncated_entity_ids(self):
         long_id = "entity-" + "x" * 140
