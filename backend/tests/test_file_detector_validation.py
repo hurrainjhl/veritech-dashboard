@@ -83,6 +83,13 @@ class FileDetectorValidationTests(unittest.TestCase):
         self.assertEqual(result["validation_status"], "corrupt")
         self.assertFalse(result["is_supported"])
 
+    def test_partial_png_signature_is_corrupt(self):
+        # Four bytes of PNG magic identify a truncated prefix, not a valid PNG.
+        result = self.detector.detect_from_bytes(b"\x89PNG", "truncated.png")
+        self.assertEqual(result["validation_status"], "corrupt")
+        self.assertEqual(result["identification_basis"], "truncated_signature")
+        self.assertFalse(result["is_supported"])
+
     def test_empty_file_is_corrupt(self):
         result = self.detector.detect_file_type(str(self.write("empty.txt", b"")))
         self.assertEqual(result["validation_status"], "corrupt")
