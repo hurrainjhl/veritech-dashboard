@@ -37,6 +37,7 @@ class LocationAgent(BaseAgent):
                     "device_id": device_id,
                     "accuracy_meters": gps.get("accuracy_meters"),
                     "location_string": gps.get("location_string"),
+                    "raw_gps": gps.get("raw"),
                     "source_file": parsed_data.get("source_file") or (parsed_data.get("metadata") or {}).get("file_name"),
                     "evidence_id": parsed_data.get("evidence_id"),
                 }
