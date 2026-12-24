@@ -45,7 +45,7 @@ def extract_transaction_rows(
     has_debit_credit = "debit" in mapped or "credit" in mapped
     if not has_debit_credit and (
         "amount" not in mapped
-        or not any(field in mapped for field in ("date", "sender_account", "receiver_account", "description"))
+        or not any(field in mapped for field in ("date", "sender_account", "receiver_account", "account_identifier", "description"))
     ):
         return []
 
@@ -74,6 +74,7 @@ def extract_transaction_rows(
                 "currency": str(row.get(mapped["currency"])) if mapped.get("currency") and row.get(mapped["currency"]) is not None else None,
                 "sender_account": str(row.get(mapped["sender_account"])) if mapped.get("sender_account") and row.get(mapped["sender_account"]) is not None else None,
                 "receiver_account": str(row.get(mapped["receiver_account"])) if mapped.get("receiver_account") and row.get(mapped["receiver_account"]) is not None else None,
+                "account_identifier": str(row.get(mapped["account_identifier"])) if mapped.get("account_identifier") and row.get(mapped["account_identifier"]) is not None else None,
                 "description": str(row.get(mapped["description"])) if mapped.get("description") and row.get(mapped["description"]) is not None else "",
                 "evidence_quote": quote[:2000],
                 "source_row": offset,
@@ -125,6 +126,7 @@ def extract_json_transactions(content: Any) -> List[Dict[str, Any]]:
             "currency": str(value_for("currency")) if value_for("currency") is not None else None,
             "sender_account": str(value_for("sender_account")) if value_for("sender_account") is not None else None,
             "receiver_account": str(value_for("receiver_account")) if value_for("receiver_account") is not None else None,
+            "account_identifier": str(value_for("account_identifier")) if value_for("account_identifier") is not None else None,
             "description": str(value_for("description") or ""),
             "evidence_quote": quote[:2000],
             "source_row": index,
