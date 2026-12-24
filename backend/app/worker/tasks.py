@@ -51,6 +51,41 @@ sync_engine = create_engine(sync_db_url, pool_pre_ping=True)
 SyncSessionLocal = sessionmaker(bind=sync_engine, expire_on_commit=False)
 
 
+class _Neo4jWriteTracker:
+    """Track graph writes without allowing one failed write to hide later outcomes."""
+
+    def __init__(self, service):
+        self._service = service
+        self.stats = {
+            "status": "pending",
+            "attempted": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "errors": [],
+        }
+
+    def __getattr__(self, method_name):
+        method = getattr(self._service, method_name)
+
+        def tracked_write(*args, **kwargs):
+            self.stats["attempted"] += 1
+            try:
+                result = method(*args, **kwargs)
+                self.stats["succeeded"] += 1
+                return result
+            except Exception as exc:
+                self.stats["failed"] += 1
+                if len(self.stats["errors"]) < 20:
+                    self.stats["errors"].append({
+                        "operation": method_name,
+                        "error": str(exc)[:500],
+                    })
+                logger.exception("Neo4j graph write failed during %s", method_name)
+                return None
+
+        return tracked_write
+
+
 @celery_app.task(bind=True, name="app.worker.tasks.run_evidence_analysis")
 def run_evidence_analysis(
     self,
@@ -648,18 +683,20 @@ def process_evidence(
                 "error": None,
             }
 
-        # Sync entities into Neo4j knowledge graph with source_file
+        # Sync entities into Neo4j knowledge graph with source_file.
+        graph_writer = _Neo4jWriteTracker(neo4j_service)
+        graph_sync = graph_writer.stats
         try:
             case_obj = db.query(Case).filter(Case.id == case_id).first()
             case_name = case_obj.case_name if case_obj else f"Case {case_id}"
-            neo4j_service.create_case_root(case_id, case_name)
+            graph_writer.create_case_root(case_id, case_name)
             for idx, rec in enumerate(all_entity_records[:100]):
                 ent_name = rec.get("name") or f"Entity_{idx}"
                 ent_type = rec.get("type") or "Entity"
                 ent_id = f"{evidence_id[:8]}_{ent_type}_{idx}"
                 props = dict(rec.get("attributes") or {})
                 props["source_file"] = rec.get("source_file", "unknown")
-                neo4j_service.add_entity(
+                graph_writer.add_entity(
                     case_id=case_id,
                     entity_id=ent_id,
                     entity_name=ent_name,
@@ -674,7 +711,7 @@ def process_evidence(
 
             for idx, loc in enumerate(aggregated_location_records[:500]):
                 loc_id = str(loc.get("observation_id") or f"{evidence_id[:8]}_location_{idx}")
-                neo4j_service.add_entity(
+                graph_writer.add_entity(
                     case_id=case_id,
                     entity_id=loc_id,
                     entity_name=f"GPS location {idx + 1}",
@@ -708,7 +745,7 @@ def process_evidence(
                     "analysis_type": "extracted_transaction",
                     "criminality_assessment": "not_determined",
                 }
-                neo4j_service.add_entity(
+                graph_writer.add_entity(
                     case_id=case_id,
                     entity_id=transaction_id,
                     entity_name=f"Financial transaction {idx + 1}",
@@ -727,7 +764,7 @@ def process_evidence(
                     normalized_account = account_value.strip().casefold()
                     account_digest = hashlib.sha256(normalized_account.encode("utf-8")).hexdigest()[:20]
                     account_id = f"{evidence_id[:8]}_account_{account_digest}"
-                    neo4j_service.add_entity(
+                    graph_writer.add_entity(
                         case_id=case_id,
                         entity_id=account_id,
                         entity_name="Account " + account_digest[:8],
@@ -740,7 +777,7 @@ def process_evidence(
                     )
                     relationship_source = transaction_id if direction == "transaction_to_account" else account_id
                     relationship_target = account_id if direction == "transaction_to_account" else transaction_id
-                    neo4j_service.add_relationship(
+                    graph_writer.add_relationship(
                         case_id=case_id,
                         source_id=relationship_source,
                         target_id=relationship_target,
@@ -756,7 +793,7 @@ def process_evidence(
             for alert_index, alert in enumerate(financial_case_analysis.get("alerts", [])):
                 pattern_id = f"{evidence_id[:8]}_financial_pattern_{alert_index}"
                 source_refs = alert.get("source_references", [])
-                neo4j_service.add_entity(
+                graph_writer.add_entity(
                     case_id=case_id,
                     entity_id=pattern_id,
                     entity_name=str(alert.get("pattern") or "Financial review pattern"),
@@ -774,7 +811,7 @@ def process_evidence(
                     if not isinstance(transaction_index, int) or not 0 <= transaction_index < min(len(aggregated_financial_transactions), 500):
                         continue
                     transaction_id = f"{evidence_id[:8]}_transaction_{transaction_index}"
-                    neo4j_service.add_relationship(
+                    graph_writer.add_relationship(
                         case_id=case_id,
                         source_id=pattern_id,
                         target_id=transaction_id,
@@ -790,7 +827,7 @@ def process_evidence(
             for candidate in location_track_analysis.get("proximity_candidates", []):
                 left_id, right_id = candidate.get("observation_ids", [None, None])
                 if left_id and right_id:
-                    neo4j_service.add_relationship(
+                    graph_writer.add_relationship(
                         case_id=case_id,
                         source_id=str(left_id),
                         target_id=str(right_id),
@@ -806,7 +843,7 @@ def process_evidence(
                 left_id = segment.get("from_observation_id")
                 right_id = segment.get("to_observation_id")
                 if left_id and right_id:
-                    neo4j_service.add_relationship(
+                    graph_writer.add_relationship(
                         case_id=case_id,
                         source_id=str(left_id),
                         target_id=str(right_id),
@@ -820,7 +857,19 @@ def process_evidence(
                         },
                     )
         except Exception as neo_err:
-            logger.warning(f"[Neo4j] Non-fatal graph sync warning: {neo_err}")
+            graph_sync["failed"] += 1
+            if len(graph_sync["errors"]) < 20:
+                graph_sync["errors"].append({
+                    "operation": "graph_sync_pipeline",
+                    "error": str(neo_err)[:500],
+                })
+            logger.exception("[Neo4j] Graph sync pipeline encountered an error")
+        finally:
+            graph_sync["status"] = (
+                "complete" if graph_sync["failed"] == 0
+                else "partial" if graph_sync["succeeded"] > 0
+                else "failed"
+            )
 
         # Report accurate per-agent execution status and diagnostic details.
         for agent_key, display_name in DISPLAY_NAME_BY_KEY.items():
@@ -850,6 +899,7 @@ def process_evidence(
             "locations_found": all_locations_found[:20],
             "location_track_analysis": location_track_analysis,
             "financial_case_analysis": financial_case_analysis,
+            "neo4j_graph_sync": graph_sync,
             "threat_score": None,
             "threat_level": "unassessed",
             "entities_found": aggregated_entities,
@@ -914,6 +964,7 @@ def process_evidence(
             "parsed_files": all_parsed_data,
             "combined_text_length": sum(len(t) for t in all_text_content),
             "agent_analysis": agent_results,  # Include AI agent results
+            "neo4j_graph_sync": graph_sync,
         }
         
         with open(parsed_file_path, 'w', encoding='utf-8') as f:
@@ -952,8 +1003,13 @@ def process_evidence(
             "summary_file_path": summary_file_path,
             "summary": summary,
             "agent_results": agent_results,
-            "ready_for_neo4j": True,
-            "message": f"Successfully parsed {len(files_to_process)} file(s) and ran AI analysis.",
+            "ready_for_neo4j": graph_sync["status"] == "complete",
+            "neo4j_graph_sync": graph_sync,
+            "message": (
+                f"Successfully parsed {len(files_to_process)} file(s) and ran AI analysis. "
+                f"Neo4j graph sync status: {graph_sync['status']} "
+                f"({graph_sync['succeeded']}/{graph_sync['attempted']} writes succeeded)."
+            ),
         }
         
         self.update_state(
