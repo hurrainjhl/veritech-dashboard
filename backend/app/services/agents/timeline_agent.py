@@ -5,6 +5,7 @@ Detects gaps and patterns
 """
 
 import logging
+import re
 from typing import Dict, Any
 
 from .base_agent import BaseAgent
@@ -24,6 +25,26 @@ class TimelineAgent(BaseAgent):
             if not self._validate_input(parsed_data):
                 return self._create_response(None, 0.0, "Invalid input")
             
+            evidence_text = self._serialize_evidence(parsed_data)
+            timestamp_pattern = re.compile(
+                r"\b(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|"
+                r"\d{1,2}[-/]\d{1,2}[-/]\d{2,4})"
+                r"(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?\b|"
+                r"\b\d{1,2}:\d{2}(?::\d{2})?\b"
+            )
+            structured_timestamps = parsed_data.get("timestamps")
+            has_structured_timestamps = (
+                isinstance(structured_timestamps, (dict, list))
+                and bool(structured_timestamps)
+            )
+            if not has_structured_timestamps and not timestamp_pattern.search(evidence_text):
+                return self._create_response({
+                    "applicable": False,
+                    "timeline_events": [],
+                    "total_events": 0,
+                    "message": "No explicit timestamp was found; timeline inference was skipped.",
+                }, 1.0)
+
             model_data = self._generate_json(
                 task=(
                     "Extract chronological events only when a timestamp and event are "
@@ -37,7 +58,6 @@ class TimelineAgent(BaseAgent):
                     '"evidence_quote":"verbatim supporting excerpt"}]}'
                 ),
             )
-            evidence_text = self._serialize_evidence(parsed_data)
             timestamps = []
             raw_events = model_data.get("timeline_events", [])
             if not isinstance(raw_events, list):
