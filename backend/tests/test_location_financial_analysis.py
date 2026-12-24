@@ -169,8 +169,8 @@ class FinancialAnalysisServiceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             csv_path = Path(directory) / "transactions.csv"
             csv_path.write_text(
-                "Date,Amount,Currency,From Account,To Account\\n"
-                "2026-01-01,1500,PKR,A-001,B-001\\n",
+                "Date,Amount,Currency,From Account,To Account\n"
+                "2026-01-01,1500,PKR,A-001,B-001\n",
                 encoding="utf-8",
             )
             json_path = Path(directory) / "transactions.json"
