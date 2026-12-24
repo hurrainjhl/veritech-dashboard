@@ -123,6 +123,12 @@ class FileDetector:
         signature = self._signature_from_bytes(sample)
         if zip_format:
             signature = zip_format
+        if signature is None and sample.startswith(b"PK"):
+            return self._result(
+                file_name, file_size, extension, magic_mime, None, "unknown", False,
+                "corrupt", "invalid_zip_container",
+                "File begins with a ZIP container signature but its central directory/package could not be read.",
+            )
         if signature is None:
             signature = self._identify_text(sample)
 
@@ -251,9 +257,17 @@ class FileDetector:
             return True
         if magic_mime == signature_mime:
             return True
-        if category == "text" and magic_mime.startswith("text/"):
+        if category == "text" and (
+            magic_mime.startswith("text/")
+            or magic_mime in ("application/json", "application/xml", "text/xml")
+        ):
             return True
-        if category == "office" and "openxmlformats-officedocument" in magic_mime:
+        if category == "email" and magic_mime.startswith("text/"):
+            return True
+        if category == "office" and (
+            "openxmlformats-officedocument" in magic_mime
+            or magic_mime in ("application/zip", "application/x-zip-compressed")
+        ):
             return True
         if category == "archive" and magic_mime in ("application/zip", "application/x-zip-compressed"):
             return True
