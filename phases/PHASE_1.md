@@ -82,3 +82,43 @@ No Phase 1 application-code change is recorded in this specification yet. Update
 ## Completion rule
 
 Phase 1 is complete only when all acceptance criteria are verified in the active backend/frontend workflow. Documentation-only changes do not count as implementation completion.
+
+
+## Implementation log — first bounded implementation set
+
+The following source changes have been committed on the active feature branch:
+
+- Reworked `FileDetector` to identify content using file signatures, bounded text inspection and optional libmagic hints. Its result now separates detected MIME, extension, detected format, category, parser support, validation status, identification basis and diagnostics.
+- Added explicit outcomes for `identified`, `unsupported`, `type_mismatch`, `corrupt`, `unknown` and `failed`. Empty files, truncated known headers and malformed ZIP containers are not treated as valid evidence.
+- Added extension/content mismatch handling and compatibility handling for common text, email, ZIP and Office MIME hints.
+- PDF and PCAP formats can be identified but are reported unsupported until a compatible parser is actually registered.
+- Unknown binary data is not classified as encrypted. The worker no longer sends an unknown category to `EncryptedParser`.
+- The worker re-identifies the stored bytes and stops before parser/agent execution for invalid, unsupported or mismatched evidence.
+- The upload route no longer trusts the client-supplied Content-Type, queues analysis only for identified formats with a parser route, and records the actual read-only permission operation result.
+- Evidence rows now persist detected format/category, validation state, identification basis/details, uploader ID and read-only warning. The status/list schema exposes these fields.
+- Upload receipt/validation and worker integrity/processing transitions are appended to the existing audit log.
+- Added an additive Alembic migration: `0002_evidence_validation_metadata`.
+- Added focused detector regression tests in `backend/tests/test_file_detector_validation.py`.
+
+### Validation status
+
+**Implementation committed; automated tests are not yet executed.** This repository has no GitHub Actions workflow configured, and the remote source-editing session does not provide the project's Python runtime or database. Do not treat the new tests or migration as passing until they are run locally after syncing the branch.
+
+### Remaining Phase 1 work
+
+- [ ] Run new detector tests and the complete backend unittest suite; fix all regressions.
+- [ ] Review and apply the additive Alembic migration in the local development environment.
+- [ ] Verify upload → status API → Celery worker behavior with supported, unsupported, corrupt and mismatched fixtures.
+- [ ] Align active frontend status mapping with the backend lifecycle.
+- [ ] Remove the browser-side parser as a source of competing evidence findings, without removing useful workspace UI.
+- [ ] Implement/verify batch upload contract and per-file outcomes.
+- [ ] Verify read-only permission success/failure behavior and audit-log contents.
+- [ ] Reassess acceptance criteria after end-to-end validation.
+
+### Known limitations after this implementation set
+
+- Signature identification is not a substitute for full parser-level structural validation; a recognized file may still fail parsing.
+- Text identification is a bounded heuristic, not a semantic validation of every text-based format.
+- ZIP extraction resource limits and full path/symlink hardening remain Phase 2 work.
+- The active frontend has not yet been migrated away from browser-side parsing or fully aligned to the expanded status vocabulary.
+- Batch and resumable uploads are not implemented.
