@@ -561,6 +561,7 @@ def process_evidence(
                                         ),
                                         "datestamp": gps_metadata.get("datestamp"),
                                         "gps_timestamp": gps_metadata.get("timestamp"),
+                                        "raw_gps": gps_metadata.get("raw"),
                                         "device_id": (
                                             loc_copy.get("device_id")
                                             or image_exif.get("BodySerialNumber")
@@ -568,6 +569,7 @@ def process_evidence(
                                         ),
                                         "accuracy_meters": loc_copy.get("accuracy_meters"),
                                         "location_string": loc_copy.get("location_string"),
+                                        "raw_gps": gps_metadata.get("raw"),
                                         "source_file": item_source,
                                         "evidence_id": str(evidence_id),
                                     })
