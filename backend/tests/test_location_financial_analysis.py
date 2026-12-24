@@ -262,6 +262,7 @@ class FinancialAnalysisServiceTests(unittest.TestCase):
             workbook = openpyxl.Workbook()
             sheet = workbook.active
             sheet.append(["Date", "Debit", "Credit", "Currency", "Account", "Description"])
+            sheet.append([None])
             sheet.append(["2026-01-01", "1500.00", None, "PKR", "A-001", "ATM withdrawal"])
             sheet.append(["2026-01-02", None, "2500.00", "PKR", "A-001", "Cash deposit"])
             workbook.save(path)
@@ -273,6 +274,10 @@ class FinancialAnalysisServiceTests(unittest.TestCase):
             ["debit", "credit"],
         )
         self.assertEqual(parsed["transactions"][0]["source_sheet"], "Sheet")
+        self.assertEqual(
+            [row["source_row"] for row in parsed["transactions"]],
+            [3, 4],
+        )
 
     def test_financial_agent_prefers_structured_rows_without_duplicate_llm_call(self):
         agent = FinancialAgent()
