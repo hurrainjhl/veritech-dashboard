@@ -47,6 +47,17 @@ class Neo4jServiceTests(unittest.TestCase):
                 service.add_entity("case-1", "entity-1", "Test entity", "Person")
             )
 
+    def test_add_relationship_confirms_successful_write(self):
+        service = Neo4jService()
+        driver, _ = self._mock_write_driver({"relationship": "RELATED_TO"})
+
+        with patch.object(service, "get_driver", return_value=driver):
+            self.assertTrue(
+                service.add_relationship(
+                    "case-1", "source-1", "target-1", "RELATED_TO"
+                )
+            )
+
     def test_relationship_with_missing_endpoint_raises_write_error(self):
         service = Neo4jService()
         driver, _ = self._mock_write_driver(None)
