@@ -36,6 +36,11 @@ class FileDetectorValidationTests(unittest.TestCase):
         self.assertEqual(result["validation_status"], "type_mismatch")
         self.assertFalse(result["parser_supported"])
 
+    def test_known_extension_without_matching_content_is_mismatch(self):
+        result = self.detector.detect_from_bytes(b"this is not a PDF", "evidence.pdf")
+        self.assertEqual(result["validation_status"], "type_mismatch")
+        self.assertFalse(result["is_supported"])
+
     def test_pdf_is_identified_but_unsupported_without_pdf_parser(self):
         result = self.detector.detect_from_bytes(b"%PDF-1.7\n%fixture", "document.pdf")
         self.assertEqual(result["detected_format"], "pdf")
