@@ -1,5 +1,6 @@
 """Financial agent: LLM-supported extraction plus deterministic transaction analysis."""
 import logging
+import re
 from typing import Any, Dict, List
 
 from .base_agent import BaseAgent
@@ -30,8 +31,17 @@ class FinancialAgent(BaseAgent):
             # Prefer parser-derived structured rows. Run LLM extraction only when
             # the parser did not identify transaction rows, avoiding duplicate counts.
             if not structured_transactions:
-                try:
-                    model_data = self._generate_json(
+                evidence_text = self._serialize_evidence(parsed_data)
+                financial_signal = re.search(
+                    r"(?:[$€£¥]\\s*\\d|\\b\\d[\\d,]*(?:\\.\\d{1,2})?\\s*(?:USD|EUR|GBP|PKR|INR|AED|CAD|AUD)\\b|"
+                    r"\\b(?:transfer|transaction|payment|invoice|withdraw(?:al)?|deposit|remittance|"
+                    r"wire transfer|bank statement|debit|credit card|crypto wallet)\\b)",
+                    evidence_text,
+                    re.IGNORECASE,
+                )
+                if financial_signal:
+                    try:
+                        model_data = self._generate_json(
                         task=(
                             "Extract explicit financial transactions, including date/time, amount, "
                             "currency, sender/source account, receiver/beneficiary account, and "
@@ -56,9 +66,9 @@ class FinancialAgent(BaseAgent):
                     anomalies = self._supported_items(
                         model_data.get("anomalies", []), evidence_text, (),
                     )
-                except Exception as error:
-                    model_error = str(error)
-                    logger.warning("[%s] LLM extraction unavailable: %s", self.name, error)
+                    except Exception as error:
+                        model_error = str(error)
+                        logger.warning("[%s] LLM extraction unavailable: %s", self.name, error)
 
             deterministic = financial_analysis_service.analyze_transactions(transactions)
             findings = {
