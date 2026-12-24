@@ -265,13 +265,32 @@ class FinancialAnalysisService:
                     f"Account {account} is connected to {len(peers)} distinct counterparties in the supplied transactions.",
                 )
 
-        # Find simple directed cycles of length 2-4, canonicalized to avoid duplicates.
+        # Bound cycle discovery so dense transaction networks cannot trigger
+        # unbounded depth-first traversal. Other analyses still use all records.
+        max_cycle_accounts = 250
+        max_cycle_neighbors = 50
+        cycle_nodes = sorted(graph)[:max_cycle_accounts]
+        cycle_node_set = set(cycle_nodes)
+        cycle_graph = {
+            node: sorted(
+                neighbor for neighbor in graph.get(node, set())
+                if neighbor in cycle_node_set
+            )[:max_cycle_neighbors]
+            for node in cycle_nodes
+        }
+        cycle_detection_truncated = (
+            len(graph) > max_cycle_accounts
+            or any(
+                len([n for n in graph.get(node, set()) if n in cycle_node_set]) > max_cycle_neighbors
+                for node in cycle_nodes
+            )
+        )
         cycles = set()
 
         def visit(start: str, current: str, path: List[str]) -> None:
             if len(path) > 4:
                 return
-            for neighbor in graph.get(current, set()):
+            for neighbor in cycle_graph.get(current, []):
                 if neighbor == start and len(path) >= 2:
                     cycle = path[:]
                     rotations = [tuple(cycle[i:] + cycle[:i]) for i in range(len(cycle))]
@@ -279,7 +298,7 @@ class FinancialAnalysisService:
                 elif neighbor not in path and len(path) < 4 and neighbor >= start:
                     visit(start, neighbor, path + [neighbor])
 
-        for node in sorted(graph):
+        for node in cycle_nodes:
             visit(node, node, [node])
         for cycle in sorted(cycles):
             indices = []
@@ -310,6 +329,9 @@ class FinancialAnalysisService:
                 "minimum_outlier_sample": minimum_outlier_sample,
                 "robust_z_threshold": robust_z_threshold,
                 "minimum_counterparties": minimum_counterparties,
+                "cycle_detection_max_accounts": max_cycle_accounts,
+                "cycle_detection_max_neighbors_per_account": max_cycle_neighbors,
+                "cycle_detection_truncated": cycle_detection_truncated,
             },
             "limitations": [
                 "No currency conversion is performed; amounts in different currencies are never compared.",
