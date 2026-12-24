@@ -467,9 +467,18 @@ async def upload_evidence_batch(
             })
         except HTTPException as exc:
             await db.rollback()
+            # The single-file route can return 503 after the evidence row and
+            # original bytes have already been committed, when only Celery
+            # dispatch fails. Preserve that distinction in the batch receipt.
+            stored_but_not_queued = (
+                exc.status_code == 503
+                and isinstance(exc.detail, str)
+                and "evidence was stored" in exc.detail.lower()
+            )
             results.append({
                 "filename": filename,
-                "status": "failed",
+                "status": "stored_analysis_failed" if stored_but_not_queued else "failed",
+                "stored": stored_but_not_queued,
                 "http_status": exc.status_code,
                 "message": exc.detail,
             })
@@ -487,12 +496,16 @@ async def upload_evidence_batch(
                 "message": "Unexpected error while ingesting this evidence file.",
             })
 
-    uploaded = sum(1 for item in results if item["status"] == "uploaded")
+    uploaded = sum(
+        1 for item in results
+        if item["status"] in ("uploaded", "stored_analysis_failed")
+    )
+    failed = sum(1 for item in results if item["status"] == "failed")
     return {
         "case_id": case_id,
         "total_files": len(results),
         "uploaded_files": uploaded,
-        "failed_files": len(results) - uploaded,
+        "failed_files": failed,
         "results": results,
     }
 
