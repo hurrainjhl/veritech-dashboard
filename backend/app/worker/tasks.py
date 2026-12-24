@@ -544,6 +544,7 @@ def process_evidence(
                                     parsed_timestamps = item_data.get("timestamps", {})
                                     image_exif = item_data.get("exif", {}) if isinstance(item_data.get("exif"), dict) else {}
                                     aggregated_location_records.append({
+                                        "observation_id": f"{evidence_id}_{len(aggregated_location_records)}",
                                         "latitude": loc_copy.get("latitude"),
                                         "longitude": loc_copy.get("longitude"),
                                         "timestamp": (
@@ -661,7 +662,7 @@ def process_evidence(
             import hashlib
 
             for idx, loc in enumerate(aggregated_location_records[:500]):
-                loc_id = f"{evidence_id[:8]}_location_{idx}"
+                loc_id = str(loc.get("observation_id") or f"{evidence_id[:8]}_location_{idx}")
                 neo4j_service.add_entity(
                     case_id=case_id,
                     entity_id=loc_id,
@@ -680,7 +681,6 @@ def process_evidence(
 
             for idx, transaction in enumerate(aggregated_financial_transactions[:500]):
                 transaction_id = f"{evidence_id[:8]}_transaction_{idx}"
-                account_value = transaction.get("account_identifier")
                 props = {
                     "amount": str(transaction.get("amount") or ""),
                     "currency": str(transaction.get("currency") or ""),
@@ -699,8 +699,17 @@ def process_evidence(
                     entity_type="FinancialTransaction",
                     properties=props,
                 )
-                if isinstance(account_value, str) and account_value.strip():
-                    account_digest = hashlib.sha256(account_value.strip().casefold().encode("utf-8")).hexdigest()[:20]
+                account_roles = [
+                    ("sender_account", "SENT"),
+                    ("receiver_account", "RECEIVED"),
+                    ("account_identifier", "ASSOCIATED_WITH"),
+                ]
+                for account_field, relationship in account_roles:
+                    account_value = transaction.get(account_field)
+                    if not isinstance(account_value, str) or not account_value.strip():
+                        continue
+                    normalized_account = account_value.strip().casefold()
+                    account_digest = hashlib.sha256(normalized_account.encode("utf-8")).hexdigest()[:20]
                     account_id = f"{evidence_id[:8]}_account_{account_digest}"
                     neo4j_service.add_entity(
                         case_id=case_id,
@@ -708,7 +717,7 @@ def process_evidence(
                         entity_name="Account " + account_digest[:8],
                         entity_type="Account",
                         properties={
-                            "identifier_sha256": hashlib.sha256(account_value.strip().encode("utf-8")).hexdigest(),
+                            "identifier_sha256": hashlib.sha256(normalized_account.encode("utf-8")).hexdigest(),
                             "source_file": str(transaction.get("source_file") or "unknown"),
                             "evidence_id": str(evidence_id),
                         },
@@ -717,11 +726,45 @@ def process_evidence(
                         case_id=case_id,
                         source_id=account_id,
                         target_id=transaction_id,
-                        relationship_type="ASSOCIATED_WITH_TRANSACTION",
+                        relationship_type=relationship,
                         properties={
                             "source_file": str(transaction.get("source_file") or "unknown"),
                             "evidence_id": str(evidence_id),
-                            "relationship_basis": "same_parser_extracted_account_identifier",
+                            "relationship_basis": f"parser_extracted_{account_field}",
+                        },
+                    )
+
+            # Persist calculated location correlations as explicit graph edges.
+            for candidate in location_track_analysis.get("proximity_candidates", []):
+                left_id, right_id = candidate.get("observation_ids", [None, None])
+                if left_id and right_id:
+                    neo4j_service.add_relationship(
+                        case_id=case_id,
+                        source_id=str(left_id),
+                        target_id=str(right_id),
+                        relationship_type="POTENTIALLY_NEAR",
+                        properties={
+                            "distance_meters": candidate.get("distance_meters"),
+                            "time_difference_seconds": candidate.get("time_difference_seconds"),
+                            "evidence_id": str(evidence_id),
+                            "interpretation": "candidate_device_proximity_not_person_presence",
+                        },
+                    )
+            for segment in location_track_analysis.get("movement_segments", []):
+                left_id = segment.get("from_observation_id")
+                right_id = segment.get("to_observation_id")
+                if left_id and right_id:
+                    neo4j_service.add_relationship(
+                        case_id=case_id,
+                        source_id=str(left_id),
+                        target_id=str(right_id),
+                        relationship_type="OBSERVED_MOVEMENT_SEGMENT",
+                        properties={
+                            "distance_meters": segment.get("distance_meters"),
+                            "elapsed_seconds": segment.get("elapsed_seconds"),
+                            "average_speed_kmh": segment.get("average_speed_kmh"),
+                            "evidence_id": str(evidence_id),
+                            "interpretation": "calculated_device_track_segment_not_proof_of_travel",
                         },
                     )
         except Exception as neo_err:
