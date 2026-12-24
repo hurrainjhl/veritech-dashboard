@@ -1,5 +1,6 @@
 """Location agent: evidence extraction plus deterministic geospatial correlation."""
 import logging
+import re
 from typing import Any, Dict, List
 
 from .base_agent import BaseAgent
@@ -63,44 +64,54 @@ class LocationAgent(BaseAgent):
             geospatial = location_analysis_service.analyze_observations(observations)
 
             model_error = None
-            try:
-                model_data = self._generate_json(
-                    task=(
-                        "Extract explicit place names, addresses, or coordinate strings from "
-                        "the parser data. Do not geocode or infer a location from an IP address. "
-                        "Include an exact supporting excerpt."
-                    ),
-                    parsed_data=parsed_data,
-                    file_category=file_category,
-                    output_shape=(
-                        '{"locations":[{"location_name":"verbatim place or coordinate",'
-                        '"evidence_quote":"verbatim supporting excerpt"}]}'
-                    ),
-                )
-                evidence_text = self._serialize_evidence(parsed_data)
-                raw_locations = model_data.get("locations", [])
-                if not isinstance(raw_locations, list):
-                    raise ValueError("LocationAgent expected locations to be an array.")
-                for item in raw_locations:
-                    if not isinstance(item, dict):
-                        continue
-                    name, quote = item.get("location_name"), item.get("evidence_quote")
-                    if (
-                        isinstance(name, str) and name.strip()
-                        and self._quote_is_supported(name, evidence_text)
-                        and self._quote_is_supported(quote, evidence_text)
-                    ):
-                        locations.append({
-                            "type": "text_mention",
-                            "location_name": name,
-                            "source": "text_content",
-                            "latitude": None,
-                            "longitude": None,
-                            "evidence_quote": quote,
-                        })
-            except Exception as error:
-                model_error = str(error)
-                logger.warning("[%s] LLM place extraction unavailable: %s", self.name, error)
+            evidence_text = self._serialize_evidence(parsed_data)
+            place_signal = re.search(
+                r"\b(?:in|at|near|from|to|within|outside|inside)\s+[A-Z][A-Za-z.'-]+"
+                r"(?:\s+[A-Z][A-Za-z.'-]+){0,2}\b|"
+                r"\b(?:street|st\.|road|rd\.|avenue|ave\.|boulevard|blvd\.|postcode|"
+                r"postal code|latitude|longitude|coordinates?|gps)\b|"
+                r"[-+]?\d{1,2}\.\d{3,}\s*[,;/]\s*[-+]?\d{1,3}\.\d{3,}",
+                evidence_text,
+                re.IGNORECASE,
+            )
+            if place_signal:
+                try:
+                    model_data = self._generate_json(
+                        task=(
+                            "Extract explicit place names, addresses, or coordinate strings from "
+                            "the parser data. Do not geocode or infer a location from an IP address. "
+                            "Include an exact supporting excerpt."
+                        ),
+                        parsed_data=parsed_data,
+                        file_category=file_category,
+                        output_shape=(
+                            '{"locations":[{"location_name":"verbatim place or coordinate",'
+                            '"evidence_quote":"verbatim supporting excerpt"}]}'
+                        ),
+                    )
+                    raw_locations = model_data.get("locations", [])
+                    if not isinstance(raw_locations, list):
+                        raise ValueError("LocationAgent expected locations to be an array.")
+                    for item in raw_locations:
+                        if not isinstance(item, dict):
+                            continue
+                        name, quote = item.get("location_name"), item.get("evidence_quote")
+                        if (
+                            isinstance(name, str) and name.strip()
+                            and self._quote_is_supported(name, evidence_text)
+                            and self._quote_is_supported(quote, evidence_text)
+                        ):
+                            locations.append({
+                                "type": "text_mention",
+                                "location_name": name,
+                                "source": "text_content",
+                                "latitude": None,
+                                "longitude": None,
+                                "evidence_quote": quote,
+                            })
+                except Exception as error:
+                    model_error = str(error)
+                    logger.warning("[%s] LLM place extraction unavailable: %s", self.name, error)
 
             findings = {
                 "locations_found": locations,
@@ -113,6 +124,9 @@ class LocationAgent(BaseAgent):
                     "reason": "No trusted IP geolocation dataset is configured.",
                 },
                 "model_extraction_error": model_error,
+                "model_extraction_status": (
+                    "completed" if place_signal else "skipped_no_explicit_location_signal"
+                ),
                 "limitations": [
                     "EXIF coordinates can be edited or spoofed; this agent does not authenticate GPS.",
                     "Device proximity requires explicit device identifiers and comparable timestamps.",
