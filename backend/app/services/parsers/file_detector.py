@@ -190,6 +190,14 @@ class FileDetector:
             (data.startswith(b"\x89PNG\r\n\x1a\n") and len(data) < 24)
             or (data.startswith(b"\xff\xd8\xff") and len(data) < 4)
             or (data.startswith(b"\x0a\x0d\x0d\x0a") and len(data) < 12)
+            or (data.startswith(b"BM") and len(data) < 26)
+            or (
+                data.startswith((
+                    b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4",
+                    b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d",
+                ))
+                and len(data) < 24
+            )
         )
 
     def _signature_from_bytes(self, data: bytes) -> Optional[Tuple[str, str, str]]:
