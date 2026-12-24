@@ -1,8 +1,13 @@
 import unittest
+import tempfile
+from pathlib import Path
+from unittest.mock import Mock
 
 from app.services.location_analysis_service import location_analysis_service, haversine_distance_meters
 from app.services.financial_analysis_service import financial_analysis_service
 from app.services.parsers.transaction_extractor import extract_transaction_rows, extract_json_transactions
+from app.services.parsers.office_parser import OfficeParser
+from app.services.agents.financial_agent import FinancialAgent
 
 
 class LocationAnalysisServiceTests(unittest.TestCase):
@@ -29,6 +34,24 @@ class LocationAnalysisServiceTests(unittest.TestCase):
         self.assertEqual(result["observations_received"], 1)
         self.assertEqual(result["valid_observations"], 1)
         self.assertTrue(result["observations"][0]["timestamp"].endswith("+00:00"))
+
+    def test_raw_exif_coordinates_are_compared_to_normalized_coordinates(self):
+        result = location_analysis_service.analyze_observations([{
+            "latitude": 33.6844,
+            "longitude": 73.0479,
+            "raw_gps": {
+                "GPSLatitude": [(33, 1), (41, 1), (0, 1)],
+                "GPSLatitudeRef": "N",
+                "GPSLongitude": [(73, 1), (2, 1), (0, 1)],
+                "GPSLongitudeRef": "E",
+            },
+            "source_file": "mismatch.jpg",
+        }])
+        self.assertEqual(result["valid_observations"], 1)
+        self.assertIn(
+            "raw_exif_coordinate_mismatch",
+            {flag["type"] for flag in result["metadata_consistency_flags"]},
+        )
 
     def test_haversine_distance(self):
         self.assertAlmostEqual(
@@ -121,6 +144,46 @@ class FinancialAnalysisServiceTests(unittest.TestCase):
         transactions = extract_transaction_rows(rows)
         self.assertEqual(len(transactions), 2)
         self.assertEqual([row["amount_direction"] for row in transactions], ["debit", "credit"])
+
+    def test_excel_parser_extracts_structured_transactions(self):
+        try:
+            import openpyxl
+        except ImportError:
+            self.skipTest("openpyxl is not installed")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "transactions.xlsx"
+            workbook = openpyxl.Workbook()
+            sheet = workbook.active
+            sheet.append(["Date", "Debit", "Credit", "Currency", "Account", "Description"])
+            sheet.append(["2026-01-01", "1500.00", None, "PKR", "A-001", "ATM withdrawal"])
+            sheet.append(["2026-01-02", None, "2500.00", "PKR", "A-001", "Cash deposit"])
+            workbook.save(path)
+            parsed = OfficeParser().parse(str(path))
+        self.assertTrue(parsed["success"])
+        self.assertEqual(len(parsed["transactions"]), 2)
+        self.assertEqual(
+            [row["amount_direction"] for row in parsed["transactions"]],
+            ["debit", "credit"],
+        )
+        self.assertEqual(parsed["transactions"][0]["source_sheet"], "Sheet")
+
+    def test_financial_agent_prefers_structured_rows_without_duplicate_llm_call(self):
+        agent = FinancialAgent()
+        agent._generate_json = Mock(side_effect=AssertionError("LLM should not run when structured rows exist"))
+        parsed = {
+            "transactions": [{
+                "amount": "125.00",
+                "currency": "PKR",
+                "sender_account": "A",
+                "evidence_quote": '{"amount": "125.00"}',
+                "source_row": 2,
+            }]
+        }
+        response = agent.analyze(parsed, "text")
+        self.assertTrue(response["success"])
+        self.assertEqual(response["findings"]["transactions_found"], 1)
+        self.assertEqual(response["findings"]["extraction_source"], "structured_parser")
+        agent._generate_json.assert_not_called()
 
     def test_invalid_amount_is_reported_not_guessed(self):
         result = financial_analysis_service.analyze_transactions([{"amount": "not a valid amount"}])
