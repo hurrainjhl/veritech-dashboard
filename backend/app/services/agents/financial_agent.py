@@ -1,16 +1,14 @@
-"""Financial agent: LLM extraction plus deterministic transaction pattern analysis."""
+"""Financial agent: LLM-supported extraction plus deterministic transaction analysis."""
 import logging
 from typing import Any, Dict, List
 
 from .base_agent import BaseAgent
-from app.services.financial_analysis import analyze_transactions
+from app.services.financial_analysis_service import financial_analysis_service
 
 logger = logging.getLogger(__name__)
 
 
 class FinancialAgent(BaseAgent):
-    """Extract transaction details and calculate explainable statistical indicators."""
-
     def __init__(self):
         super().__init__(name="FinancialAgent")
 
@@ -25,15 +23,17 @@ class FinancialAgent(BaseAgent):
             try:
                 model_data = self._generate_json(
                     task=(
-                        "Extract explicit financial transactions, amounts, currencies, "
-                        "dates, and account identifiers. Do not infer criminality or intent. "
-                        "Include a verbatim evidence quote for each transaction or anomaly."
+                        "Extract explicit financial transactions, including date/time, amount, "
+                        "currency, sender/source account, receiver/beneficiary account, and "
+                        "account identifier. Include verbatim evidence quotes. Do not infer "
+                        "criminality, intent, fraud, or money laundering."
                     ),
                     parsed_data=parsed_data,
                     file_category=file_category,
                     output_shape=(
                         '{"transactions":[{"date":"string or null","amount":"string or null",'
                         '"currency":"string or null","account_identifier":"string or null",'
+                        '"sender_account":"string or null","receiver_account":"string or null",'
                         '"description":"verbatim text","evidence_quote":"verbatim excerpt"}],'
                         '"anomalies":[{"description":"verbatim text",'
                         '"evidence_quote":"verbatim excerpt"}]}'
@@ -42,7 +42,7 @@ class FinancialAgent(BaseAgent):
                 evidence_text = self._serialize_evidence(parsed_data)
                 transactions = self._supported_items(
                     model_data.get("transactions", []), evidence_text,
-                    ("date", "amount", "currency", "account_identifier"),
+                    ("date", "amount", "currency", "account_identifier", "sender_account", "receiver_account"),
                 )
                 anomalies = self._supported_items(
                     model_data.get("anomalies", []), evidence_text, (),
@@ -51,19 +51,11 @@ class FinancialAgent(BaseAgent):
                 model_error = str(error)
                 logger.warning("[%s] LLM extraction unavailable: %s", self.name, error)
 
-            # Also accept normalized transaction rows produced by a parser. Keep
-            # them only when parser-supplied; no model-generated unsupported values.
             parser_rows = parsed_data.get("transactions")
             if isinstance(parser_rows, list):
-                for row in parser_rows:
-                    if isinstance(row, dict):
-                        transactions.append(dict(row))
+                transactions.extend(dict(row) for row in parser_rows if isinstance(row, dict))
 
-            deterministic = analyze_transactions(
-                transactions,
-                repeated_amount_minimum=3,
-                frequency_window_days=1,
-            )
+            deterministic = financial_analysis_service.analyze_transactions(transactions)
             findings = {
                 "transactions_found": len(transactions),
                 "transactions": transactions[:100],
@@ -73,13 +65,16 @@ class FinancialAgent(BaseAgent):
                 "model_extraction_error": model_error,
                 "assessment": "investigative_indicators_only",
                 "limitations": [
-                    "Patterns are limited to transactions present in this evidence item.",
-                    "Cross-case or multi-file analysis requires a case-level aggregation stage.",
-                    "No jurisdiction-specific reporting threshold is assumed.",
-                    "Statistical outliers and repeated transfers do not prove fraud or money laundering.",
+                    "Analysis is limited to transactions extracted from the supplied evidence.",
+                    "No jurisdiction-specific threshold is assumed.",
+                    "Statistical patterns do not prove fraud, money laundering or structuring.",
+                    "Cross-case correlation is not performed by this individual agent.",
                 ],
             }
-            return self._create_response(findings, confidence=0.0 if model_error and not transactions else 0.5)
+            return self._create_response(
+                findings,
+                confidence=0.0 if model_error and not transactions else 0.5,
+            )
         except Exception as error:
             logger.exception("[%s] Financial analysis failed", self.name)
             return self._create_response(None, 0.0, str(error))
