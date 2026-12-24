@@ -141,6 +141,8 @@ class FileDetector:
             )
 
         detected_mime, detected_format, category = signature
+        if category == "container" and extension == "msg":
+            detected_mime, detected_format, category = "application/vnd.ms-outlook", "msg", "email"
         extension_matches = self._extension_matches(extension, detected_mime, detected_format, category)
         mime_matches = self._mime_compatible(magic_mime, detected_mime, category)
 
@@ -246,6 +248,8 @@ class FileDetector:
         if not extension:
             return True
         expected = self.EXTENSION_FORMATS.get(extension)
+        if extension == "xlsm" and category == "office" and fmt == "xlsx":
+            return True
         if expected:
             return mime in expected or (category == "text" and mime == "text/plain")
         # Do not treat an unrecognized extension as a mismatch; the content may still be identified.
