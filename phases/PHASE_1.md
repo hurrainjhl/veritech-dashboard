@@ -205,3 +205,11 @@ The frontend evidence workspace has now been changed to stop running its own com
 - Code review found an important single-file edge case: the backend commits evidence before dispatching Celery, and can return HTTP 503 if dispatch fails. The frontend previously displayed this as a generic failed upload even though the evidence was already safely stored. The single-file upload flow now recognizes that specific response, removes the misleading pending-error row, refreshes the evidence list, and tells the analyst that the evidence is stored but requires processing recovery.
 - **Commit:** `3d0d71f` (distinguish stored evidence from failed analysis queueing).
 - **Still unverified:** this latest queue-failure UI branch has not yet been rebuilt locally, and no live single-file or batch upload has yet been performed. The previous successful build was against `4f04ef8`, before `3d0d71f`.
+
+
+### Latest frontend build verification — 2026-12-25
+
+- The project owner fast-forwarded the local feature branch from `4f04ef8` to `a27f7f0` using `git pull --ff-only origin feature/location-financial-forensics`.
+- After the update, `npm run build` completed successfully against `a27f7f0`: TypeScript passed, Vite transformed 3,699 modules, and the production build completed in **2.89 seconds**.
+- This verifies compilation of the single-upload queue-failure handling change committed as `3d0d71f`.
+- **Still outstanding:** live single-file upload, Celery task consumption/completion, batch upload, and validation-outcome checks. Phase 1 remains IN PROGRESS until those runtime acceptance checks are verified.
