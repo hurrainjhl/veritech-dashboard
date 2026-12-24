@@ -68,3 +68,31 @@ def extract_transaction_rows(
         }
         transactions.append(transaction)
     return transactions
+
+def extract_json_transactions(content: Any) -> List[Dict[str, Any]]:
+    """Extract explicit transaction objects from common JSON export containers."""
+    if isinstance(content, dict):
+        candidates = None
+        for key in ("transactions", "transaction", "payments", "transfers", "records", "items"):
+            value = content.get(key)
+            if isinstance(value, list):
+                candidates = value
+                break
+        if candidates is None and any(_key(k) in ALIASES["amount"] for k in content):
+            candidates = [content]
+    elif isinstance(content, list):
+        candidates = content
+    else:
+        candidates = None
+
+    if not candidates:
+        return []
+    rows = [row for row in candidates if isinstance(row, dict)]
+    if not rows:
+        return []
+    # Use the same column mapping but retain the original JSON object as the source quote.
+    transactions = extract_transaction_rows(rows, first_data_row=1)
+    for transaction, row in zip(transactions, rows):
+        transaction["evidence_quote"] = json.dumps(row, ensure_ascii=False, default=str, sort_keys=True)[:2000]
+        transaction["extraction_method"] = "structured_json_field_mapping"
+    return transactions
