@@ -128,6 +128,13 @@ class EvidenceFileResponse(BaseModel):
     file_size_bytes: int
     sha256_hash: str
     mime_type: Optional[str] = None
+    detected_format: Optional[str] = None
+    file_category: Optional[str] = None
+    validation_status: Optional[str] = None
+    identification_basis: Optional[str] = None
+    validation_details: Optional[str] = None
+    uploaded_by_user_id: Optional[str] = None
+    read_only_warning: Optional[str] = None
     is_read_only: bool
     analysis_status: str
     task_id: Optional[str] = None
