@@ -115,6 +115,16 @@ The following source changes have been committed on the active feature branch:
 - [ ] Verify read-only permission success/failure behavior and audit-log contents.
 - [ ] Reassess acceptance criteria after end-to-end validation.
 
+
+### Follow-up correction and frontend status alignment
+
+- Corrected truncated-signature classification so a sufficiently distinctive partial prefix of a known file signature (including a four-byte PNG prefix) is classified as `corrupt`, rather than falling through to an extension mismatch.
+- Added a focused regression test for the partial PNG signature.
+- Updated frontend evidence-row mapping to preserve backend validation metadata and distinguish `unsupported`, `corrupt`, `type_mismatch` and `unknown` from ordinary pending/processing states.
+- Updated the Evidence Workspace status filters and integrity copy to describe backend-side SHA-256 recording and content validation.
+
+**Verification:** These follow-up commits have not yet been run in the local Python or frontend build environments. Existing backend test results (87/87) predate this partial-signature regression test. Frontend type-check/build remains pending.
+
 ### Known limitations after this implementation set
 
 - Signature identification is not a substitute for full parser-level structural validation; a recognized file may still fail parsing.
