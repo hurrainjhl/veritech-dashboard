@@ -7,7 +7,9 @@ Uses python-docx, openpyxl, and python-pptx to extract text, tables, and metadat
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
+
+from .transaction_extractor import extract_transaction_rows
 
 logger = logging.getLogger(__name__)
 
@@ -123,10 +125,13 @@ class OfficeParser:
         try:
             sheets_summary: Dict[str, Any] = {}
             all_lines: List[str] = []
+            structured_transactions: List[Dict[str, Any]] = []
 
             for sheet_name in wb.sheetnames:
                 ws = wb[sheet_name]
                 rows: List[List[str]] = []
+                raw_rows: List[Dict[str, Any]] = []
+                headers: Optional[List[str]] = None
                 for row_idx, row in enumerate(ws.iter_rows(values_only=True)):
                     if row_idx >= 5000:
                         break
@@ -134,7 +139,16 @@ class OfficeParser:
                     if any(v.strip() for v in row_vals):
                         rows.append(row_vals)
                         all_lines.append(f"[{sheet_name}] " + " | ".join(v for v in row_vals if v.strip()))
+                        if headers is None:
+                            headers = [value.strip() or f"column_{idx + 1}" for idx, value in enumerate(row_vals)]
+                        else:
+                            padded = row_vals + [""] * max(0, len(headers) - len(row_vals))
+                            raw_rows.append({headers[idx]: padded[idx] for idx in range(len(headers))})
 
+                if raw_rows:
+                    for transaction in extract_transaction_rows(raw_rows, source_prefix=sheet_name, first_data_row=2):
+                        transaction["source_sheet"] = sheet_name
+                        structured_transactions.append(transaction)
                 sheets_summary[sheet_name] = {
                     "row_count": len(rows),
                     "preview_rows": rows[:50],
@@ -157,6 +171,7 @@ class OfficeParser:
                 "line_count": len(all_lines),
                 "sheet_names": list(wb.sheetnames),
                 "sheets": sheets_summary,
+                "transactions": structured_transactions,
                 "document_properties": doc_props,
             }
         finally:
