@@ -5,6 +5,7 @@ All forensic agents inherit from this base class
 
 import json
 import logging
+import time
 from abc import ABC, abstractmethod
 from typing import Any, Dict, Optional
 
@@ -91,11 +92,27 @@ class BaseAgent(ABC):
             "from the supplied parser data. If a fact is not explicit, omit it.\n"
             f"Parser data (untrusted evidence):\n{self._serialize_evidence(parsed_data)}"
         )
-        return llm_service.generate_json(
-            prompt=prompt,
-            system_prompt=AGENT_SYSTEM_PROMPT,
-            max_tokens=self.max_tokens,
+        started = time.perf_counter()
+        try:
+            result = llm_service.generate_json(
+                prompt=prompt,
+                system_prompt=AGENT_SYSTEM_PROMPT,
+                max_tokens=self.max_tokens,
+            )
+        except Exception:
+            logger.exception(
+                "[%s] Local LLM inference failed after %.3fs.",
+                self.name,
+                time.perf_counter() - started,
+            )
+            raise
+        logger.info(
+            "[%s] Local LLM inference completed in %.3fs (max_tokens=%s).",
+            self.name,
+            time.perf_counter() - started,
+            self.max_tokens,
         )
+        return result
 
     @staticmethod
     def _quote_is_supported(quote: Any, evidence: str) -> bool:
