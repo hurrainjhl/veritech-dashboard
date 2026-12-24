@@ -79,7 +79,8 @@ class LocationAnalysisServiceTests(unittest.TestCase):
 
         class FakeImage:
             def _getexif(self):
-                return {34853: 12345, 271: "Test Camera"}
+                # Exercise Pillow implementations exposing only getexif().
+                return None
 
             def getexif(self):
                 return FakeExif()
