@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Any
 from datetime import datetime
 
-from .transaction_extractor import extract_transaction_rows
+from .transaction_extractor import extract_json_transactions, extract_transaction_rows
 
 logger = logging.getLogger(__name__)
 
@@ -106,6 +106,7 @@ class TextParser:
             return {
                 "file_type": "json",
                 "content": content,
+                "transactions": extract_json_transactions(content),
                 "encoding": "utf-8",
             }
         except json.JSONDecodeError as e:
