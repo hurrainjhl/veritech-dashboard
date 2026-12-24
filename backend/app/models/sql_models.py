@@ -116,6 +116,13 @@ class EvidenceFile(Base):
     file_size_bytes = Column(BigInteger, nullable=False)
     sha256_hash = Column(String(64), nullable=False, index=True)
     mime_type = Column(String(100), nullable=True)
+    detected_format = Column(String(100), nullable=True)
+    file_category = Column(String(50), nullable=True)
+    validation_status = Column(String(50), nullable=True)
+    identification_basis = Column(String(100), nullable=True)
+    validation_details = Column(Text, nullable=True)
+    uploaded_by_user_id = Column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    read_only_warning = Column(Text, nullable=True)
     is_read_only = Column(Boolean, default=True)
     analysis_status = Column(String(50), default="pending")  # pending, analyzing, completed, failed
     task_id = Column(String(100), nullable=True, index=True)
