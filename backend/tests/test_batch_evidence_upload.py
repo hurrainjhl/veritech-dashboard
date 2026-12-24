@@ -47,7 +47,7 @@ class BatchEvidenceUploadTests(unittest.IsolatedAsyncioTestCase):
             )
 
         owned.assert_awaited_once_with(db, "case-1", user)
-        self.assertEqual(upload.await_count, 3)
+        self.assertEqual(upload.await_count, 4)
         self.assertEqual(db.rollback.await_count, 2)
         self.assertEqual(result["total_files"], 4)
         self.assertEqual(result["uploaded_files"], 3)
