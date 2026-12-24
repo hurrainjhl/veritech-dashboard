@@ -185,11 +185,31 @@ class CommunicationAgent(BaseAgent):
     ) -> bool:
         if file_category == "email":
             return True
-        communication_fields = (
-            "subject", "sender", "recipient", "messages",
-            "chat_messages", "participants", "conversation",
-        )
-        if any(parsed_data.get(field) for field in communication_fields):
+        communication_fields = {
+            "subject", "sender", "recipient", "message", "messages",
+            "chat_messages", "participants", "conversation", "from", "to",
+        }
+
+        def contains_communication_structure(value: Any, depth: int = 0) -> bool:
+            # Parsed JSON may nest message records under a generic "content" field.
+            # Bound traversal so malformed/deep structures cannot make preflight costly.
+            if depth > 4:
+                return False
+            if isinstance(value, dict):
+                for key, child in list(value.items())[:100]:
+                    if str(key).casefold() in communication_fields and child not in (None, "", [], {}):
+                        return True
+                    if isinstance(child, (dict, list)) and contains_communication_structure(child, depth + 1):
+                        return True
+            elif isinstance(value, list):
+                return any(
+                    contains_communication_structure(child, depth + 1)
+                    for child in value[:100]
+                    if isinstance(child, (dict, list))
+                )
+            return False
+
+        if contains_communication_structure(parsed_data):
             return True
         return bool(re.search(
             r"(?im)^\s*(?:from|to|subject|sender|recipient|message|sms|"
