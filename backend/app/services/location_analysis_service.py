@@ -56,6 +56,19 @@ def _parse_timestamp(value: Any) -> Optional[datetime]:
     return None
 
 
+def _raw_exif_coordinate(values: Any, hemisphere: Any) -> Optional[float]:
+    if not isinstance(values, (list, tuple)) or len(values) < 3 or hemisphere not in ("N", "S", "E", "W"):
+        return None
+    parts = [_rational_number(item) for item in values[:3]]
+    if any(item is None for item in parts):
+        return None
+    degrees, minutes, seconds = parts
+    if minutes < 0 or minutes >= 60 or seconds < 0 or seconds >= 60 or degrees < 0:
+        return None
+    result = degrees + minutes / 60 + seconds / 3600
+    return -result if hemisphere in ("S", "W") else result
+
+
 def _gps_timestamp(observation: Dict[str, Any]) -> Optional[datetime]:
     # EXIF GPS time is UTC and takes precedence over camera-local DateTimeOriginal.
     date_value = observation.get("datestamp") or observation.get("gps_datestamp")
@@ -180,6 +193,21 @@ class LocationAnalysisService:
                 "evidence_quote": raw.get("evidence_quote"),
                 "location_string": raw.get("location_string"),
             }
+
+            raw_gps = raw.get("raw_gps")
+            if isinstance(raw_gps, dict):
+                raw_lat = _raw_exif_coordinate(raw_gps.get("GPSLatitude"), raw_gps.get("GPSLatitudeRef"))
+                raw_lon = _raw_exif_coordinate(raw_gps.get("GPSLongitude"), raw_gps.get("GPSLongitudeRef"))
+                if raw_lat is not None and raw_lon is not None:
+                    raw_difference = haversine_distance_meters(latitude, longitude, raw_lat, raw_lon)
+                    if raw_difference > 5:
+                        consistency_flags.append({
+                            "type": "raw_exif_coordinate_mismatch",
+                            "observation_id": observation_id,
+                            "source_file": source_file,
+                            "difference_meters": round(raw_difference, 2),
+                            "interpretation": "Normalized GPS coordinates disagree with the raw EXIF GPS coordinate values; inspect the original metadata and parser conversion.",
+                        })
 
             location_string = raw.get("location_string")
             if isinstance(location_string, str):
