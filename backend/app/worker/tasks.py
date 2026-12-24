@@ -569,7 +569,6 @@ def process_evidence(
                                         ),
                                         "accuracy_meters": loc_copy.get("accuracy_meters"),
                                         "location_string": loc_copy.get("location_string"),
-                                        "raw_gps": gps_metadata.get("raw"),
                                         "source_file": item_source,
                                         "evidence_id": str(evidence_id),
                                     })
@@ -696,8 +695,13 @@ def process_evidence(
                 props = {
                     "amount": str(transaction.get("amount") or ""),
                     "currency": str(transaction.get("currency") or ""),
-                    "date": str(transaction.get("date") or ""),
+                    "date": str(transaction.get("date") or transaction.get("timestamp") or ""),
                     "description": str(transaction.get("description") or "")[:500],
+                    "source_row": transaction.get("source_row"),
+                    "source_sheet": str(transaction.get("source_sheet") or ""),
+                    "amount_direction": str(transaction.get("amount_direction") or ""),
+                    "sender_account_present": bool(transaction.get("sender_account")),
+                    "receiver_account_present": bool(transaction.get("receiver_account")),
                     "evidence_quote": str(transaction.get("evidence_quote") or "")[:1000],
                     "source_file": str(transaction.get("source_file") or "unknown"),
                     "evidence_id": str(evidence_id),
