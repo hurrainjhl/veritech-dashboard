@@ -46,11 +46,15 @@ def _parse_amount(value: Any) -> Optional[Decimal]:
             return None
     if not isinstance(value, str):
         return None
-    match = _AMOUNT_PATTERN.search(value.replace(" ", ""))
+    compact = value.replace(" ", "").replace("−", "-")
+    match = _AMOUNT_PATTERN.search(compact)
     if not match:
         return None
     try:
         amount = Decimal(match.group(0).replace(",", ""))
+        # Parentheses are a common accounting convention for negative values.
+        if compact.startswith("(") and compact.endswith(")"):
+            amount = -abs(amount)
         return amount if amount.is_finite() else None
     except InvalidOperation:
         return None
