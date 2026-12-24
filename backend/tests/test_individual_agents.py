@@ -102,8 +102,12 @@ class TestIndividualAgents(unittest.TestCase):
         self.assertIn(findings["sentiment_model"]["label"], {"POSITIVE", "NEGATIVE"})
 
         # Second instance must reuse the exact same loaded DistilBERT model object.
-        res_b = agent_b.analyze({"success": True, "text": "Routine status update."}, "text")
+        res_b = agent_b.analyze(
+            {"success": True, "messages": ["Routine status update."]},
+            "text",
+        )
         self.assertTrue(res_b["success"])
+        self.assertEqual(res_b["findings"]["sentiment_model"]["status"], "available")
         self.assertIs(agent_a._bert[1], agent_b._bert[1])
 
     def test_location_agent_validation_and_live_availability(self):
