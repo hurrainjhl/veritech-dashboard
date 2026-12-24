@@ -87,12 +87,16 @@ def extract_json_transactions(content: Any) -> List[Dict[str, Any]]:
 
     if not candidates:
         return []
-    rows = [row for row in candidates if isinstance(row, dict)]
-    if not rows:
-        return []
-    # Use the same column mapping but retain the original JSON object as the source quote.
-    transactions = extract_transaction_rows(rows, first_data_row=1)
-    for transaction, row in zip(transactions, rows):
-        transaction["evidence_quote"] = json.dumps(row, ensure_ascii=False, default=str, sort_keys=True)[:2000]
-        transaction["extraction_method"] = "structured_json_field_mapping"
+
+    transactions: List[Dict[str, Any]] = []
+    for index, row in enumerate(candidates, start=1):
+        if not isinstance(row, dict):
+            continue
+        extracted = extract_transaction_rows([row], first_data_row=index)
+        for transaction in extracted:
+            transaction["evidence_quote"] = json.dumps(
+                row, ensure_ascii=False, default=str, sort_keys=True
+            )[:2000]
+            transaction["extraction_method"] = "structured_json_field_mapping"
+            transactions.append(transaction)
     return transactions
