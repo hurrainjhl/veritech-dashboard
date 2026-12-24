@@ -289,7 +289,9 @@ class FileDetector:
         if extension == "xlsm" and category == "office" and fmt == "xlsx":
             return True
         if expected:
-            return mime in expected or (category == "text" and mime == "text/plain")
+            # A text heuristic must not override a known binary/container extension.
+            # Text extensions already declare their accepted MIME types explicitly.
+            return mime in expected
         # Do not treat an unrecognized extension as a mismatch; the content may still be identified.
         return True
 
