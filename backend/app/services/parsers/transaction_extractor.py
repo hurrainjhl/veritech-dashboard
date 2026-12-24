@@ -53,8 +53,12 @@ def extract_transaction_rows(
     for offset, row in enumerate(materialized, start=first_data_row):
         if not isinstance(row, dict):
             continue
-        source_row = {str(key): value for key, value in row.items()}
+        source_row = {
+            str(key): value for key, value in row.items()
+            if key != "__source_row_number__"
+        }
         quote = json.dumps(source_row, ensure_ascii=False, default=str, sort_keys=True)
+        source_row_number = row.get("__source_row_number__", offset)
         amount_sources = []
         if has_debit_credit:
             for field in ("debit", "credit"):
@@ -77,7 +81,7 @@ def extract_transaction_rows(
                 "account_identifier": str(row.get(mapped["account_identifier"])) if mapped.get("account_identifier") and row.get(mapped["account_identifier"]) is not None else None,
                 "description": str(row.get(mapped["description"])) if mapped.get("description") and row.get(mapped["description"]) is not None else "",
                 "evidence_quote": quote[:2000],
-                "source_row": offset,
+                "source_row": int(source_row_number) if str(source_row_number).isdigit() else offset,
                 "amount_column": amount_field,
                 "amount_direction": amount_field if amount_field in ("debit", "credit") else None,
                 "extraction_method": "structured_table_column_mapping",
