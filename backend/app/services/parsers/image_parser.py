@@ -113,20 +113,45 @@ class ImageParser:
             if exif:
                 for tag_id, value in exif.items():
                     tag = TAGS.get(tag_id, tag_id)
-                    
-                    # Convert bytes to string
+
                     if isinstance(value, bytes):
                         try:
-                            value = value.decode('utf-8', errors='ignore')
-                        except:
+                            value = value.decode("utf-8", errors="ignore")
+                        except Exception:
                             value = str(value)
-                    
+
                     exif_data[tag] = value
+
+                # Newer Pillow versions may expose GPSInfo as an IFD pointer
+                # rather than an already-decoded dictionary. Resolve the GPS IFD
+                # through get_ifd() so GPS extraction works across Pillow versions.
+                gps_value = exif_data.get("GPSInfo")
+                if not isinstance(gps_value, dict) and hasattr(img, "getexif"):
+                    try:
+                        modern_exif = img.getexif()
+                        if hasattr(modern_exif, "get_ifd"):
+                            gps_ifd = modern_exif.get_ifd(34853)
+                            if gps_ifd:
+                                exif_data["GPSInfo"] = gps_ifd
+                    except Exception as gps_error:
+                        logger.warning("Could not resolve EXIF GPS IFD: %s", gps_error)
+
+                # Camera serial fields are stored in the EXIF IFD on many devices.
+                if hasattr(img, "getexif"):
+                    try:
+                        modern_exif = img.getexif()
+                        if hasattr(modern_exif, "get_ifd"):
+                            exif_ifd = modern_exif.get_ifd(34665)
+                            for tag_id, value in exif_ifd.items():
+                                tag = TAGS.get(tag_id, tag_id)
+                                if tag in ("BodySerialNumber", "CameraSerialNumber"):
+                                    exif_data[tag] = value
+                    except Exception as nested_error:
+                        logger.debug("Could not resolve nested EXIF IFD: %s", nested_error)
         except AttributeError:
-            # Image has no EXIF data
             logger.info("No EXIF data found in image")
         except Exception as e:
-            logger.warning(f"Could not extract EXIF data: {e}")
+            logger.warning("Could not extract EXIF data: %s", e)
 
         return exif_data
 
