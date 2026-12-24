@@ -1,4 +1,5 @@
 import unittest
+from fractions import Fraction
 import tempfile
 from pathlib import Path
 from unittest.mock import Mock
@@ -43,10 +44,10 @@ class LocationAnalysisServiceTests(unittest.TestCase):
         gps = parser._extract_gps({
             "GPSInfo": {
                 1: "N",
-                2: ((33, 1), (41, 1), (0, 1)),
+                2: (Fraction(33, 1), Fraction(41, 1), Fraction(0, 1)),
                 3: "E",
-                4: ((73, 1), (2, 1), (0, 1)),
-                7: ((12, 1), (30, 1), (0, 1)),
+                4: (Fraction(73, 1), Fraction(2, 1), Fraction(0, 1)),
+                7: (Fraction(12, 1), Fraction(30, 1), Fraction(0, 1)),
                 29: "2026:01:01",
             }
         })
