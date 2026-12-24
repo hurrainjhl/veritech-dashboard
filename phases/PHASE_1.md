@@ -187,7 +187,7 @@ The frontend evidence workspace has now been changed to stop running its own com
 - Added five-second refresh while evidence rows remain pending or processing, so the workspace can reflect worker-owned lifecycle changes without a manual page reload.
 - Updated upload copy and pending-state labels to describe server-side validation and queueing. The upload view no longer generates local cross-case alert estimates or displays a fabricated zero count; persisted cross-case alert review remains in the Dashboard.
 
-**Commits:** `821b906` (batch API client), `0abda53` (backend-authoritative upload flow), `7fea76c` (status refresh and UI messaging), `fa29b61` (avoid showing an unverified cross-case alert count).
+**Commits:** `821b906` (batch API client), `0abda53` (backend-authoritative upload flow), `7fea76c` (status refresh and UI messaging), `fa29b61` (avoid showing an unverified cross-case alert count), `c6bb5aa` (warn on unsupported and unknown upload outcomes).
 
 **Verification status:** The edits were reviewed against the current backend batch response and upload route contracts. A frontend TypeScript/build run and live single/batch upload checks have **not** yet been executed in the project owner's local environment. Do not mark the frontend acceptance criterion complete until those checks pass.
 
