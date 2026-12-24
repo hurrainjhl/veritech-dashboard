@@ -345,7 +345,7 @@ async def upload_evidence(
         analysis_status=(
             "analyzing" if should_queue else
             "pending" if validation_status == "identified" and is_supported else
-            validation_status if validation_status in ("unsupported", "corrupt", "type_mismatch", "unknown") else
+            validation_status if validation_status in ("unsupported", "corrupt", "type_mismatch", "unknown", "failed") else
             "unsupported"
         ),
     )
