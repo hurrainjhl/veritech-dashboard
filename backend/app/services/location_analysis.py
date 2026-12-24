@@ -125,7 +125,14 @@ def analyze_location_track(records: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
                 "timestamp_raw": timestamp,
                 "validation": validation,
             })
-    normalized.sort(key=lambda item: item["timestamp"] or datetime.min.replace(tzinfo=None))
+    def _sort_key(item):
+        stamp = item["timestamp"]
+        if stamp is None:
+            return (1, 0.0)
+        # Convert aware and naive values to a comparable numeric key. Naive
+        # timestamps are treated as local/unknown, not silently labelled UTC.
+        return (0, stamp.timestamp() if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc).timestamp())
+    normalized.sort(key=_sort_key)
     segments = []
     for previous, current in zip(normalized, normalized[1:]):
         distance = haversine_distance_metres(
