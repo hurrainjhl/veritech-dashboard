@@ -51,6 +51,16 @@ class FileDetectorValidationTests(unittest.TestCase):
         self.assertEqual(result["validation_status"], "identified")
         self.assertTrue(result["parser_supported"])
 
+    def test_malformed_zip_container_is_corrupt(self):
+        result = self.detector.detect_from_bytes(b"PK\\x03\\x04truncated", "broken.zip")
+        self.assertEqual(result["validation_status"], "corrupt")
+        self.assertFalse(result["is_supported"])
+
+    def test_json_extension_and_content_are_compatible(self):
+        result = self.detector.detect_from_bytes(b'{"event": "login"}', "events.json")
+        self.assertEqual(result["category"], "text")
+        self.assertEqual(result["validation_status"], "identified")
+
     def test_empty_file_is_corrupt(self):
         result = self.detector.detect_file_type(str(self.write("empty.txt", b"")))
         self.assertEqual(result["validation_status"], "corrupt")
