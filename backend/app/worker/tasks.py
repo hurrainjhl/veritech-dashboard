@@ -416,6 +416,10 @@ def process_evidence(
                 evidence.identification_basis = file_info.get("identification_basis")
                 evidence.validation_details = file_info.get("validation_details")
                 db.commit()
+            _update_agent_status_sync(
+                db, case_id, "Entity Extraction", "skipped",
+                f"Evidence was not parsed: {validation_status}",
+            )
             _record_evidence_audit_event(
                 db, case_id, evidence_id, "evidence_processing_not_started",
                 {"reason": validation_status, "parser_supported": False},
