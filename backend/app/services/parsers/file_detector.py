@@ -280,7 +280,10 @@ class FileDetector:
             or magic_mime in ("application/json", "application/xml", "text/xml")
         ):
             return True
-        if category == "email" and magic_mime.startswith("text/"):
+        if category == "email" and (
+            magic_mime.startswith("text/")
+            or magic_mime in ("application/x-ole-storage", "application/vnd.ms-outlook")
+        ):
             return True
         if category == "office" and (
             "openxmlformats-officedocument" in magic_mime
