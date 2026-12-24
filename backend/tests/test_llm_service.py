@@ -178,7 +178,7 @@ class LLMServiceTests(unittest.TestCase):
             ),
             (
                 FinancialAgent(),
-                {"success": True, "lines": ["No financial activity recorded."]},
+                {"success": True, "lines": ["Transfer of $20 to account 123 on 2024-01-15."]},
                 "text",
                 {"transactions": [], "anomalies": []},
             ),
@@ -227,6 +227,65 @@ class LLMServiceTests(unittest.TestCase):
                     result = agent.analyze(parsed_data, category)
                 self.assertTrue(result["success"], result["error"])
                 generate_json.assert_called_once()
+
+    def test_timeline_skips_llm_when_no_timestamp_is_present(self):
+        with patch(
+            "app.services.agents.base_agent.llm_service.generate_json"
+        ) as generate_json:
+            result = TimelineAgent().analyze(
+                {"success": True, "lines": ["A user opened a document."]},
+                "text",
+            )
+
+        self.assertTrue(result["success"])
+        self.assertFalse(result["findings"]["applicable"])
+        generate_json.assert_not_called()
+
+    def test_financial_agent_skips_llm_without_transaction_indicators(self):
+        with patch(
+            "app.services.agents.base_agent.llm_service.generate_json"
+        ) as generate_json:
+            result = FinancialAgent().analyze(
+                {"success": True, "lines": ["No relevant activity was recorded."]},
+                "text",
+            )
+
+        self.assertTrue(result["success"])
+        self.assertEqual(result["findings"]["transactions_found"], 0)
+        self.assertEqual(
+            result["findings"]["extraction_source"],
+            "deterministic_preflight_no_signal",
+        )
+        generate_json.assert_not_called()
+
+    def test_location_agent_skips_llm_without_location_signals(self):
+        with patch(
+            "app.services.agents.base_agent.llm_service.generate_json"
+        ) as generate_json:
+            result = LocationAgent().analyze(
+                {"success": True, "lines": ["A user opened a document."]},
+                "text",
+            )
+
+        self.assertTrue(result["success"])
+        self.assertEqual(
+            result["findings"]["model_extraction_status"],
+            "skipped_no_explicit_location_signal",
+        )
+        generate_json.assert_not_called()
+
+    def test_vault_agent_skips_llm_without_vault_indicators(self):
+        with patch(
+            "app.services.agents.base_agent.llm_service.generate_json"
+        ) as generate_json:
+            result = VaultAppAgent().analyze(
+                {"success": True, "content": "Ordinary application notes."},
+                "text",
+            )
+
+        self.assertTrue(result["success"])
+        self.assertFalse(result["findings"]["applicable"])
+        generate_json.assert_not_called()
 
     def test_timeline_discards_unquoted_descriptions(self):
         parsed_data = {
