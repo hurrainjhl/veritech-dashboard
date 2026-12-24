@@ -26,7 +26,7 @@ from app.models.schemas import (
 )
 from app.core.config import settings
 from app.services.file_service import file_service
-from app.services.neo4j_service import neo4j_service
+from app.services.neo4j_service import neo4j_service, Neo4jWriteError
 from app.services.parsers import FileDetector
 from app.worker.tasks import run_evidence_analysis, process_evidence
 from app.api.deps import get_current_user, require_owned_case
@@ -64,8 +64,15 @@ async def create_case(
     await db.commit()
     await db.refresh(case)
 
-    # Initialize Case node in Neo4j
-    neo4j_service.create_case_root(case.id, case.case_name)
+    # Neo4j is a separate persistence service: retain the PostgreSQL case if
+    # graph initialization is unavailable, but make the failure visible in logs.
+    try:
+        neo4j_service.create_case_root(case.id, case.case_name)
+    except Neo4jWriteError:
+        logger.exception(
+            "Case %s was created in PostgreSQL, but its Neo4j root was not initialized",
+            case.id,
+        )
 
     # Initialize standard 8 AI agents in pending state
     standard_agents = [
