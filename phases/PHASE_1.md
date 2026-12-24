@@ -122,3 +122,10 @@ The following source changes have been committed on the active feature branch:
 - ZIP extraction resource limits and full path/symlink hardening remain Phase 2 work.
 - The active frontend has not yet been migrated away from browser-side parsing or fully aligned to the expanded status vocabulary.
 - Batch and resumable uploads are not implemented.
+
+
+### Test-driven correction after first local run
+
+The first local test run reported 11/12 focused detector tests passing and 85/86 tests in the full backend suite. The failing case showed that a permissive text-category fallback allowed plain text to override known binary/container extensions such as `.pdf`. The fallback has been removed: known extensions now require their explicitly accepted MIME type, while unrecognized extensions can still be identified from content. Additional regression cases cover misleading `.pdf`, `.png` and `.zip` filenames.
+
+**Correction committed; rerun required.** The updated focused and full suites have not yet been executed locally.
