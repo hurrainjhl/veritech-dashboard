@@ -65,9 +65,9 @@ class FileSecurityService:
         return destination_path, unique_name, total_size, computed_hash
 
     @staticmethod
-    def set_read_only(path: str) -> None:
+    def set_read_only(path: str) -> bool:
         """
-        Applies read-only permissions cross-platform.
+        Applies read-only permissions cross-platform and returns whether chmod succeeded.
         On POSIX: chmod 444 (r--r--r--).
         On Windows: clears write attributes and marks file readonly.
         """
