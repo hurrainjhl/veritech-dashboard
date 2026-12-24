@@ -641,6 +641,76 @@ def process_evidence(
                     entity_type=ent_type,
                     properties=props,
                 )
+
+            # Add location and financial analysis nodes with source evidence metadata.
+            # IDs are deterministic within this evidence upload and do not expose raw
+            # account identifiers or coordinate strings as graph identifiers.
+            import hashlib
+
+            for idx, loc in enumerate(aggregated_location_records[:500]):
+                loc_id = f"{evidence_id[:8]}_location_{idx}"
+                neo4j_service.add_entity(
+                    case_id=case_id,
+                    entity_id=loc_id,
+                    entity_name=f"GPS location {idx + 1}",
+                    entity_type="Location",
+                    properties={
+                        "latitude": float(loc["latitude"]),
+                        "longitude": float(loc["longitude"]),
+                        "timestamp": loc.get("timestamp") or "",
+                        "source_file": loc.get("source_file") or "unknown",
+                        "evidence_id": str(evidence_id),
+                        "analysis_type": "extracted_gps_coordinate",
+                        "authenticity": "not_determined",
+                    },
+                )
+
+            for idx, transaction in enumerate(aggregated_financial_transactions[:500]):
+                transaction_id = f"{evidence_id[:8]}_transaction_{idx}"
+                account_value = transaction.get("account_identifier")
+                props = {
+                    "amount": str(transaction.get("amount") or ""),
+                    "currency": str(transaction.get("currency") or ""),
+                    "date": str(transaction.get("date") or ""),
+                    "description": str(transaction.get("description") or "")[:500],
+                    "evidence_quote": str(transaction.get("evidence_quote") or "")[:1000],
+                    "source_file": str(transaction.get("source_file") or "unknown"),
+                    "evidence_id": str(evidence_id),
+                    "analysis_type": "extracted_transaction",
+                    "criminality_assessment": "not_determined",
+                }
+                neo4j_service.add_entity(
+                    case_id=case_id,
+                    entity_id=transaction_id,
+                    entity_name=f"Financial transaction {idx + 1}",
+                    entity_type="FinancialTransaction",
+                    properties=props,
+                )
+                if isinstance(account_value, str) and account_value.strip():
+                    account_digest = hashlib.sha256(account_value.strip().casefold().encode("utf-8")).hexdigest()[:20]
+                    account_id = f"{evidence_id[:8]}_account_{account_digest}"
+                    neo4j_service.add_entity(
+                        case_id=case_id,
+                        entity_id=account_id,
+                        entity_name="Account " + account_digest[:8],
+                        entity_type="Account",
+                        properties={
+                            "identifier_sha256": hashlib.sha256(account_value.strip().encode("utf-8")).hexdigest(),
+                            "source_file": str(transaction.get("source_file") or "unknown"),
+                            "evidence_id": str(evidence_id),
+                        },
+                    )
+                    neo4j_service.add_relationship(
+                        case_id=case_id,
+                        source_id=account_id,
+                        target_id=transaction_id,
+                        relationship_type="ASSOCIATED_WITH_TRANSACTION",
+                        properties={
+                            "source_file": str(transaction.get("source_file") or "unknown"),
+                            "evidence_id": str(evidence_id),
+                            "relationship_basis": "same_parser_extracted_account_identifier",
+                        },
+                    )
         except Exception as neo_err:
             logger.warning(f"[Neo4j] Non-fatal graph sync warning: {neo_err}")
 
