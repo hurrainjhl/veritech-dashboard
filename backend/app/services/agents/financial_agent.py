@@ -58,7 +58,8 @@ class FinancialAgent(BaseAgent):
             deterministic = financial_analysis_service.analyze_transactions(transactions)
             findings = {
                 "transactions_found": len(transactions),
-                "transactions": transactions[:100],
+                "transactions": transactions[:10000],
+                "transactions_truncated": len(transactions) > 10000,
                 "anomalies_detected": len(anomalies),
                 "anomalies": anomalies[:50],
                 "deterministic_financial_analysis": deterministic,
