@@ -78,9 +78,11 @@ class FileSecurityService:
             else:
                 # POSIX read-only for owner, group, and others (444)
                 os.chmod(path, 0o444)
+            return True
         except Exception as e:
-            # Log permission warning without breaking execution
+            # Log permission warning without breaking execution; callers must persist False.
             print(f"[WARN] Could not set read-only permission on {path}: {e}")
+            return False
 
     @staticmethod
     def verify_file_integrity(file_path: str, expected_hash: str) -> bool:
