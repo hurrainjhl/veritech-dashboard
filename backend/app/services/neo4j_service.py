@@ -23,6 +23,10 @@ from app.models.schemas import (
 logger = logging.getLogger(__name__)
 
 
+class Neo4jWriteError(RuntimeError):
+    """Raised when a Neo4j graph write fails or creates no requested record."""
+
+
 def sanitize_neo4j_value(val: Any) -> Any:
     """
     Recursively converts Neo4j data types (neo4j.time.DateTime, Point, etc.)
@@ -94,19 +98,33 @@ class Neo4jService:
     # ==========================================================================
     # Knowledge Graph Construction (Called by Celery Worker)
     # ==========================================================================
-    def create_case_root(self, case_id: str, case_name: str):
-        """Creates or merges the root Case node."""
+    def _execute_write(self, operation: str, query: str, **parameters):
+        """Execute a graph write and verify that Neo4j returned the created record."""
+        try:
+            with self.get_driver().session(database=settings.NEO4J_DATABASE) as session:
+                record = session.run(query, **parameters).single()
+                if record is None:
+                    raise Neo4jWriteError(
+                        f"Neo4j {operation} returned no record; verify the case and graph endpoints."
+                    )
+                return record
+        except Neo4jWriteError:
+            raise
+        except Exception as exc:
+            raise Neo4jWriteError(f"Neo4j {operation} failed: {exc}") from exc
+
+    def create_case_root(self, case_id: str, case_name: str) -> bool:
+        """Creates or merges the root Case node; raises Neo4jWriteError on failure."""
         query = """
         MERGE (c:Case {id: $case_id})
         ON CREATE SET c.name = $case_name, c.created_at = datetime()
         ON MATCH SET c.name = $case_name
         RETURN c
         """
-        try:
-            with self.get_driver().session(database=settings.NEO4J_DATABASE) as session:
-                session.run(query, case_id=case_id, case_name=case_name)
-        except Exception as e:
-            print(f"[Neo4j] Failed to create Case root: {e}")
+        self._execute_write(
+            "create case root", query, case_id=case_id, case_name=case_name
+        )
+        return True
 
     def add_entity(
         self,
@@ -131,18 +149,16 @@ class Neo4jService:
         MERGE (c)-[:CONTAINS_ENTITY]->(e)
         RETURN e
         """
-        try:
-            with self.get_driver().session(database=settings.NEO4J_DATABASE) as session:
-                session.run(
-                    query,
-                    case_id=case_id,
-                    entity_id=entity_id,
-                    name=entity_name,
-                    entity_type=entity_type.lower(),
-                    properties=props,
-                )
-        except Exception as e:
-            print(f"[Neo4j] Error adding entity {entity_name}: {e}")
+        self._execute_write(
+            f"add entity {entity_name!r}",
+            query,
+            case_id=case_id,
+            entity_id=entity_id,
+            name=entity_name,
+            entity_type=entity_type.lower(),
+            properties=props,
+        )
+        return True
 
     def add_relationship(
         self,
@@ -165,17 +181,15 @@ class Neo4jService:
         SET r += $properties
         RETURN r
         """
-        try:
-            with self.get_driver().session(database=settings.NEO4J_DATABASE) as session:
-                session.run(
-                    query,
-                    case_id=case_id,
-                    source_id=source_id,
-                    target_id=target_id,
-                    properties=props,
-                )
-        except Exception as e:
-            print(f"[Neo4j] Error adding relationship {clean_rel}: {e}")
+        self._execute_write(
+            f"add relationship {clean_rel} ({source_id} -> {target_id})",
+            query,
+            case_id=case_id,
+            source_id=source_id,
+            target_id=target_id,
+            properties=props,
+        )
+        return True
 
     # ==========================================================================
     # React Flow Graph Query (For Frontend Visualizations)
