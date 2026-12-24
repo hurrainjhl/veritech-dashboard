@@ -123,7 +123,13 @@ class CommunicationAgent(BaseAgent):
 
         evidence_text = self._extract_communication_text(parsed_data)
         indicators = self._find_indicators(evidence_text)
-        bert_result = self._run_bert(evidence_text)
+        if self._is_communication_evidence(parsed_data, file_category, evidence_text):
+            bert_result = self._run_bert(evidence_text)
+        else:
+            bert_result = {
+                "status": "skipped",
+                "reason": "Sentiment analysis is limited to identifiable communication evidence.",
+            }
         if not evidence_text.strip():
             assessment_status = "not_assessed_no_text"
         else:
@@ -170,6 +176,26 @@ class CommunicationAgent(BaseAgent):
         if isinstance(lines, list):
             parts.extend(line for line in lines if isinstance(line, str))
         return "\n".join(parts)[: settings.LLM_MAX_INPUT_CHARS]
+
+    @staticmethod
+    def _is_communication_evidence(
+        parsed_data: Dict[str, Any],
+        file_category: str,
+        evidence_text: str,
+    ) -> bool:
+        if file_category == "email":
+            return True
+        communication_fields = (
+            "subject", "sender", "recipient", "messages",
+            "chat_messages", "participants", "conversation",
+        )
+        if any(parsed_data.get(field) for field in communication_fields):
+            return True
+        return bool(re.search(
+            r"(?im)^\\s*(?:from|to|subject|sender|recipient|message|sms|"
+            r"whatsapp|telegram|signal)\\s*[:>-]",
+            evidence_text,
+        ))
 
     @staticmethod
     def _find_indicators(text: str) -> List[Dict[str, str]]:
