@@ -266,7 +266,11 @@ export function EvidenceUpload() {
       case 'Pending':    return { bg: 'rgba(245,158,11,0.14)',  color: '#f59e0b' };
       case 'Processing': return { bg: 'rgba(59,130,246,0.14)',  color: '#3b82f6' };
       case 'Analyzed':   return { bg: 'rgba(34,197,94,0.14)',   color: '#22c55e' };
-      case 'Failed':     return { bg: 'rgba(239,68,68,0.14)',   color: '#ef4444' };
+      case 'Failed':       return { bg: 'rgba(239,68,68,0.14)', color: '#ef4444' };
+      case 'Unsupported':  return { bg: 'rgba(107,114,128,0.16)', color: '#9ca3af' };
+      case 'Corrupt':      return { bg: 'rgba(239,68,68,0.14)', color: '#ef4444' };
+      case 'Type mismatch':return { bg: 'rgba(245,158,11,0.14)', color: '#f59e0b' };
+      case 'Unknown':      return { bg: 'rgba(107,114,128,0.16)', color: '#9ca3af' };
     }
   };
 
@@ -300,7 +304,7 @@ export function EvidenceUpload() {
             Evidence Workspace
           </h1>
           <p className="text-xs mt-1" style={{ color: '#6b7280' }}>
-            Offline mode — files are parsed locally, never uploaded to a server.
+Evidence is uploaded to the local VERITECH backend, validated by content, and queued for server-side analysis when a compatible parser is available.
             {currentCase && (
               <span className="ml-2 font-mono">
                 · {currentCase.case_number || currentCase.id.slice(0, 8)} ({currentCase.case_name})
@@ -453,9 +457,9 @@ export function EvidenceUpload() {
           </p>
           <div className="space-y-4">
             {[
-              { title: 'SHA-256 hashing',       desc: 'Computed locally at ingestion, stored offline' },
-              { title: 'Local-only parsing',     desc: 'Regex extraction runs in-browser, no server' },
-              { title: 'Cross-case correlation', desc: 'Entities matched in LocalStorage — air-gapped' },
+              { title: 'SHA-256 integrity', desc: 'Calculated and stored by the backend at ingestion' },
+              { title: 'Content validation', desc: 'Server checks file signatures and extension consistency' },
+              { title: 'Controlled processing', desc: 'Only identified formats with a registered parser are queued' },
             ].map((item) => (
               <div key={item.title} className="flex items-start gap-2.5">
                 <CheckCircle2 size={15} className="mt-0.5 flex-shrink-0" style={{ color: '#22c55e' }} />
@@ -509,6 +513,10 @@ export function EvidenceUpload() {
               <option value="Processing">Processing</option>
               <option value="Analyzed">Analyzed</option>
               <option value="Failed">Failed</option>
+              <option value="Unsupported">Unsupported</option>
+              <option value="Corrupt">Corrupt</option>
+              <option value="Type mismatch">Type mismatch</option>
+              <option value="Unknown">Unknown</option>
             </select>
           </div>
 
@@ -580,7 +588,7 @@ export function EvidenceUpload() {
           </div>
 
           <div className="mt-4 pt-3 border-t text-[11px]" style={{ color: '#6b7280', borderColor: 'var(--color-border)' }}>
-            All files stored locally — SHA-256 computed in-browser. Case:{' '}
+            Evidence is stored by the configured backend. SHA-256 is recorded at ingestion. Case:{' '}
             <span className="font-mono">{currentCase?.case_number || effectiveCaseId.slice(0, 8)}</span>
           </div>
         </div>
