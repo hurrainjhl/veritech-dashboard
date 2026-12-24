@@ -106,11 +106,26 @@ def extract_json_transactions(content: Any) -> List[Dict[str, Any]]:
     for index, row in enumerate(candidates, start=1):
         if not isinstance(row, dict):
             continue
-        extracted = extract_transaction_rows([row], first_data_row=index)
-        for transaction in extracted:
-            transaction["evidence_quote"] = json.dumps(
-                row, ensure_ascii=False, default=str, sort_keys=True
-            )[:2000]
-            transaction["extraction_method"] = "structured_json_field_mapping"
-            transactions.append(transaction)
+        normalized = {_key(key): value for key, value in row.items()}
+        def value_for(field: str) -> Any:
+            for alias in ALIASES[field]:
+                if alias in normalized and normalized[alias] is not None:
+                    return normalized[alias]
+            return None
+
+        amount = value_for("amount")
+        if amount is None:
+            continue
+        quote = json.dumps(row, ensure_ascii=False, default=str, sort_keys=True)
+        transactions.append({
+            "amount": str(amount),
+            "date": str(value_for("date")) if value_for("date") is not None else None,
+            "currency": str(value_for("currency")) if value_for("currency") is not None else None,
+            "sender_account": str(value_for("sender_account")) if value_for("sender_account") is not None else None,
+            "receiver_account": str(value_for("receiver_account")) if value_for("receiver_account") is not None else None,
+            "description": str(value_for("description") or ""),
+            "evidence_quote": quote[:2000],
+            "source_row": index,
+            "extraction_method": "structured_json_field_mapping",
+        })
     return transactions
