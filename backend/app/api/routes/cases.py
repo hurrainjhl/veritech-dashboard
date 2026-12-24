@@ -422,6 +422,81 @@ async def upload_evidence(
     )
 
 
+@router.post("/{case_id}/evidence/batch")
+async def upload_evidence_batch(
+    case_id: str,
+    files: List[UploadFile] = File(..., description="Evidence files to ingest independently"),
+    auto_analyze: bool = Form(True, description="Queue supported evidence for server-side analysis"),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Upload multiple evidence files with an independent outcome for each file.
+
+    Each file uses the same validation, SHA-256, read-only, audit and queueing
+    path as the single-file endpoint. A failure for one file does not prevent
+    later files from being attempted.
+    """
+    if not files:
+        raise HTTPException(status_code=422, detail="At least one evidence file is required")
+    if len(files) > 100:
+        raise HTTPException(status_code=422, detail="A batch may contain at most 100 files")
+
+    # Verify case ownership before processing any file in the batch.
+    await require_owned_case(db, case_id, current_user)
+
+    results = []
+    for uploaded_file in files:
+        filename = os.path.basename(uploaded_file.filename or "unnamed")
+        try:
+            result = await upload_evidence(
+                case_id,
+                uploaded_file,
+                auto_analyze,
+                db,
+                current_user,
+            )
+            results.append({
+                "filename": filename,
+                "status": "uploaded",
+                "file_id": result.file_id,
+                "sha256_hash": result.sha256_hash,
+                "file_size_bytes": result.file_size_bytes,
+                "task_id": result.task_id,
+                "message": result.message,
+            })
+        except HTTPException as exc:
+            await db.rollback()
+            results.append({
+                "filename": filename,
+                "status": "failed",
+                "http_status": exc.status_code,
+                "message": exc.detail,
+            })
+        except Exception:
+            await db.rollback()
+            logger.exception(
+                "Unexpected batch evidence upload failure for case %s, file %s",
+                case_id,
+                filename,
+            )
+            results.append({
+                "filename": filename,
+                "status": "failed",
+                "http_status": 500,
+                "message": "Unexpected error while ingesting this evidence file.",
+            })
+
+    uploaded = sum(1 for item in results if item["status"] == "uploaded")
+    return {
+        "case_id": case_id,
+        "total_files": len(results),
+        "uploaded_files": uploaded,
+        "failed_files": len(results) - uploaded,
+        "results": results,
+    }
+
+
 @router.get("/{case_id}/evidence", response_model=List[EvidenceFileResponse])
 async def list_case_evidence(
     case_id: str,
