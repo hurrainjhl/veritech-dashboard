@@ -175,3 +175,26 @@ The following additional changes were committed on `feature/location-financial-f
 - [ ] Reassess every Phase 1 acceptance criterion after end-to-end validation.
 
 **Phase status remains IN PROGRESS.** Passing automated tests validate covered code paths but do not establish full upload-to-analysis integration or complete Phase 1 acceptance.
+
+### Backend-authoritative frontend ingestion — 2026-12-25
+
+The frontend evidence workspace has now been changed to stop running its own competing forensic analysis after an upload:
+
+- Removed the `parseEvidence` and `parseFolderEvidence` execution paths from `EvidenceUpload.tsx`; the page no longer calls `saveResult` to persist browser-generated findings after an upload.
+- Single-file uploads now send the original browser `File` directly to the backend upload endpoint. This avoids an unnecessary browser-side `ArrayBuffer`/`Blob` copy and leaves content identification, hashing and parser selection to the backend.
+- Multi-file and folder selections now submit one multipart request to the existing authenticated batch endpoint (`POST /api/cases/{case_id}/evidence/batch`) instead of uploading files one by one and parsing them again in the browser.
+- Added a typed frontend batch API helper. After the batch response, the page reloads evidence rows from the backend and reports the backend's stored/failed totals.
+- Added five-second refresh while evidence rows remain pending or processing, so the workspace can reflect worker-owned lifecycle changes without a manual page reload.
+- Updated upload copy and pending-state labels to describe server-side validation and queueing. The upload view no longer generates local cross-case alert estimates; persisted cross-case alert review remains in the Dashboard.
+
+**Commits:** `821b906` (batch API client), `0abda53` (backend-authoritative upload flow), `7fea76c` (status refresh and UI messaging).
+
+**Verification status:** The edits were reviewed against the current backend batch response and upload route contracts. A frontend TypeScript/build run and live single/batch upload checks have **not** yet been executed in the project owner's local environment. Do not mark the frontend acceptance criterion complete until those checks pass.
+
+**Remaining checks added/retained:**
+- [ ] Run `npm run build` in `frontend` to verify TypeScript and Vite compilation.
+- [ ] Verify one supported upload is queued once and produces only backend-persisted findings.
+- [ ] Verify a multi-file upload uses the batch endpoint and reports independent per-file outcomes.
+- [ ] Confirm polling reflects worker completion and terminal validation states.
+- [ ] Verify persisted cross-case alerts remain visible through the Dashboard workflow.
+
