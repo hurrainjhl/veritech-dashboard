@@ -334,6 +334,13 @@ async def upload_evidence(
         file_size_bytes=file_size,
         sha256_hash=sha256_hash,
         mime_type=detected_mime,
+        detected_format=file_info.get("detected_format"),
+        file_category=detected_category,
+        validation_status=validation_status,
+        identification_basis=file_info.get("identification_basis"),
+        validation_details=file_info.get("validation_details"),
+        uploaded_by_user_id=current_user.id,
+        read_only_warning=None if read_only_applied else "Read-only permission could not be applied; integrity is still checked by SHA-256.",
         is_read_only=read_only_applied,
         analysis_status=(
             "analyzing" if should_queue else
@@ -460,6 +467,13 @@ async def get_evidence_processing_status(
         "task_id": evidence.task_id,
         "uploaded_at": evidence.uploaded_at,
         "sha256_hash": evidence.sha256_hash,
+        "detected_format": evidence.detected_format,
+        "file_category": evidence.file_category,
+        "validation_status": evidence.validation_status,
+        "identification_basis": evidence.identification_basis,
+        "validation_details": evidence.validation_details,
+        "is_read_only": evidence.is_read_only,
+        "read_only_warning": evidence.read_only_warning,
     }
 
 
