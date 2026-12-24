@@ -312,9 +312,15 @@ async def upload_evidence(
     # STEP 2: Detect file type using FileDetector
     file_detector = FileDetector()
     file_info = file_detector.detect_file_type(saved_path)
-    detected_mime = file_info.get('mime_type') or file.content_type
-    detected_category = file_info.get('category', 'unknown')
-    is_supported = file_info.get('is_supported', False)
+    # Never trust the client-supplied Content-Type as the detected MIME type.
+    detected_mime = file_info.get('mime_type')
+    detected_category = file_info.get('category') or 'unknown'
+    validation_status = file_info.get('validation_status', 'unknown')
+    is_supported = bool(file_info.get('parser_supported', file_info.get('is_supported', False)))
+    should_queue = bool(auto_analyze and validation_status == 'identified' and is_supported)
+
+    # The upload service attempts read-only permissions; record the actual outcome.
+    read_only_applied = file_service.set_read_only(saved_path)
 
     # Record evidence in DB
     safe_filename = os.path.basename(file.filename) if file.filename else unique_name
@@ -326,8 +332,13 @@ async def upload_evidence(
         file_size_bytes=file_size,
         sha256_hash=sha256_hash,
         mime_type=detected_mime,
-        is_read_only=True,
-        analysis_status="analyzing" if auto_analyze else "pending",
+        is_read_only=read_only_applied,
+        analysis_status=(
+            "analyzing" if should_queue else
+            "pending" if validation_status == "identified" and is_supported else
+            validation_status if validation_status in ("unsupported", "corrupt", "type_mismatch", "unknown") else
+            "unsupported"
+        ),
     )
     db.add(evidence)
     try:
@@ -343,8 +354,8 @@ async def upload_evidence(
     await db.refresh(evidence)
 
     task_id = None
-    if auto_analyze:
-        # STEP 3: Launch Celery processing pipeline with file type info
+    if should_queue:
+        # STEP 3: Launch Celery processing pipeline with validated file type info
         try:
             task = process_evidence.delay(
                 case_id=case_id,
@@ -373,7 +384,11 @@ async def upload_evidence(
         sha256_hash=sha256_hash,
         file_size_bytes=file_size,
         task_id=task_id,
-        message=f"Evidence secured with SHA-256. File type: {detected_category}. {'Parsing queued.' if auto_analyze else 'Manual analysis required.'}",
+        message=(
+            f"Evidence secured with SHA-256. File type: {detected_category}. "
+            f"Validation: {validation_status}. "
+            f"{'Parsing queued.' if should_queue else 'Parsing was not queued.' if not is_supported else 'Manual analysis required.'}"
+        ),
     )
 
 
