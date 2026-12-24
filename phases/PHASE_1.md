@@ -132,7 +132,7 @@ The following source changes have been committed on the active feature branch:
 - Signature identification is not a substitute for full parser-level structural validation; a recognized file may still fail parsing.
 - Text identification is a bounded heuristic, not a semantic validation of every text-based format.
 - ZIP extraction resource limits and full path/symlink hardening remain Phase 2 work.
-- The active frontend has not yet been migrated away from browser-side parsing or fully aligned to the expanded status vocabulary.
+- Frontend migration to backend-authoritative ingestion is documented in the later section below; live end-to-end upload verification remains outstanding.
 - Batch upload is implemented with independent per-file outcomes (maximum 100 files); resumable/chunked uploads remain unimplemented.
 
 
@@ -189,12 +189,19 @@ The frontend evidence workspace has now been changed to stop running its own com
 
 **Commits:** `821b906` (batch API client), `0abda53` (backend-authoritative upload flow), `7fea76c` (status refresh and UI messaging), `fa29b61` (avoid showing an unverified cross-case alert count), `c6bb5aa` (warn on unsupported and unknown upload outcomes).
 
-**Verification status:** The edits were reviewed against the current backend batch response and upload route contracts. A frontend TypeScript/build run and live single/batch upload checks have **not** yet been executed in the project owner's local environment. Do not mark the frontend acceptance criterion complete until those checks pass.
+**Verification status (updated 2026-12-25):** The project owner ran `npm run build` after syncing commit `4f04ef8`; TypeScript and Vite production compilation passed (3,699 modules transformed; build completed in 3.69 seconds). Live single/batch upload checks have **not** yet been executed. Do not mark the frontend acceptance criterion complete until those checks pass.
 
 **Remaining checks added/retained:**
-- [ ] Run `npm run build` in `frontend` to verify TypeScript and Vite compilation.
-- [ ] Verify one supported upload is queued once and produces only backend-persisted findings.
+- [x] Run `npm run build` in `frontend` to verify TypeScript and Vite compilation (passed in 3.69 seconds after syncing `4f04ef8`).
+- [ ] Verify one supported upload is queued once and produces only backend-persisted findings; also verify the UI distinguishes a stored file from a Celery queue-dispatch failure.
 - [ ] Verify a multi-file upload uses the batch endpoint and reports independent per-file outcomes.
 - [ ] Confirm polling reflects worker completion and terminal validation states.
 - [ ] Verify persisted cross-case alerts remain visible through the Dashboard workflow.
 
+### Frontend build verification and upload queue-failure handling — 2026-12-25
+
+- The project owner synchronized commit `4f04ef8` and ran `npm run build` in `frontend`. TypeScript compilation passed and Vite transformed 3,699 modules; production build completed successfully in 3.69 seconds.
+- The project owner also reran the backend verification from the same development cycle: 10 individual-agent tests, 21 LLM-service tests and the full backend suite (95 passed, 0 failures; 327.179 seconds).
+- Code review found an important single-file edge case: the backend commits evidence before dispatching Celery, and can return HTTP 503 if dispatch fails. The frontend previously displayed this as a generic failed upload even though the evidence was already safely stored. The single-file upload flow now recognizes that specific response, removes the misleading pending-error row, refreshes the evidence list, and tells the analyst that the evidence is stored but requires processing recovery.
+- **Commit:** `3d0d71f` (distinguish stored evidence from failed analysis queueing).
+- **Still unverified:** this latest queue-failure UI branch has not yet been rebuilt locally, and no live single-file or batch upload has yet been performed. The previous successful build was against `4f04ef8`, before `3d0d71f`.
