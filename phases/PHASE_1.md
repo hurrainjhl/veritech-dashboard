@@ -111,7 +111,7 @@ The following source changes have been committed on the active feature branch:
 - [ ] Verify upload → status API → Celery worker behavior with supported, unsupported, corrupt and mismatched fixtures.
 - [ ] Align active frontend status mapping with the backend lifecycle.
 - [ ] Remove the browser-side parser as a source of competing evidence findings, without removing useful workspace UI.
-- [ ] Implement/verify batch upload contract and per-file outcomes.
+- [x] Implement batch upload contract and per-file outcomes; focused route tests cover partial failure isolation and the 100-file limit. Runtime end-to-end verification remains part of the outstanding workflow checks.
 - [ ] Verify read-only permission success/failure behavior and audit-log contents.
 - [ ] Reassess acceptance criteria after end-to-end validation.
 
@@ -133,7 +133,7 @@ The following source changes have been committed on the active feature branch:
 - Text identification is a bounded heuristic, not a semantic validation of every text-based format.
 - ZIP extraction resource limits and full path/symlink hardening remain Phase 2 work.
 - The active frontend has not yet been migrated away from browser-side parsing or fully aligned to the expanded status vocabulary.
-- Batch and resumable uploads are not implemented.
+- Batch upload is implemented with independent per-file outcomes (maximum 100 files); resumable/chunked uploads remain unimplemented.
 
 
 ### Test-driven correction after first local run
@@ -141,3 +141,37 @@ The following source changes have been committed on the active feature branch:
 The first local test run reported 11/12 focused detector tests passing and 85/86 tests in the full backend suite. The failing case showed that a permissive text-category fallback allowed plain text to override known binary/container extensions such as `.pdf`. The fallback has been removed: known extensions now require their explicitly accepted MIME type, while unrecognized extensions can still be identified from content. Additional regression cases cover misleading `.pdf`, `.png` and `.zip` filenames.
 
 **Correction committed; rerun required.** The updated focused and full suites have not yet been executed locally.
+
+
+
+### Local verification and agent-execution optimization — 2026-12-25
+
+The following additional changes were committed on `feature/location-financial-forensics`:
+
+- Added preflight checks so the timeline, financial, location and vault agents skip local LLM inference when the parsed evidence has no relevant explicit signal. Structured parser output continues to take precedence where available.
+- Communication sentiment inference is now limited to identifiable communication evidence. Generic text skips DistilBERT; structured/nested message fields are recognized and extracted for sentiment analysis.
+- Preserved evidence-quote validation and deterministic location/financial analysis. These preflight checks are routing optimizations, not proof that every possible artifact format is recognized.
+- Added per-agent timing/call/failure summaries to the evidence worker and per-call local LLM inference duration logging. These measurements are intended to identify real bottlenecks; no end-to-end speed improvement is claimed until a fresh upload is benchmarked.
+- Relevant commits include `295a4da`, `3dace0b`, `ae6cdca`, `f8300b4`, `58ecc64`, `9f5489e`, `2636bb6`, `282fbb3`, `8072652`, `b0ddc6d`, `a9f082c`, `7902862`, `6abab4c`, `8e41836`, `e995134`, `83f1cb7` and `9e8b02f`.
+
+#### Automated test evidence
+
+**Verified locally by the project owner after syncing commit `9e8b02f`:**
+
+- `tests.test_individual_agents`: 10 tests passed.
+- `tests.test_llm_service`: 21 tests passed.
+- Full backend discovery (`python -m unittest discover -s tests -p "test_*.py" -v`): **95 tests passed, 0 failures**, in 327.179 seconds.
+- The `python-magic/libmagic unavailable` warning remains non-fatal; the file detector uses its signature/text fallback.
+- Test logs include expected mocked-unavailable-service diagnostics; these did not fail the suite.
+
+#### Remaining Phase 1 verification
+
+- [ ] Restart API and Celery worker from the latest branch and confirm both become ready.
+- [ ] Run a fresh supported evidence upload through the frontend and verify the task is consumed by the worker.
+- [ ] Capture upload-to-completion duration and inspect the new per-agent and per-LLM timing logs. Do not infer performance gains from unit tests.
+- [ ] Verify unsupported, mismatched and corrupt outcomes through the live API/worker workflow, including a fresh truncated-signature fixture after the detector correction.
+- [ ] Verify batch upload behavior end-to-end, not only through route unit tests.
+- [ ] Confirm the active frontend no longer creates competing browser-side forensic findings.
+- [ ] Reassess every Phase 1 acceptance criterion after end-to-end validation.
+
+**Phase status remains IN PROGRESS.** Passing automated tests validate covered code paths but do not establish full upload-to-analysis integration or complete Phase 1 acceptance.
