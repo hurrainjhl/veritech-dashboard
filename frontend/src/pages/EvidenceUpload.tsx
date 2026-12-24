@@ -140,7 +140,7 @@ export function EvidenceUpload() {
           created.status === 'Processing'
             ? 'Evidence uploaded and queued for server-side forensic analysis.'
             : `Evidence uploaded. Backend validation status: ${created.validation_status || created.status}.`,
-          created.status === 'Failed' || created.status === 'Corrupt' || created.status === 'Type mismatch'
+          ['Failed', 'Corrupt', 'Type mismatch', 'Unsupported', 'Unknown'].includes(created.status)
             ? 'warning'
             : 'success',
         );
