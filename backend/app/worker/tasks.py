@@ -502,6 +502,8 @@ def process_evidence(
         aggregated_timeline_events: List[Dict[str, Any]] = []
         communication_indicators: List[Dict[str, Any]] = []
         communication_assessed = False
+        aggregated_location_records: List[Dict[str, Any]] = []
+        aggregated_financial_transactions: List[Dict[str, Any]] = []
 
         for parsed_item in all_parsed_data:
             item_data = parsed_item["parsed_data"]
@@ -534,6 +536,29 @@ def process_evidence(
                                 loc_copy = dict(loc)
                                 loc_copy.setdefault("source", item_source)
                                 all_locations_found.append(loc_copy)
+                                if (
+                                    loc_copy.get("type") == "gps_exif"
+                                    and loc_copy.get("latitude") is not None
+                                    and loc_copy.get("longitude") is not None
+                                ):
+                                    parsed_timestamps = item_data.get("timestamps", {})
+                                    aggregated_location_records.append({
+                                        "latitude": loc_copy.get("latitude"),
+                                        "longitude": loc_copy.get("longitude"),
+                                        "timestamp": (
+                                            parsed_timestamps.get("datetime_original")
+                                            or parsed_timestamps.get("datetime")
+                                            or loc_copy.get("timestamp")
+                                        ),
+                                        "source_file": item_source,
+                                    })
+
+                        elif agent_name == "financial":
+                            for transaction in findings.get("transactions", []):
+                                if isinstance(transaction, dict):
+                                    transaction_copy = dict(transaction)
+                                    transaction_copy.setdefault("source_file", item_source)
+                                    aggregated_financial_transactions.append(transaction_copy)
 
                         elif agent_name == "communication":
                             assessment_status = findings.get("threat_assessment_status")
@@ -561,6 +586,28 @@ def process_evidence(
                     logger.error(f"[{agent_name}] Error on {item_source}: {e}")
                     if agent_name not in agent_results:
                         agent_results[agent_name] = {"success": False, "error": str(e)}
+
+        # Run case-upload-level deterministic analysis across all parsed files in this task.
+        # This is cross-file within one evidence upload/archive, not cross-case intelligence.
+        from app.services.location_analysis import analyze_location_track
+        from app.services.financial_analysis import analyze_transactions
+
+        location_track_analysis = analyze_location_track(aggregated_location_records)
+        financial_case_analysis = analyze_transactions(aggregated_financial_transactions)
+
+        location_result = agent_results.get("location")
+        if isinstance(location_result, dict) and location_result.get("success"):
+            location_findings = location_result.setdefault("findings", {})
+            if isinstance(location_findings, dict):
+                location_findings["case_upload_geospatial_analysis"] = location_track_analysis
+                location_findings["gps_records_in_upload"] = len(aggregated_location_records)
+
+        financial_result = agent_results.get("financial")
+        if isinstance(financial_result, dict) and financial_result.get("success"):
+            financial_findings = financial_result.setdefault("findings", {})
+            if isinstance(financial_findings, dict):
+                financial_findings["case_upload_transaction_analysis"] = financial_case_analysis
+                financial_findings["transactions_across_upload"] = len(aggregated_financial_transactions)
 
         # Ensure aggregated entity findings are reflected on agent_results['entity']
         if all_entity_records:
@@ -623,6 +670,8 @@ def process_evidence(
             ),
             "ip_addresses_found": merged_ips[:20],
             "locations_found": all_locations_found[:20],
+            "location_track_analysis": location_track_analysis,
+            "financial_case_analysis": financial_case_analysis,
             "threat_score": None,
             "threat_level": "unassessed",
             "entities_found": aggregated_entities,
