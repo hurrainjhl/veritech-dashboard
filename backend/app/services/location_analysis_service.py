@@ -57,35 +57,33 @@ def _parse_timestamp(value: Any) -> Optional[datetime]:
 
 
 def _gps_timestamp(observation: Dict[str, Any]) -> Optional[datetime]:
-    parsed = _parse_timestamp(observation.get("timestamp"))
-    if parsed is not None:
-        return parsed
-
+    # EXIF GPS time is UTC and takes precedence over camera-local DateTimeOriginal.
     date_value = observation.get("datestamp") or observation.get("gps_datestamp")
     time_value = observation.get("gps_timestamp")
     if time_value is None:
         candidate = observation.get("timestamp")
         if isinstance(candidate, (tuple, list)):
             time_value = candidate
-    if not isinstance(date_value, str) or not isinstance(time_value, (tuple, list)):
-        return None
-    if len(time_value) < 3:
-        return None
-    parts = [_rational_number(item) for item in time_value[:3]]
-    if any(item is None for item in parts):
-        return None
-    try:
-        date_part = datetime.strptime(date_value.strip(), "%Y:%m:%d")
-        hour, minute, second = parts
-        whole_seconds = int(second)
-        microseconds = int(round((second - whole_seconds) * 1_000_000))
-        return date_part.replace(
-            hour=int(hour), minute=int(minute),
-            second=whole_seconds, microsecond=microseconds,
-            tzinfo=timezone.utc,
-        )
-    except (ValueError, TypeError, OverflowError):
-        return None
+    if isinstance(date_value, str) and isinstance(time_value, (tuple, list)) and len(time_value) >= 3:
+        parts = [_rational_number(item) for item in time_value[:3]]
+        if all(item is not None for item in parts):
+            try:
+                date_part = datetime.strptime(date_value.strip(), "%Y:%m:%d")
+                hour, minute, second = parts
+                whole_seconds = int(second)
+                microseconds = int(round((second - whole_seconds) * 1_000_000))
+                return date_part.replace(
+                    hour=int(hour), minute=int(minute),
+                    second=whole_seconds, microsecond=microseconds,
+                    tzinfo=timezone.utc,
+                )
+            except (ValueError, TypeError, OverflowError):
+                pass
+
+    parsed = _parse_timestamp(observation.get("timestamp"))
+    if parsed is not None:
+        return parsed
+    return None
 
 
 def _time_delta_seconds(left: Optional[datetime], right: Optional[datetime]) -> Optional[float]:
