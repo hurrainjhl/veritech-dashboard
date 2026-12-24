@@ -15,23 +15,21 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useCases } from '../context/CaseContext';
 import { useTheme } from '../context/ThemeContext';
-import { useForensics } from '../context/ForensicsContext';
 import { useToast } from '../context/ToastContext';
-import { parseEvidence, parseFolderEvidence } from '../lib/forensics';
-import { readFileAsBinaryBlob } from '../lib/folderReader';
 import {
   CaseRow,
   EvidenceRow,
   getCase,
   listEvidence,
   uploadAndRegisterEvidence,
+  uploadEvidenceBatch,
 } from '../lib/db';
 
 interface PendingUploadItem {
   tempId: string;
   name: string;
   size: number;
-  state: 'uploading' | 'parsing' | 'error';
+  state: 'uploading' | 'queued' | 'error';
   errorMessage?: string;
 }
 
@@ -49,7 +47,6 @@ export function EvidenceUpload() {
   const { user } = useAuth();
   const { cases, activeCase, setActiveCaseId } = useCases();
   const { theme } = useTheme();
-  const { saveResult } = useForensics();
   const { notify, dismiss } = useToast();
   const isLight = theme === 'light';
 
@@ -103,11 +100,9 @@ export function EvidenceUpload() {
 
   const uploadFiles = async (fileList: File[]) => {
     if (!user || !effectiveCaseId) return;
-    const caseName = currentCase?.case_name ?? 'Unknown Case';
-
     if (fileList.length === 0) return;
 
-    // Single file: register individually, then parse
+    // Single file: let the backend validate, store and queue the evidence
     if (fileList.length === 1) {
       const file = fileList[0];
       const tempId = `${file.name}-${Date.now()}-${Math.random()}`;
@@ -117,48 +112,26 @@ export function EvidenceUpload() {
         ...prev,
       ]);
       try {
-        const extension = file.name.split('.').pop()?.toLowerCase() || '';
-        const isDiskImage = ['e01', 'ex01', 'dd', 'raw', 'img', '001', 'vhd', 'vhdx', 'vmdk'].includes(extension);
-        if (file.size > 50 * 1024 * 1024 * 1024) {
-          throw new Error('Evidence files must be 50 GB or smaller.');
-        }
-        // Disk images and large files go directly to the backend. Avoid arrayBuffer()
-        // so a 10-50 GB image is not copied into browser memory.
-        const uploadFile = isDiskImage || file.size > 50 * 1024 * 1024
-          ? file
-          : new File([await readFileAsBinaryBlob(file).then(({ blob }) => blob)], file.name, {
-              type: file.type || 'application/octet-stream',
-            });
         const created = await uploadAndRegisterEvidence({
           caseId: effectiveCaseId,
-          file: uploadFile,
+          file,
           autoAnalyze: true,
         });
         setEvidenceList((prev) => [created, ...prev.filter((row) => row.id !== created.id)]);
         setPendingUploads((prev) =>
-          prev.map((item) => item.tempId === tempId ? { ...item, state: 'parsing' } : item)
+          prev.map((item) => item.tempId === tempId ? { ...item, state: 'queued' } : item)
         );
-        if (isDiskImage || file.size > 50 * 1024 * 1024) {
-          setPendingUploads((prev) => prev.filter((item) => item.tempId !== tempId));
-          await loadCaseAndEvidence();
-          dismiss(processingToastId);
-          notify('Evidence uploaded securely. Server-side forensic extraction and analysis have been queued.', 'success');
-          return;
-        }
-        const binaryFile = uploadFile;
-        const parsed = await parseEvidence(binaryFile, effectiveCaseId, caseName);
-        saveResult(parsed);
-        if (parsed.crossCaseAlerts.length > 0) setCrossAlertCount((n) => n + parsed.crossCaseAlerts.length);
         setPendingUploads((prev) => prev.filter((item) => item.tempId !== tempId));
         await loadCaseAndEvidence();
         dismiss(processingToastId);
         notify(
-          `Evidence processed! Found ${parsed.entities.length} entities and ${parsed.crossCaseAlerts.length} alerts.`,
-          'success',
+          created.status === 'Processing'
+            ? 'Evidence uploaded and queued for server-side forensic analysis.'
+            : `Evidence uploaded. Backend validation status: ${created.validation_status || created.status}.`,
+          created.status === 'Failed' || created.status === 'Corrupt' || created.status === 'Type mismatch'
+            ? 'warning'
+            : 'success',
         );
-        if (parsed.crossCaseAlerts.length > 0) {
-          notify('High Priority: Shared entity found in previous investigations!', 'warning');
-        }
       } catch (err: unknown) {
         await loadCaseAndEvidence();
         const message = err instanceof Error ? err.message : `Processing failed for ${file.name}`;
@@ -171,7 +144,7 @@ export function EvidenceUpload() {
       return;
     }
 
-    // Multiple files (folder): register each, then parse together
+    // Multiple files (including folder selections): submit one backend batch request
     const tempId = `folder-${Date.now()}`;
     const label = `${fileList.length} files`;
     const processingToastId = notify(
@@ -183,36 +156,28 @@ export function EvidenceUpload() {
       ...prev,
     ]);
     try {
-      // Register each file after reading its actual binary ArrayBuffer/Blob
-      const rows: EvidenceRow[] = [];
-      const binaryFiles: File[] = [];
-      for (const file of fileList) {
-        const { blob } = await readFileAsBinaryBlob(file);
-        const binaryFile = new File([blob], file.name, { type: file.type || 'application/octet-stream' });
-        binaryFiles.push(binaryFile);
-        const r = await uploadAndRegisterEvidence({
-          caseId: effectiveCaseId,
-          file: binaryFile,
-          autoAnalyze: true,
-        });
-        rows.push(r);
-      }
-      setEvidenceList((prev) => [...rows, ...prev]);
+      const { response, evidence } = await uploadEvidenceBatch({
+        caseId: effectiveCaseId,
+        files: fileList,
+        autoAnalyze: true,
+      });
+      setEvidenceList(evidence);
       setPendingUploads((prev) =>
-        prev.map((item) => item.tempId === tempId ? { ...item, state: 'parsing' } : item)
+        prev.map((item) => item.tempId === tempId ? { ...item, state: 'queued' } : item)
       );
-      const parsed = await parseFolderEvidence(binaryFiles, effectiveCaseId, caseName);
-      saveResult(parsed);
-      if (parsed.crossCaseAlerts.length > 0) setCrossAlertCount((n) => n + parsed.crossCaseAlerts.length);
       setPendingUploads((prev) => prev.filter((item) => item.tempId !== tempId));
       await loadCaseAndEvidence();
       dismiss(processingToastId);
-      notify(
-        `Evidence processed! Found ${parsed.entities.length} entities and ${parsed.crossCaseAlerts.length} alerts.`,
-        'success',
-      );
-      if (parsed.crossCaseAlerts.length > 0) {
-        notify('High Priority: Shared entity found in previous investigations!', 'warning');
+      if (response.failed_files > 0) {
+        notify(
+          `Batch upload finished: ${response.uploaded_files} stored, ${response.failed_files} failed. Review evidence statuses for details.`,
+          response.uploaded_files > 0 ? 'warning' : 'error',
+        );
+      } else {
+        notify(
+          `Batch upload complete: ${response.uploaded_files} files stored and handed to backend validation/analysis.`,
+          'success',
+        );
       }
     } catch (err: unknown) {
       await loadCaseAndEvidence();
@@ -375,10 +340,10 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
               <Upload size={20} />
             </div>
             <h2 className="text-base font-semibold" style={{ color: isLight ? '#111827' : 'var(--color-foreground)' }}>
-              {isDragging ? 'Drop files to ingest' : 'Drop evidence here — parsed locally'}
+              {isDragging ? 'Drop files to ingest' : 'Drop evidence here for server-side analysis'}
             </h2>
             <p className="text-xs mt-1.5 mb-5" style={{ color: '#6b7280' }}>
-              TXT, JSON, CSV, LOG, HTML — entities extracted by regex, no network required
+              The backend validates evidence, records integrity metadata and runs supported forensic parsers
             </p>
             <button
               type="button"
@@ -436,7 +401,7 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
                     </div>
                   </div>
                   <span className="text-[11px] font-medium flex-shrink-0 ml-3" style={{ color: item.state === 'error' ? '#ef4444' : 'var(--color-gold)' }}>
-                    {item.state === 'uploading' ? 'Hashing…' : item.state === 'parsing' ? 'Parsing…' : 'Failed'}
+                    {item.state === 'uploading' ? 'Uploading…' : item.state === 'queued' ? 'Queued' : 'Failed'}
                   </span>
                 </div>
               ))}
