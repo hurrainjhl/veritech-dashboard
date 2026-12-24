@@ -33,39 +33,38 @@ class FinancialAgent(BaseAgent):
             if not structured_transactions:
                 evidence_text = self._serialize_evidence(parsed_data)
                 financial_signal = re.search(
-                    r"(?:[$€£¥]\\s*\\d|\\b\\d[\\d,]*(?:\\.\\d{1,2})?\\s*(?:USD|EUR|GBP|PKR|INR|AED|CAD|AUD)\\b|"
-                    r"\\b(?:transfer|transaction|payment|invoice|withdraw(?:al)?|deposit|remittance|"
-                    r"wire transfer|bank statement|debit|credit card|crypto wallet)\\b)",
+                    r"(?:[$€£¥]\s*\d|\b\d[\d,]*(?:\.\d{1,2})?\s*(?:USD|EUR|GBP|PKR|INR|AED|CAD|AUD)\b|"
+                    r"\b(?:transfer|transaction|payment|invoice|withdraw(?:al)?|deposit|remittance|"
+                    r"wire transfer|bank statement|debit|credit card|crypto wallet)\b)",
                     evidence_text,
                     re.IGNORECASE,
                 )
                 if financial_signal:
                     try:
                         model_data = self._generate_json(
-                        task=(
-                            "Extract explicit financial transactions, including date/time, amount, "
-                            "currency, sender/source account, receiver/beneficiary account, and "
-                            "account identifier. Include verbatim evidence quotes. Do not infer "
-                            "criminality, intent, fraud, or money laundering."
-                        ),
-                        parsed_data=parsed_data,
-                        file_category=file_category,
-                        output_shape=(
-                            '{"transactions":[{"date":"string or null","amount":"string or null",'
-                            '"currency":"string or null","account_identifier":"string or null",'
-                            '"sender_account":"string or null","receiver_account":"string or null",'
-                            '"description":"verbatim text","evidence_quote":"verbatim excerpt"}],'
-                            '"anomalies":[{"description":"verbatim text",'
-                            '"evidence_quote":"verbatim excerpt"}]}'
-                        ),
-                    )
-                    evidence_text = self._serialize_evidence(parsed_data)
-                    transactions = self._supported_transactions(
-                        model_data.get("transactions", []), evidence_text
-                    )
-                    anomalies = self._supported_items(
-                        model_data.get("anomalies", []), evidence_text, (),
-                    )
+                            task=(
+                                "Extract explicit financial transactions, including date/time, amount, "
+                                "currency, sender/source account, receiver/beneficiary account, and "
+                                "account identifier. Include verbatim evidence quotes. Do not infer "
+                                "criminality, intent, fraud, or money laundering."
+                            ),
+                            parsed_data=parsed_data,
+                            file_category=file_category,
+                            output_shape=(
+                                '{"transactions":[{"date":"string or null","amount":"string or null",'
+                                '"currency":"string or null","account_identifier":"string or null",'
+                                '"sender_account":"string or null","receiver_account":"string or null",'
+                                '"description":"verbatim text","evidence_quote":"verbatim excerpt"}],'
+                                '"anomalies":[{"description":"verbatim text",'
+                                '"evidence_quote":"verbatim excerpt"}]}'
+                            ),
+                        )
+                        transactions = self._supported_transactions(
+                            model_data.get("transactions", []), evidence_text
+                        )
+                        anomalies = self._supported_items(
+                            model_data.get("anomalies", []), evidence_text, (),
+                        )
                     except Exception as error:
                         model_error = str(error)
                         logger.warning("[%s] LLM extraction unavailable: %s", self.name, error)
