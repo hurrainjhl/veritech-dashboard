@@ -41,6 +41,18 @@ class FileDetectorValidationTests(unittest.TestCase):
         self.assertEqual(result["validation_status"], "type_mismatch")
         self.assertFalse(result["is_supported"])
 
+    def test_text_content_cannot_override_binary_or_container_extensions(self):
+        fixtures = (
+            ("evidence.pdf", b"plain text content"),
+            ("image.png", b"plain text content"),
+            ("archive.zip", b"plain text content"),
+        )
+        for filename, data in fixtures:
+            with self.subTest(filename=filename):
+                result = self.detector.detect_from_bytes(data, filename)
+                self.assertEqual(result["validation_status"], "type_mismatch")
+                self.assertFalse(result["is_supported"])
+
     def test_pdf_is_identified_but_unsupported_without_pdf_parser(self):
         result = self.detector.detect_from_bytes(b"%PDF-1.7\n%fixture", "document.pdf")
         self.assertEqual(result["detected_format"], "pdf")
