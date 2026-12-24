@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Dict, List, Optional, Any
 from datetime import datetime
 
+from .transaction_extractor import extract_transaction_rows
+
 logger = logging.getLogger(__name__)
 
 
@@ -142,6 +144,7 @@ class TextParser:
                 "content": rows,
                 "row_count": len(rows),
                 "columns": list(rows[0].keys()) if rows else [],
+                "transactions": extract_transaction_rows(rows),
                 "encoding": "utf-8",
             }
         except Exception as e:
