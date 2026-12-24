@@ -744,6 +744,40 @@ def process_evidence(
                         },
                     )
 
+            # Persist financial pattern candidates and their transaction provenance.
+            for alert_index, alert in enumerate(financial_case_analysis.get("alerts", [])):
+                pattern_id = f"{evidence_id[:8]}_financial_pattern_{alert_index}"
+                source_refs = alert.get("source_references", [])
+                neo4j_service.add_entity(
+                    case_id=case_id,
+                    entity_id=pattern_id,
+                    entity_name=str(alert.get("pattern") or "Financial review pattern"),
+                    entity_type="FinancialPattern",
+                    properties={
+                        "pattern": str(alert.get("pattern") or "unknown"),
+                        "severity": str(alert.get("severity") or "review"),
+                        "interpretation": str(alert.get("interpretation") or "")[:1000],
+                        "assessment": "review_candidate_not_a_criminal_conclusion",
+                        "evidence_id": str(evidence_id),
+                        "source_references": json.dumps(source_refs, ensure_ascii=False, default=str)[:4000],
+                    },
+                )
+                for transaction_index in alert.get("transaction_indices", []):
+                    if not isinstance(transaction_index, int) or not 0 <= transaction_index < min(len(aggregated_financial_transactions), 500):
+                        continue
+                    transaction_id = f"{evidence_id[:8]}_transaction_{transaction_index}"
+                    neo4j_service.add_relationship(
+                        case_id=case_id,
+                        source_id=pattern_id,
+                        target_id=transaction_id,
+                        relationship_type="SUPPORTED_BY_TRANSACTION",
+                        properties={
+                            "evidence_id": str(evidence_id),
+                            "pattern": str(alert.get("pattern") or "unknown"),
+                            "interpretation": "deterministic_review_pattern_link",
+                        },
+                    )
+
             # Persist calculated location correlations as explicit graph edges.
             for candidate in location_track_analysis.get("proximity_candidates", []):
                 left_id, right_id = candidate.get("observation_ids", [None, None])
