@@ -218,3 +218,39 @@ export async function saveCaseWorkspace(
     body: JSON.stringify({ data }),
   });
 }
+
+export interface BatchEvidenceUploadResponse {
+  case_id: string;
+  total_files: number;
+  uploaded_files: number;
+  failed_files: number;
+  results: Array<{
+    filename: string;
+    status: 'uploaded' | 'stored_analysis_failed' | 'failed';
+    file_id?: string;
+    sha256_hash?: string;
+    file_size_bytes?: number;
+    task_id?: string | null;
+    stored?: boolean;
+    http_status?: number;
+    message?: string;
+  }>;
+}
+
+export async function uploadEvidenceBatch(params: {
+  caseId: string;
+  files: File[];
+  autoAnalyze?: boolean;
+}): Promise<{ response: BatchEvidenceUploadResponse; evidence: EvidenceRow[] }> {
+  const { caseId, files, autoAnalyze = true } = params;
+  const formData = new FormData();
+  files.forEach((file) => formData.append('files', file, file.name));
+  formData.append('auto_analyze', String(autoAnalyze));
+
+  const response = await apiJson<BatchEvidenceUploadResponse>(
+    `/api/cases/${encodeURIComponent(caseId)}/evidence/batch`,
+    { method: 'POST', body: formData },
+  );
+  const evidence = await listEvidence(caseId);
+  return { response, evidence };
+}
