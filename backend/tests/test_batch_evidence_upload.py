@@ -23,6 +23,7 @@ class BatchEvidenceUploadTests(unittest.IsolatedAsyncioTestCase):
         files = [
             SimpleNamespace(filename="first.txt"),
             SimpleNamespace(filename="bad.pdf"),
+            SimpleNamespace(filename="stored-but-not-queued.txt"),
             SimpleNamespace(filename="last.txt"),
         ]
 
@@ -33,6 +34,10 @@ class BatchEvidenceUploadTests(unittest.IsolatedAsyncioTestCase):
                 new=AsyncMock(side_effect=[
                     uploaded,
                     HTTPException(status_code=415, detail="Unsupported test fixture"),
+                    HTTPException(
+                        status_code=503,
+                        detail="Evidence was stored, but the analysis task could not be queued.",
+                    ),
                     uploaded,
                 ]),
             ) as upload,
@@ -43,16 +48,17 @@ class BatchEvidenceUploadTests(unittest.IsolatedAsyncioTestCase):
 
         owned.assert_awaited_once_with(db, "case-1", user)
         self.assertEqual(upload.await_count, 3)
-        db.rollback.assert_awaited_once()
-        self.assertEqual(result["total_files"], 3)
-        self.assertEqual(result["uploaded_files"], 2)
+        self.assertEqual(db.rollback.await_count, 2)
+        self.assertEqual(result["total_files"], 4)
+        self.assertEqual(result["uploaded_files"], 3)
         self.assertEqual(result["failed_files"], 1)
         self.assertEqual(
             [item["status"] for item in result["results"]],
-            ["uploaded", "failed", "uploaded"],
+            ["uploaded", "failed", "stored_analysis_failed", "uploaded"],
         )
         self.assertEqual(result["results"][1]["filename"], "bad.pdf")
         self.assertEqual(result["results"][1]["http_status"], 415)
+        self.assertTrue(result["results"][2]["stored"])
 
     async def test_batch_rejects_more_than_one_hundred_files(self):
         db = SimpleNamespace(rollback=AsyncMock())
