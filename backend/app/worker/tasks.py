@@ -712,11 +712,11 @@ def process_evidence(
                     properties=props,
                 )
                 account_roles = [
-                    ("sender_account", "SENT"),
-                    ("receiver_account", "RECEIVED"),
-                    ("account_identifier", "ASSOCIATED_WITH"),
+                    ("sender_account", "SENT", "account_to_transaction"),
+                    ("receiver_account", "RECEIVED", "transaction_to_account"),
+                    ("account_identifier", "ASSOCIATED_WITH", "account_to_transaction"),
                 ]
-                for account_field, relationship in account_roles:
+                for account_field, relationship, direction in account_roles:
                     account_value = transaction.get(account_field)
                     if not isinstance(account_value, str) or not account_value.strip():
                         continue
@@ -734,10 +734,12 @@ def process_evidence(
                             "evidence_id": str(evidence_id),
                         },
                     )
+                    relationship_source = transaction_id if direction == "transaction_to_account" else account_id
+                    relationship_target = account_id if direction == "transaction_to_account" else transaction_id
                     neo4j_service.add_relationship(
                         case_id=case_id,
-                        source_id=account_id,
-                        target_id=transaction_id,
+                        source_id=relationship_source,
+                        target_id=relationship_target,
                         relationship_type=relationship,
                         properties={
                             "source_file": str(transaction.get("source_file") or "unknown"),
