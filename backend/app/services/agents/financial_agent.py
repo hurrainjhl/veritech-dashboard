@@ -25,6 +25,7 @@ class FinancialAgent(BaseAgent):
             ] if isinstance(parser_rows, list) else []
 
             model_error = None
+            financial_signal = None
             transactions: List[Dict[str, Any]] = structured_transactions
             anomalies: List[Dict[str, Any]] = []
 
@@ -74,7 +75,7 @@ class FinancialAgent(BaseAgent):
                 "transactions_found": len(transactions),
                 "transactions": transactions[:10000],
                 "transactions_truncated": len(transactions) > 10000,
-                "extraction_source": "structured_parser" if structured_transactions else "llm_with_quote_validation",
+                "extraction_source": ("structured_parser" if structured_transactions else "llm_with_quote_validation" if financial_signal else "deterministic_preflight_no_signal"),
                 "anomalies_detected": len(anomalies),
                 "anomalies": anomalies[:50],
                 "deterministic_financial_analysis": deterministic,
