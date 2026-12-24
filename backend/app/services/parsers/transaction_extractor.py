@@ -1,0 +1,70 @@
+"""Conservative structured transaction extraction from tabular evidence."""
+from __future__ import annotations
+
+import json
+import re
+from typing import Any, Dict, Iterable, List, Optional
+
+
+ALIASES = {
+    "date": {"date", "transaction date", "datetime", "timestamp", "time", "value date", "posted date"},
+    "amount": {"amount", "transaction amount", "value", "debit", "credit", "withdrawal", "deposit", "paid", "received"},
+    "currency": {"currency", "ccy", "currency code"},
+    "sender_account": {"sender", "sender account", "from account", "source account", "payer", "originator", "account number", "account"},
+    "receiver_account": {"receiver", "receiver account", "to account", "destination account", "beneficiary", "beneficiary account", "payee"},
+    "description": {"description", "details", "narration", "memo", "particulars", "remarks", "reference"},
+}
+
+
+def _key(value: Any) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", str(value or "").strip().lower()).strip()
+
+
+def extract_transaction_rows(
+    rows: Iterable[Dict[str, Any]],
+    *,
+    source_prefix: Optional[str] = None,
+    first_data_row: int = 2,
+) -> List[Dict[str, Any]]:
+    """Map recognizable table columns to transaction fields; retain row-level source quotes."""
+    materialized = list(rows or [])
+    if not materialized:
+        return []
+
+    headers = {_key(header): header for header in materialized[0].keys()}
+    mapped: Dict[str, Any] = {}
+    for field, aliases in ALIASES.items():
+        for normalized, original in headers.items():
+            if normalized in aliases:
+                mapped[field] = original
+                break
+
+    # An amount column alone is too ambiguous to classify as financial evidence.
+    if "amount" not in mapped or not any(
+        field in mapped for field in ("date", "sender_account", "receiver_account", "description")
+    ):
+        return []
+
+    transactions: List[Dict[str, Any]] = []
+    for offset, row in enumerate(materialized, start=first_data_row):
+        if not isinstance(row, dict):
+            continue
+        amount_value = row.get(mapped["amount"])
+        if amount_value is None or not str(amount_value).strip():
+            continue
+        source_row = {str(key): value for key, value in row.items()}
+        quote = json.dumps(source_row, ensure_ascii=False, default=str, sort_keys=True)
+        transaction: Dict[str, Any] = {
+            "amount": str(amount_value),
+            "date": str(row.get(mapped["date"])) if mapped.get("date") and row.get(mapped["date"]) is not None else None,
+            "currency": str(row.get(mapped["currency"])) if mapped.get("currency") and row.get(mapped["currency"]) is not None else None,
+            "sender_account": str(row.get(mapped["sender_account"])) if mapped.get("sender_account") and row.get(mapped["sender_account"]) is not None else None,
+            "receiver_account": str(row.get(mapped["receiver_account"])) if mapped.get("receiver_account") and row.get(mapped["receiver_account"]) is not None else None,
+            "description": str(row.get(mapped["description"])) if mapped.get("description") and row.get(mapped["description"]) is not None else "",
+            "evidence_quote": quote[:2000],
+            "source_row": offset,
+            "extraction_method": "structured_table_column_mapping",
+            "source_prefix": source_prefix,
+        }
+        transactions.append(transaction)
+    return transactions
