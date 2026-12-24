@@ -44,11 +44,28 @@ from app.services.agents import (
 # Synchronous DB session support for Celery worker
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from app.models.sql_models import EvidenceFile, AgentStatus, CrossCaseAlert, Case
+from app.models.sql_models import EvidenceFile, AgentStatus, CrossCaseAlert, Case, AuditLog
 
 sync_db_url = settings.DATABASE_URL.replace("postgresql+asyncpg://", "postgresql+psycopg2://")
 sync_engine = create_engine(sync_db_url, pool_pre_ping=True)
 SyncSessionLocal = sessionmaker(bind=sync_engine, expire_on_commit=False)
+
+
+
+
+def _record_evidence_audit_event(db, case_id: str, evidence_id: str, action: str, details: Dict[str, Any] = None):
+    """Append a best-effort, case-scoped custody/processing event."""
+    try:
+        db.add(AuditLog(
+            case_id=case_id,
+            user_id=None,
+            action=action,
+            details={"evidence_id": evidence_id, **(details or {})},
+        ))
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception("Could not record evidence audit event %s for %s", action, evidence_id)
 
 
 class _Neo4jWriteTracker:
@@ -267,6 +284,10 @@ def run_evidence_analysis(
             if ev:
                 ev.analysis_status = "failed"
                 db.commit()
+            _record_evidence_audit_event(
+                db, case_id, evidence_id, "evidence_processing_failed",
+                {"error": str(exc)[:1000]},
+            )
             _update_agent_status_sync(db, case_id, "Entity Extraction", "failed", str(exc))
         except Exception:
             pass
@@ -368,6 +389,16 @@ def process_evidence(
         print(f"[Parser Pipeline] File: {os.path.basename(file_path)}")
         print(f"[Parser Pipeline] Category: {category}, MIME: {mime_type}, Extension: {extension}")
         print(f"[Parser Pipeline] Validation: {validation_status}, Parser supported: {supported}")
+        _record_evidence_audit_event(
+            db, case_id, evidence_id, "evidence_content_validated",
+            {
+                "validation_status": validation_status,
+                "detected_format": file_info.get("detected_format"),
+                "category": category,
+                "mime_type": mime_type,
+                "parser_supported": supported,
+            },
+        )
 
         # Stop before extraction or agent execution for unknown, corrupt,
         # mismatched or recognized-but-unsupported evidence.
@@ -379,7 +410,16 @@ def process_evidence(
                     ("unsupported", "corrupt", "type_mismatch", "unknown")
                     else "unsupported"
                 )
+                evidence.detected_format = file_info.get("detected_format")
+                evidence.file_category = category
+                evidence.validation_status = validation_status
+                evidence.identification_basis = file_info.get("identification_basis")
+                evidence.validation_details = file_info.get("validation_details")
                 db.commit()
+            _record_evidence_audit_event(
+                db, case_id, evidence_id, "evidence_processing_not_started",
+                {"reason": validation_status, "parser_supported": False},
+            )
             result = {
                 "status": evidence.analysis_status if evidence else validation_status,
                 "case_id": case_id,
@@ -1017,7 +1057,16 @@ def process_evidence(
         evidence = db.query(EvidenceFile).filter(EvidenceFile.id == evidence_id).first()
         if evidence:
             evidence.analysis_status = "parsed"
+            evidence.validation_status = validation_status
+            evidence.detected_format = file_info.get("detected_format")
+            evidence.file_category = category
+            evidence.identification_basis = file_info.get("identification_basis")
+            evidence.validation_details = file_info.get("validation_details")
             db.commit()
+        _record_evidence_audit_event(
+            db, case_id, evidence_id, "evidence_processing_completed",
+            {"sha256": sha256_hash, "files_processed": len(files_to_process), "files_parsed": len(all_parsed_data)},
+        )
         
         # ----------------------------------------------------------------------
         # STEP 7: Prepare for Neo4j (Module 3) and return results
