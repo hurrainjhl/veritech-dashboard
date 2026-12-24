@@ -110,6 +110,11 @@ class FinancialAnalysisService:
                 continue
             raw_amount = raw.get("amount")
             amount = _parse_amount(raw_amount)
+            direction = str(raw.get("amount_direction") or "").strip().lower()
+            if amount is not None and direction == "debit":
+                amount = -abs(amount)
+            elif amount is not None and direction == "credit":
+                amount = abs(amount)
             timestamp_value = raw.get("timestamp") or raw.get("date")
             timestamp = _parse_datetime(timestamp_value)
             sender = _account(
