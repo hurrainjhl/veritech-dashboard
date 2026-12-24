@@ -171,6 +171,7 @@ class FinancialAnalysisServiceTests(unittest.TestCase):
         agent = FinancialAgent()
         agent._generate_json = Mock(side_effect=AssertionError("LLM should not run when structured rows exist"))
         parsed = {
+            "success": True,
             "transactions": [{
                 "amount": "125.00",
                 "currency": "PKR",
