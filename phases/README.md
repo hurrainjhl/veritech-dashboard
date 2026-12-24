@@ -1,0 +1,36 @@
+# VERITECH — Phased Implementation Roadmap
+
+This directory is the project execution plan. Each phase has its own Markdown specification with scope, deliverables, acceptance criteria, dependencies and explicit exclusions.
+
+## Phase index
+
+| Phase | Name | Purpose | Status |
+|---|---|---|---|
+| 0 | Existing Project Audit | Establish the verified baseline, architecture, gaps and safe implementation order. | Complete — audit only |
+| 1 | Universal Evidence Upload and Identification | Make backend ingestion authoritative; validate evidence identity, integrity and lifecycle. | In progress |
+| 2 | Universal Parsing and Artifact Normalization | Build safe, versioned parser adapters and durable artifact/record provenance. | Planned |
+| 3 | Eight-Agent Forensic Orchestration | Improve evidence-aware routing, execution, aggregation and finding provenance while preserving all eight agents. | Planned |
+| 4 | Knowledge Graph and Cross-Evidence Correlation | Establish a provenance-aware graph and reliable cross-evidence/cross-case correlation. | Planned |
+| 5 | Analyst Feedback and Controlled Model Evaluation | Turn review feedback into auditable, versioned evaluation data and controlled model improvements. | Planned |
+| 6 | Forensic Reporting and Case Documentation | Produce reproducible reports tied to evidence, hashes, source references, tools and limitations. | Planned |
+| 7 | Authoritative Investigation Workspace | Align frontend workflows, status, findings, graph, timeline and reports with backend-persisted data. | Planned |
+| 8 | Security, Validation and Operational Readiness | Complete end-to-end validation, access controls, resilience, deployment and operational safeguards. | Planned |
+
+## Execution rules
+
+1. Work only on the authorized feature branch. Do not merge into `main` without explicit approval.
+2. Implement one bounded work item at a time; inspect the current code before editing.
+3. Preserve existing functionality and the original eight forensic agents unless a documented migration explicitly replaces a path.
+4. Keep original evidence immutable. Never silently overwrite source evidence or user data.
+5. Do not install dependencies, run destructive database operations, alter stashes, force-push or discard local changes without approval.
+6. A feature is not complete because code exists or a service reports ready. Completion requires tests, integration evidence and documented limitations.
+7. Distinguish confirmed facts, deterministic indicators, model-generated hypotheses and analyst conclusions.
+8. Never claim that VERITECH proves a person's identity, presence, intent, encryption, fraud or criminality beyond what the evidence supports.
+9. Keep each phase document updated with implementation notes, commits, tests, unresolved risks and acceptance status.
+10. Phase status describes verified completion only; planned work and partially implemented work must remain clearly labelled.
+
+## Source of truth
+
+- Phase 0 baseline: [PHASE_0_AUDIT.md](../PHASE_0_AUDIT.md)
+- Phase specifications: the files in this directory.
+- The current implementation is the code on the active feature branch; phase documents do not themselves prove implementation.
