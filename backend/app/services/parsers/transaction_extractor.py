@@ -8,7 +8,9 @@ from typing import Any, Dict, Iterable, List, Optional
 
 ALIASES = {
     "date": {"date", "transaction date", "datetime", "timestamp", "time", "value date", "posted date"},
-    "amount": {"amount", "transaction amount", "value", "debit", "credit", "withdrawal", "deposit", "paid", "received"},
+    "amount": {"amount", "transaction amount", "value", "withdrawal", "deposit", "paid", "received"},
+    "debit": {"debit", "withdrawal amount", "money out"},
+    "credit": {"credit", "deposit amount", "money in"},
     "currency": {"currency", "ccy", "currency code"},
     "sender_account": {"sender", "sender account", "from account", "source account", "payer", "originator", "account number", "account"},
     "receiver_account": {"receiver", "receiver account", "to account", "destination account", "beneficiary", "beneficiary account", "payee"},
@@ -39,9 +41,10 @@ def extract_transaction_rows(
                 mapped[field] = original
                 break
 
-    # An amount column alone is too ambiguous to classify as financial evidence.
-    if "amount" not in mapped or not any(
-        field in mapped for field in ("date", "sender_account", "receiver_account", "description")
+    has_debit_credit = "debit" in mapped or "credit" in mapped
+    if not has_debit_credit and (
+        "amount" not in mapped
+        or not any(field in mapped for field in ("date", "sender_account", "receiver_account", "description"))
     ):
         return []
 
@@ -49,24 +52,35 @@ def extract_transaction_rows(
     for offset, row in enumerate(materialized, start=first_data_row):
         if not isinstance(row, dict):
             continue
-        amount_value = row.get(mapped["amount"])
-        if amount_value is None or not str(amount_value).strip():
-            continue
         source_row = {str(key): value for key, value in row.items()}
         quote = json.dumps(source_row, ensure_ascii=False, default=str, sort_keys=True)
-        transaction: Dict[str, Any] = {
-            "amount": str(amount_value),
-            "date": str(row.get(mapped["date"])) if mapped.get("date") and row.get(mapped["date"]) is not None else None,
-            "currency": str(row.get(mapped["currency"])) if mapped.get("currency") and row.get(mapped["currency"]) is not None else None,
-            "sender_account": str(row.get(mapped["sender_account"])) if mapped.get("sender_account") and row.get(mapped["sender_account"]) is not None else None,
-            "receiver_account": str(row.get(mapped["receiver_account"])) if mapped.get("receiver_account") and row.get(mapped["receiver_account"]) is not None else None,
-            "description": str(row.get(mapped["description"])) if mapped.get("description") and row.get(mapped["description"]) is not None else "",
-            "evidence_quote": quote[:2000],
-            "source_row": offset,
-            "extraction_method": "structured_table_column_mapping",
-            "source_prefix": source_prefix,
-        }
-        transactions.append(transaction)
+        amount_sources = []
+        if has_debit_credit:
+            for field in ("debit", "credit"):
+                column = mapped.get(field)
+                value = row.get(column) if column else None
+                if value is not None and str(value).strip() not in ("", "-", "—", "0", "0.0", "0.00"):
+                    amount_sources.append((field, value))
+        else:
+            value = row.get(mapped["amount"])
+            if value is not None and str(value).strip():
+                amount_sources.append(("amount", value))
+
+        for amount_field, amount_value in amount_sources:
+            transaction: Dict[str, Any] = {
+                "amount": str(amount_value),
+                "date": str(row.get(mapped["date"])) if mapped.get("date") and row.get(mapped["date"]) is not None else None,
+                "currency": str(row.get(mapped["currency"])) if mapped.get("currency") and row.get(mapped["currency"]) is not None else None,
+                "sender_account": str(row.get(mapped["sender_account"])) if mapped.get("sender_account") and row.get(mapped["sender_account"]) is not None else None,
+                "receiver_account": str(row.get(mapped["receiver_account"])) if mapped.get("receiver_account") and row.get(mapped["receiver_account"]) is not None else None,
+                "description": str(row.get(mapped["description"])) if mapped.get("description") and row.get(mapped["description"]) is not None else "",
+                "evidence_quote": quote[:2000],
+                "source_row": offset,
+                "amount_column": amount_field,
+                "extraction_method": "structured_table_column_mapping",
+                "source_prefix": source_prefix,
+            }
+            transactions.append(transaction)
     return transactions
 
 def extract_json_transactions(content: Any) -> List[Dict[str, Any]]:
