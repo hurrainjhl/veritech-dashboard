@@ -122,6 +122,7 @@ The following source changes have been committed on the active feature branch:
 - Added a focused regression test for the partial PNG signature.
 - Updated frontend evidence-row mapping to preserve backend validation metadata and distinguish `unsupported`, `corrupt`, `type_mismatch` and `unknown` from ordinary pending/processing states.
 - Updated the Evidence Workspace status filters and integrity copy to describe backend-side SHA-256 recording and content validation.
+- Added an authenticated batch evidence-upload endpoint that reuses the single-file ingestion path and returns independent per-file success/failure outcomes (maximum 100 files per request).
 
 **Verification:** These follow-up commits have not yet been run in the local Python or frontend build environments. Existing backend test results (87/87) predate this partial-signature regression test. Frontend type-check/build remains pending.
 
