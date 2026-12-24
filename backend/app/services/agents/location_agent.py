@@ -65,14 +65,19 @@ class LocationAgent(BaseAgent):
 
             model_error = None
             evidence_text = self._serialize_evidence(parsed_data)
-            place_signal = re.search(
-                r"\b(?:in|at|near|from|to|within|outside|inside)\s+[A-Z][A-Za-z.'-]+"
-                r"(?:\s+[A-Z][A-Za-z.'-]+){0,2}\b|"
-                r"\b(?:street|st\.|road|rd\.|avenue|ave\.|boulevard|blvd\.|postcode|"
-                r"postal code|latitude|longitude|coordinates?|gps)\b|"
-                r"[-+]?\d{1,2}\.\d{3,}\s*[,;/]\s*[-+]?\d{1,3}\.\d{3,}",
-                evidence_text,
-                re.IGNORECASE,
+            place_signal = (
+                re.search(
+                    r"\b(?:in|at|near|from|to|within|outside|inside)\s+[A-Z][A-Za-z.'-]+"
+                    r"(?:\s+[A-Z][A-Za-z.'-]+){0,2}\b",
+                    evidence_text,
+                )
+                or re.search(
+                    r"\b(?:street|st\.|road|rd\.|avenue|ave\.|boulevard|blvd\.|postcode|"
+                    r"postal code|latitude|longitude|coordinates?|gps)\b|"
+                    r"[-+]?\d{1,2}\.\d{3,}\s*[,;/]\s*[-+]?\d{1,3}\.\d{3,}",
+                    evidence_text,
+                    re.IGNORECASE,
+                )
             )
             if place_signal:
                 try:
