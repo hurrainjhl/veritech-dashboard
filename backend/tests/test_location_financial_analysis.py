@@ -55,8 +55,42 @@ class LocationAnalysisServiceTests(unittest.TestCase):
         self.assertAlmostEqual(gps["latitude"], 33 + 41 / 60, places=5)
         self.assertAlmostEqual(gps["longitude"], 73 + 2 / 60, places=5)
         self.assertEqual(gps["datestamp"], "2026:01:01")
-        self.assertEqual(gps["timestamp"], ((12, 1), (30, 1), (0, 1)))
+        self.assertEqual(
+            gps["timestamp"],
+            (Fraction(12, 1), Fraction(30, 1), Fraction(0, 1)),
+        )
         self.assertIn("GPSLatitude", gps["raw"])
+
+    def test_image_parser_resolves_modern_pillow_gps_ifd_pointer(self):
+        class FakeExif(dict):
+            def get_ifd(self, tag_id):
+                if tag_id == 34853:
+                    return {
+                        1: "N",
+                        2: (Fraction(33), Fraction(41), Fraction(0)),
+                        3: "E",
+                        4: (Fraction(73), Fraction(2), Fraction(0)),
+                        7: (Fraction(12), Fraction(30), Fraction(0)),
+                        29: "2026:01:01",
+                    }
+                if tag_id == 34665:
+                    return {42033: "CAMERA-SERIAL-123"}
+                return {}
+
+        class FakeImage:
+            def _getexif(self):
+                return {34853: 12345, 271: "Test Camera"}
+
+            def getexif(self):
+                return FakeExif()
+
+        parser = ImageParser()
+        exif = parser._extract_exif(FakeImage())
+        gps = parser._extract_gps(exif)
+        self.assertIsInstance(exif["GPSInfo"], dict)
+        self.assertEqual(exif["BodySerialNumber"], "CAMERA-SERIAL-123")
+        self.assertIsNotNone(gps)
+        self.assertAlmostEqual(gps["latitude"], 33 + 41 / 60, places=5)
 
     def test_location_agent_consumes_image_parser_gps_schema(self):
         agent = LocationAgent()
