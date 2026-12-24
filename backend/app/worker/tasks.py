@@ -5,6 +5,7 @@ import zipfile
 import tempfile
 import shutil
 import logging
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Dict, Any
@@ -604,6 +605,10 @@ def process_evidence(
             _update_agent_status_sync(db, case_id, display_name, "running", "Analyzing parsed evidence")
         
         agent_results: Dict[str, Any] = {}
+        agent_performance: Dict[str, Dict[str, Any]] = {
+            name: {"calls": 0, "failures": 0, "total_seconds": 0.0, "max_seconds": 0.0}
+            for name in agents
+        }
         all_entity_records: List[Dict[str, Any]] = []
         aggregated_entities: Dict[str, List[Any]] = {
             "emails": [],
@@ -626,6 +631,7 @@ def process_evidence(
             item_source = parsed_item.get("source_file", parsed_item["file_name"])
 
             for agent_name, agent in agents.items():
+                agent_started = time.perf_counter()
                 try:
                     res = agent.analyze(item_data, item_category)
                     if agent_name not in agent_results or (res.get("success") and not agent_results[agent_name].get("success")):
@@ -720,8 +726,32 @@ def process_evidence(
                                 aggregated_timeline_events.append(ev_copy)
                 except Exception as e:
                     logger.error(f"[{agent_name}] Error on {item_source}: {e}")
+                    agent_performance[agent_name]["failures"] += 1
                     if agent_name not in agent_results:
                         agent_results[agent_name] = {"success": False, "error": str(e)}
+                finally:
+                    elapsed = time.perf_counter() - agent_started
+                    stats = agent_performance[agent_name]
+                    stats["calls"] += 1
+                    stats["total_seconds"] += elapsed
+                    stats["max_seconds"] = max(stats["max_seconds"], elapsed)
+
+        logger.info(
+            "[Agent Performance] task_id=%s parsed_files=%s timings=%s",
+            task_id,
+            len(all_parsed_data),
+            json.dumps(
+                {
+                    name: {
+                        **stats,
+                        "total_seconds": round(stats["total_seconds"], 3),
+                        "max_seconds": round(stats["max_seconds"], 3),
+                    }
+                    for name, stats in agent_performance.items()
+                },
+                sort_keys=True,
+            ),
+        )
 
         # Run case-upload-level deterministic analysis across all parsed files in this task.
         # This is cross-file within one evidence upload/archive, not cross-case intelligence.
