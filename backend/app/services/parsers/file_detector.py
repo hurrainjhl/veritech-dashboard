@@ -123,6 +123,12 @@ class FileDetector:
         signature = self._signature_from_bytes(sample)
         if zip_format:
             signature = zip_format
+        if signature is None and self._is_truncated_signature(sample):
+            return self._result(
+                file_name, file_size, extension, magic_mime, None, "unknown", False,
+                "corrupt", "truncated_signature",
+                "A recognized format signature is present but the sample is too short to validate its required header.",
+            )
         if signature is None and sample.startswith(b"PK"):
             return self._result(
                 file_name, file_size, extension, magic_mime, None, "unknown", False,
@@ -177,6 +183,14 @@ class FileDetector:
             "file_name": file_name,
             "file_size": file_size,
         }
+
+    @staticmethod
+    def _is_truncated_signature(data: bytes) -> bool:
+        return (
+            (data.startswith(b"\\x89PNG\\r\\n\\x1a\\n") and len(data) < 24)
+            or (data.startswith(b"\\xff\\xd8\\xff") and len(data) < 4)
+            or (data.startswith(b"\\x0a\\x0d\\x0d\\x0a") and len(data) < 12)
+        )
 
     def _signature_from_bytes(self, data: bytes) -> Optional[Tuple[str, str, str]]:
         for signature, mime, fmt, category in self.SIGNATURES:
