@@ -222,6 +222,8 @@ class FileDetector:
                     return None
                 if fmt == "jpeg" and len(data) < 4:
                     return None
+                if fmt == "pcap" and len(data) < 24:
+                    return None
                 if fmt == "pcapng" and len(data) < 12:
                     return None
                 return mime, fmt, category
