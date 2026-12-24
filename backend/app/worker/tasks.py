@@ -1062,20 +1062,27 @@ def process_evidence(
 def _parse_single_file(file_path: str, category: str) -> Dict[str, Any]:
     """Parse a single file based on its category and extension."""
     try:
-        ext = Path(file_path).suffix.lstrip(".").lower()
-        if category == "office" or ext in ("docx", "xlsx", "xlsm", "pptx"):
+        # Route only from the validated content category supplied by FileDetector.
+        # Filename extensions are hints, not permission to select a parser.
+        if category == "office":
             parser = OfficeParser()
-        elif category == "image" or ext in ("jpg", "jpeg", "png", "gif", "bmp", "webp", "tiff", "tif"):
+        elif category == "image":
             parser = ImageParser()
-        elif category == "email" or ext in ("eml", "msg"):
+        elif category == "email":
             parser = EmailParser()
-        elif category == "text" or ext in ("txt", "log", "csv", "json", "md", "xml", "html"):
+        elif category == "text":
             parser = TextParser()
-        elif category in ("binary", "encrypted") or ext in ("bin", "encrypted"):
+        elif category in ("binary", "encrypted"):
+            # This parser reports statistical characteristics only; it cannot prove encryption.
             parser = EncryptedParser()
         else:
-            parser = EncryptedParser()
-        
+            return {
+                "success": False,
+                "status": "unsupported",
+                "error": f"No parser is registered for validated category: {category or 'unknown'}",
+                "encryption_status": "not_assessed",
+            }
+
         return parser.parse(file_path)
     except Exception as e:
         print(f"[Parser Error] Failed to parse {file_path}: {e}")
