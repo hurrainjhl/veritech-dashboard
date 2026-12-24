@@ -12,8 +12,9 @@ ALIASES = {
     "debit": {"debit", "withdrawal amount", "money out"},
     "credit": {"credit", "deposit amount", "money in"},
     "currency": {"currency", "ccy", "currency code"},
-    "sender_account": {"sender", "sender account", "from account", "source account", "payer", "originator", "account number", "account"},
+    "sender_account": {"sender", "sender account", "from account", "source account", "payer", "originator"},
     "receiver_account": {"receiver", "receiver account", "to account", "destination account", "beneficiary", "beneficiary account", "payee"},
+    "account_identifier": {"account number", "account", "account id", "account identifier", "statement account"},
     "description": {"description", "details", "narration", "memo", "particulars", "remarks", "reference"},
 }
 
