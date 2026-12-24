@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, Mock, patch
 from app.core.config import settings
 from app.api.routes.chat import chat_status
 from app.services.agents import (
+    CommunicationAgent,
     EncryptedFileAgent,
     EntityAgent,
     FinancialAgent,
@@ -227,6 +228,23 @@ class LLMServiceTests(unittest.TestCase):
                     result = agent.analyze(parsed_data, category)
                 self.assertTrue(result["success"], result["error"])
                 generate_json.assert_called_once()
+
+    def test_communication_agent_skips_sentiment_model_for_generic_text(self):
+        agent = CommunicationAgent()
+        parsed_data = {
+            "success": True,
+            "lines": ["We will attack the system tonight."],
+        }
+        with patch.object(agent, "_run_bert") as run_bert:
+            result = agent.analyze(parsed_data, "text")
+
+        self.assertTrue(result["success"])
+        self.assertEqual(
+            result["findings"]["sentiment_model"]["status"],
+            "skipped",
+        )
+        self.assertTrue(result["findings"]["threat_indicators"])
+        run_bert.assert_not_called()
 
     def test_timeline_skips_llm_when_no_timestamp_is_present(self):
         with patch(
