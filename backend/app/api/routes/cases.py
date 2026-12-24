@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from app.core.database import get_db
-from app.models.sql_models import Case, CaseNote, EvidenceFile, AgentStatus, CaseWorkspace, User
+from app.models.sql_models import Case, CaseNote, EvidenceFile, AgentStatus, CaseWorkspace, User, AuditLog
 from app.models.schemas import (
     CaseCreate,
     CaseUpdate,
@@ -341,6 +341,27 @@ async def upload_evidence(
         ),
     )
     db.add(evidence)
+    db.add(AuditLog(
+        case_id=case_id,
+        user_id=current_user.id,
+        action="evidence_received_and_validated",
+        details={
+            "evidence_id": evidence.id,
+            "original_filename": safe_filename,
+            "stored_filename": unique_name,
+            "sha256": sha256_hash,
+            "file_size_bytes": file_size,
+            "detected_mime_type": detected_mime,
+            "category": detected_category,
+            "detected_format": file_info.get("detected_format"),
+            "signature": file_info.get("signature"),
+            "validation_status": validation_status,
+            "identification_basis": file_info.get("identification_basis"),
+            "validation_details": file_info.get("validation_details"),
+            "parser_supported": is_supported,
+            "read_only_applied": read_only_applied,
+        },
+    ))
     try:
         await db.commit()
     except Exception:
