@@ -143,7 +143,9 @@ class OfficeParser:
                             headers = [value.strip() or f"column_{idx + 1}" for idx, value in enumerate(row_vals)]
                         else:
                             padded = row_vals + [""] * max(0, len(headers) - len(row_vals))
-                            raw_rows.append({headers[idx]: padded[idx] for idx in range(len(headers))})
+                            raw_row = {headers[idx]: padded[idx] for idx in range(len(headers))}
+                            raw_row["__source_row_number__"] = row_idx + 1
+                            raw_rows.append(raw_row)
 
                 if raw_rows:
                     for transaction in extract_transaction_rows(raw_rows, source_prefix=sheet_name, first_data_row=2):
