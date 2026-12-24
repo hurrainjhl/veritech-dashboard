@@ -453,7 +453,7 @@ def process_evidence(
                 # Extract locations from images (GPS)
                 if current_category == "image" and parsed_data.get('gps'):
                     gps = parsed_data.get('gps', {})
-                    if gps.get('latitude') and gps.get('longitude'):
+                    if gps.get('latitude') is not None and gps.get('longitude') is not None:
                         all_locations_found.append({
                             "source": rel_name,
                             "latitude": gps['latitude'],
@@ -543,15 +543,24 @@ def process_evidence(
                                 ):
                                     parsed_timestamps = item_data.get("timestamps", {})
                                     image_exif = item_data.get("exif", {}) if isinstance(item_data.get("exif"), dict) else {}
+                                    gps_metadata = item_data.get("gps", {}) if isinstance(item_data.get("gps"), dict) else {}
+                                    source_identity = (
+                                        f"{evidence_id}|{item_source}|"
+                                        f"{loc_copy.get('latitude')}|{loc_copy.get('longitude')}"
+                                    )
+                                    import hashlib
+                                    observation_digest = hashlib.sha256(source_identity.encode("utf-8")).hexdigest()[:32]
                                     aggregated_location_records.append({
-                                        "observation_id": f"{evidence_id}_{len(aggregated_location_records)}",
+                                        "observation_id": observation_digest,
                                         "latitude": loc_copy.get("latitude"),
                                         "longitude": loc_copy.get("longitude"),
                                         "timestamp": (
-                                            parsed_timestamps.get("datetime_original")
+                                            gps_metadata.get("timestamp_iso")
+                                            or parsed_timestamps.get("datetime_original")
                                             or parsed_timestamps.get("datetime")
-                                            or loc_copy.get("timestamp")
                                         ),
+                                        "datestamp": gps_metadata.get("datestamp"),
+                                        "gps_timestamp": gps_metadata.get("timestamp"),
                                         "device_id": (
                                             loc_copy.get("device_id")
                                             or image_exif.get("BodySerialNumber")
@@ -568,6 +577,7 @@ def process_evidence(
                                 if isinstance(transaction, dict):
                                     transaction_copy = dict(transaction)
                                     transaction_copy.setdefault("source_file", item_source)
+                                    transaction_copy.setdefault("evidence_id", str(evidence_id))
                                     aggregated_financial_transactions.append(transaction_copy)
 
                         elif agent_name == "communication":
