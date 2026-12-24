@@ -542,6 +542,7 @@ def process_evidence(
                                     and loc_copy.get("longitude") is not None
                                 ):
                                     parsed_timestamps = item_data.get("timestamps", {})
+                                    image_exif = item_data.get("exif", {}) if isinstance(item_data.get("exif"), dict) else {}
                                     aggregated_location_records.append({
                                         "latitude": loc_copy.get("latitude"),
                                         "longitude": loc_copy.get("longitude"),
@@ -550,7 +551,15 @@ def process_evidence(
                                             or parsed_timestamps.get("datetime")
                                             or loc_copy.get("timestamp")
                                         ),
+                                        "device_id": (
+                                            loc_copy.get("device_id")
+                                            or image_exif.get("BodySerialNumber")
+                                            or image_exif.get("CameraSerialNumber")
+                                        ),
+                                        "accuracy_meters": loc_copy.get("accuracy_meters"),
+                                        "location_string": loc_copy.get("location_string"),
                                         "source_file": item_source,
+                                        "evidence_id": str(evidence_id),
                                     })
 
                         elif agent_name == "financial":
@@ -589,11 +598,15 @@ def process_evidence(
 
         # Run case-upload-level deterministic analysis across all parsed files in this task.
         # This is cross-file within one evidence upload/archive, not cross-case intelligence.
-        from app.services.location_analysis import analyze_location_track
-        from app.services.financial_analysis import analyze_transactions
+        from app.services.location_analysis_service import location_analysis_service
+        from app.services.financial_analysis_service import financial_analysis_service
 
-        location_track_analysis = analyze_location_track(aggregated_location_records)
-        financial_case_analysis = analyze_transactions(aggregated_financial_transactions)
+        location_track_analysis = location_analysis_service.analyze_observations(
+            aggregated_location_records
+        )
+        financial_case_analysis = financial_analysis_service.analyze_transactions(
+            aggregated_financial_transactions
+        )
 
         location_result = agent_results.get("location")
         if isinstance(location_result, dict) and location_result.get("success"):
