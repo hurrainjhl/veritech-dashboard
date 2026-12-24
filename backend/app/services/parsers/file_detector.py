@@ -191,8 +191,20 @@ class FileDetector:
             "file_size": file_size,
         }
 
-    @staticmethod
-    def _is_truncated_signature(data: bytes) -> bool:
+    @classmethod
+    def _is_truncated_signature(cls, data: bytes) -> bool:
+        if not data:
+            return False
+
+        # A short prefix of a known magic value is evidence of a truncated
+        # instance of that format. Require four bytes to avoid treating
+        # incidental one- or two-byte content as a format signature.
+        if len(data) >= 4 and any(
+            signature.startswith(data)
+            for signature, _mime, _fmt, _category in cls.SIGNATURES
+        ):
+            return True
+
         return (
             (data.startswith(b"\x89PNG\r\n\x1a\n") and len(data) < 24)
             or (data.startswith(b"\xff\xd8\xff") and len(data) < 4)
