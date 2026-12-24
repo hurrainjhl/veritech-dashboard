@@ -82,6 +82,7 @@ def _gps_timestamp(observation: Dict[str, Any]) -> Optional[datetime]:
         return date_part.replace(
             hour=int(hour), minute=int(minute),
             second=whole_seconds, microsecond=microseconds,
+            tzinfo=timezone.utc,
         )
     except (ValueError, TypeError, OverflowError):
         return None
@@ -125,11 +126,12 @@ class LocationAnalysisService:
         proximity_time_window_seconds: int = 900,
         maximum_review_speed_kmh: float = 300.0,
     ) -> Dict[str, Any]:
+        observation_rows = list(observations or [])
         valid: List[Dict[str, Any]] = []
         invalid: List[Dict[str, Any]] = []
         consistency_flags: List[Dict[str, Any]] = []
 
-        for index, raw in enumerate(observations or []):
+        for index, raw in enumerate(observation_rows):
             if not isinstance(raw, dict):
                 invalid.append({"index": index, "reason": "observation_not_an_object"})
                 continue
@@ -241,7 +243,16 @@ class LocationAnalysisService:
         movement_segments: List[Dict[str, Any]] = []
         speed_review_flags: List[Dict[str, Any]] = []
         for device_id, points in by_device.items():
-            points.sort(key=lambda item: item["timestamp"] or "")
+            points.sort(
+                key=lambda item: (
+                    _parse_timestamp(item["timestamp"]).astimezone(timezone.utc).timestamp()
+                    if _parse_timestamp(item["timestamp"]) is not None
+                    and _parse_timestamp(item["timestamp"]).tzinfo is not None
+                    else _parse_timestamp(item["timestamp"]).timestamp()
+                    if _parse_timestamp(item["timestamp"]) is not None
+                    else float("inf")
+                )
+            )
             for start, end in zip(points, points[1:]):
                 start_time = _parse_timestamp(start["timestamp"])
                 end_time = _parse_timestamp(end["timestamp"])
@@ -280,7 +291,7 @@ class LocationAnalysisService:
 
         return {
             "analysis_method": "deterministic_geospatial_rules",
-            "observations_received": len(list(observations or [])) if not isinstance(observations, list) else len(observations),
+            "observations_received": len(observation_rows),
             "valid_observations": len(valid),
             "invalid_observations": invalid,
             "observations": valid,
