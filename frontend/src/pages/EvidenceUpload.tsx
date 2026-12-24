@@ -147,6 +147,18 @@ export function EvidenceUpload() {
       } catch (err: unknown) {
         await loadCaseAndEvidence();
         const message = err instanceof Error ? err.message : `Processing failed for ${file.name}`;
+        const storedButNotQueued =
+          err instanceof Error &&
+          /Request failed \(503\): Evidence was stored, but the analysis task could not be queued\./i.test(err.message);
+        if (storedButNotQueued) {
+          setPendingUploads((prev) => prev.filter((item) => item.tempId !== tempId));
+          dismiss(processingToastId);
+          notify(
+            'Evidence was stored securely, but the analysis task could not be queued. The evidence remains in this case and requires processing recovery.',
+            'warning',
+          );
+          return;
+        }
         setPendingUploads((prev) =>
           prev.map((item) => item.tempId === tempId ? { ...item, state: 'error', errorMessage: message } : item)
         );
