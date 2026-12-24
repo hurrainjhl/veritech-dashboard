@@ -326,7 +326,8 @@ def process_evidence(
     """
     db = SyncSessionLocal()
     task_id = self.request.id
-    
+    temp_extract_dir = None
+
     try:
         # ----------------------------------------------------------------------
         # STEP 1: Verify file integrity and existence
@@ -355,15 +356,50 @@ def process_evidence(
         
         file_detector = FileDetector()
         file_info = file_detector.detect_file_type(file_path)
-        
-        category = file_category or file_info.get('category', 'unknown')
-        mime_type = file_info.get('mime_type')
-        extension = file_info.get('extension', '')
-        supported = is_supported if is_supported is not None else file_info.get('is_supported', False)
-        
+
+        # Re-identify from the stored bytes. Do not trust the upload filename or
+        # stale caller-supplied category as the parser-selection authority.
+        category = file_info.get("category") or "unknown"
+        mime_type = file_info.get("mime_type")
+        extension = file_info.get("extension", "")
+        validation_status = file_info.get("validation_status", "unknown")
+        supported = bool(file_info.get("parser_supported", file_info.get("is_supported", False)))
+
         print(f"[Parser Pipeline] File: {os.path.basename(file_path)}")
         print(f"[Parser Pipeline] Category: {category}, MIME: {mime_type}, Extension: {extension}")
-        
+        print(f"[Parser Pipeline] Validation: {validation_status}, Parser supported: {supported}")
+
+        # Stop before extraction or agent execution for unknown, corrupt,
+        # mismatched or recognized-but-unsupported evidence.
+        if validation_status != "identified" or not supported:
+            evidence = db.query(EvidenceFile).filter(EvidenceFile.id == evidence_id).first()
+            if evidence:
+                evidence.analysis_status = (
+                    validation_status if validation_status in
+                    ("unsupported", "corrupt", "type_mismatch", "unknown")
+                    else "unsupported"
+                )
+                db.commit()
+            result = {
+                "status": evidence.analysis_status if evidence else validation_status,
+                "case_id": case_id,
+                "evidence_id": evidence_id,
+                "file_name": os.path.basename(file_path),
+                "file_category": category,
+                "mime_type": mime_type,
+                "detected_format": file_info.get("detected_format"),
+                "validation_status": validation_status,
+                "parser_supported": False,
+                "message": file_info.get("validation_details") or "No compatible parser is available.",
+                "agent_analysis": "not_run",
+                "encryption_status": "not_assessed",
+            }
+            self.update_state(
+                state="SUCCESS",
+                meta={"progress": 100, "step": "Evidence identified; parsing not performed", "result": result},
+            )
+            return result
+
         # Check if it's a ZIP archive (do NOT treat .docx/.xlsx/.pptx as zip)
         is_office_ext = extension.lower() in {"docx", "xlsx", "xlsm", "pptx"}
         is_e01 = extension.lower() in {"e01", "ex01"} or category == "disk_image"
