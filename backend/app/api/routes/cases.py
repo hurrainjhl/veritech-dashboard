@@ -324,7 +324,9 @@ async def upload_evidence(
 
     # Record evidence in DB
     safe_filename = os.path.basename(file.filename) if file.filename else unique_name
+    evidence_id = str(uuid.uuid4())
     evidence = EvidenceFile(
+        id=evidence_id,
         case_id=case_id,
         filename=unique_name,
         original_filename=safe_filename,
@@ -346,7 +348,7 @@ async def upload_evidence(
         user_id=current_user.id,
         action="evidence_received_and_validated",
         details={
-            "evidence_id": evidence.id,
+            "evidence_id": evidence_id,
             "original_filename": safe_filename,
             "stored_filename": unique_name,
             "sha256": sha256_hash,
