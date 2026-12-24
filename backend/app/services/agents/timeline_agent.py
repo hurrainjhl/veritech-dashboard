@@ -26,6 +26,16 @@ class TimelineAgent(BaseAgent):
                 return self._create_response(None, 0.0, "Invalid input")
             
             evidence_text = self._serialize_evidence(parsed_data)
+            temporal_parts = []
+            for field in ("lines", "text", "content", "subject", "body", "message"):
+                value = parsed_data.get(field)
+                if isinstance(value, str):
+                    temporal_parts.append(value)
+                elif isinstance(value, list):
+                    temporal_parts.extend(item for item in value if isinstance(item, str))
+                elif isinstance(value, dict):
+                    temporal_parts.extend(item for item in value.values() if isinstance(item, str))
+            temporal_text = "\n".join(temporal_parts)
             timestamp_pattern = re.compile(
                 r"\b(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|"
                 r"\d{1,2}[-/]\d{1,2}[-/]\d{2,4})"
@@ -37,7 +47,7 @@ class TimelineAgent(BaseAgent):
                 isinstance(structured_timestamps, (dict, list))
                 and bool(structured_timestamps)
             )
-            if not has_structured_timestamps and not timestamp_pattern.search(evidence_text):
+            if not has_structured_timestamps and not timestamp_pattern.search(temporal_text):
                 return self._create_response({
                     "applicable": False,
                     "timeline_events": [],
