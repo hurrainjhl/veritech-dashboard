@@ -109,7 +109,9 @@ class ImageParser:
         exif_data = {}
 
         try:
-            exif = img._getexif()
+            exif = img._getexif() if hasattr(img, "_getexif") else None
+            if not exif and hasattr(img, "getexif"):
+                exif = img.getexif()
             if exif:
                 for tag_id, value in exif.items():
                     tag = TAGS.get(tag_id, tag_id)
