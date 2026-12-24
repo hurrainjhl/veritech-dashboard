@@ -187,9 +187,9 @@ class FileDetector:
     @staticmethod
     def _is_truncated_signature(data: bytes) -> bool:
         return (
-            (data.startswith(b"\\x89PNG\\r\\n\\x1a\\n") and len(data) < 24)
-            or (data.startswith(b"\\xff\\xd8\\xff") and len(data) < 4)
-            or (data.startswith(b"\\x0a\\x0d\\x0d\\x0a") and len(data) < 12)
+            (data.startswith(b"\x89PNG\r\n\x1a\n") and len(data) < 24)
+            or (data.startswith(b"\xff\xd8\xff") and len(data) < 4)
+            or (data.startswith(b"\x0a\x0d\x0d\x0a") and len(data) < 12)
         )
 
     def _signature_from_bytes(self, data: bytes) -> Optional[Tuple[str, str, str]]:
