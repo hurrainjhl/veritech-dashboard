@@ -407,7 +407,7 @@ def process_evidence(
             if evidence:
                 evidence.analysis_status = (
                     validation_status if validation_status in
-                    ("unsupported", "corrupt", "type_mismatch", "unknown")
+                    ("unsupported", "corrupt", "type_mismatch", "unknown", "failed")
                     else "unsupported"
                 )
                 evidence.detected_format = file_info.get("detected_format")
