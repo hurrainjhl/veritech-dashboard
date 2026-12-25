@@ -46,7 +46,7 @@ function PersonNode({ data, selected }: NodeProps<Node<CustomNodeData>>) {
       <Handle type="target" position={Position.Top} className="!bg-blue-400 !w-2 !h-2" />
       <div
         className={`w-14 h-14 rounded-full flex items-center justify-center border-2 transition-all ${
-          selected ? 'ring-2 ring-[#F5B041] scale-105' : ''
+          selected ? 'ring-2 ring-gold scale-105' : ''
         }`}
         style={{
           backgroundColor: 'rgba(37, 99, 235, 0.22)',
@@ -70,7 +70,7 @@ function DeviceNode({ data, selected }: NodeProps<Node<CustomNodeData>>) {
       <Handle type="target" position={Position.Top} className="!bg-slate-400 !w-2 !h-2" />
       <div
         className={`w-14 h-14 rounded-lg flex items-center justify-center border-2 transition-all ${
-          selected ? 'ring-2 ring-[#F5B041] scale-105' : ''
+          selected ? 'ring-2 ring-gold scale-105' : ''
         }`}
         style={{
           backgroundColor: 'rgba(71, 85, 105, 0.35)',
@@ -80,7 +80,7 @@ function DeviceNode({ data, selected }: NodeProps<Node<CustomNodeData>>) {
       >
         <Smartphone size={22} className="text-slate-200" />
       </div>
-      <span className="mt-1.5 px-2 py-0.5 rounded bg-slate-900/90 border border-slate-700 text-[11px] font-medium text-slate-100 max-w-[140px] truncate">
+      <span className="mt-1.5 px-2 py-0.5 rounded bg-surface border border-default text-[11px] font-medium text-foreground max-w-[140px] truncate">
         {data.label}
       </span>
       <Handle type="source" position={Position.Bottom} className="!bg-slate-400 !w-2 !h-2" />
@@ -108,7 +108,7 @@ function TransactionNode({ data, selected }: NodeProps<Node<CustomNodeData>>) {
         </svg>
         <DollarSign size={20} className="absolute text-orange-400" />
       </div>
-      <span className="mt-1 px-2 py-0.5 rounded bg-slate-900/90 border border-slate-700 text-[11px] font-medium text-slate-100 max-w-[140px] truncate">
+      <span className="mt-1 px-2 py-0.5 rounded bg-surface border border-default text-[11px] font-medium text-foreground max-w-[140px] truncate">
         {data.label}
       </span>
       <Handle type="source" position={Position.Bottom} className="!bg-orange-400 !w-2 !h-2" />
@@ -122,7 +122,7 @@ function LocationNode({ data, selected }: NodeProps<Node<CustomNodeData>>) {
       <Handle type="target" position={Position.Top} className="!bg-emerald-400 !w-2 !h-2" />
       <div
         className={`w-13 h-13 rounded-full rounded-bl-none -rotate-45 flex items-center justify-center border-2 transition-all ${
-          selected ? 'ring-2 ring-[#F5B041] scale-105' : ''
+          selected ? 'ring-2 ring-gold scale-105' : ''
         }`}
         style={{
           width: 50,
@@ -134,7 +134,7 @@ function LocationNode({ data, selected }: NodeProps<Node<CustomNodeData>>) {
       >
         <MapPin size={20} className="rotate-45 text-emerald-400" />
       </div>
-      <span className="mt-2 px-2 py-0.5 rounded bg-slate-900/90 border border-slate-700 text-[11px] font-medium text-slate-100 max-w-[140px] truncate">
+      <span className="mt-2 px-2 py-0.5 rounded bg-surface border border-default text-[11px] font-medium text-foreground max-w-[140px] truncate">
         {data.label}
       </span>
       <Handle type="source" position={Position.Bottom} className="!bg-emerald-400 !w-2 !h-2" />
@@ -350,7 +350,7 @@ function CaseKnowledgeGraphInner({ initialNodes, initialEdges, loading }: CaseKn
           <button
             type="button"
             onClick={() => zoomOut({ duration: 200 })}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs border border-slate-700 bg-slate-800/80 text-slate-200 hover:border-slate-500 cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs border border-default bg-surface text-foreground hover:border-gold cursor-pointer"
             title="Zoom Out"
           >
             <ZoomOut size={13} />
@@ -387,7 +387,7 @@ function CaseKnowledgeGraphInner({ initialNodes, initialEdges, loading }: CaseKn
             className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs border transition cursor-pointer ${
               layoutMode === 'radial'
                 ? 'border-[#F5B041] bg-[#F5B041]/20 text-[#F5B041]'
-                : 'border-slate-700 bg-slate-800/80 text-slate-200'
+                : 'border-default bg-surface text-foreground'
             }`}
             title="Radial Layout"
           >
@@ -398,7 +398,7 @@ function CaseKnowledgeGraphInner({ initialNodes, initialEdges, loading }: CaseKn
             type="button"
             onClick={() => setIsFullscreen((f) => !f)}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-gold/50 bg-surface hover:bg-surface-3 transition cursor-pointer"
-            style={{ color: '#F5B041' }}
+            style={{ color: 'var(--color-gold)' }}
             title={isFullscreen ? 'Exit Full Screen' : 'Full Screen'}
           >
             {isFullscreen ? <Minimize2 size={14} /> : <Maximize size={14} />}
