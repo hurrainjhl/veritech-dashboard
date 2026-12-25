@@ -4,9 +4,8 @@ import json
 import os
 import re
 import tempfile
-from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Tuple
+from typing import Any, Dict
 
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER
@@ -83,10 +82,21 @@ class ReportService:
             ReportService._build_pdf(report, str(pdf_temp))
             pdf_hash = hashlib.sha256(pdf_temp.read_bytes()).hexdigest()
 
-            os.replace(json_temp, json_path)
-            json_temp = None
-            os.replace(pdf_temp, pdf_path)
-            pdf_temp = None
+            json_replaced = False
+            pdf_replaced = False
+            try:
+                os.replace(json_temp, json_path)
+                json_temp = None
+                json_replaced = True
+                os.replace(pdf_temp, pdf_path)
+                pdf_temp = None
+                pdf_replaced = True
+            except Exception:
+                if json_replaced:
+                    json_path.unlink(missing_ok=True)
+                if pdf_replaced:
+                    pdf_path.unlink(missing_ok=True)
+                raise
 
             return {
                 "json_path": str(json_path),
