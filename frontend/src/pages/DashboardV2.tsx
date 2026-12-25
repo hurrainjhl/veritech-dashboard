@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Card } from '../components/common/Card'
-import AgentStatus from '../components/common/AgentStatus'
 import { useForensics, type FileItem } from '../context/ForensicsContext'
 import { useCases } from '../context/CaseContext'
 import { useTheme } from '../context/ThemeContext'
@@ -591,7 +590,7 @@ export function DashboardV2() {
               onClick={handleUploadNewEvidence}
               disabled={phase === 'processing' || Boolean(readProgress) || Boolean(processProgress)}
               className="inline-flex items-center gap-2 rounded-md px-3 py-2 text-xs font-semibold transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-              style={{ background: 'var(--color-gold)' }}
+              style={{ background: 'var(--color-gold)', color: 'var(--color-primary-foreground)' }}
             >
               <RefreshCw size={14} /> New evidence batch
             </button>
@@ -635,7 +634,7 @@ export function DashboardV2() {
               style={{ borderColor: 'var(--color-border)' }}
             >
               <div>
-                <h2 className="text-sm font-semibold text-foreground">Evidence Upload</h2>
+                <h2 className="text-sm font-semibold text-foreground">Evidence intake</h2>
                 <p className="text-[11px] text-muted-foreground mt-0.5">
                   Files are uploaded for backend validation and analysis; a separate local preview is generated here.
                 </p>
@@ -648,7 +647,7 @@ export function DashboardV2() {
                 style={{ background: 'var(--color-gold)', color: 'var(--color-primary-foreground)' }}
               >
                 {isProcessing ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
-                {isProcessing ? 'Building preview…' : 'Upload & Build Preview'}
+                {isProcessing ? 'Building preview…' : 'Upload evidence & build preview'}
               </button>
             </div>
 
@@ -934,7 +933,28 @@ export function DashboardV2() {
 
         {/* Right column */}
         <div className="space-y-5">
-          <AgentStatus status={phase} />
+          <section
+            className="rounded-lg border p-5"
+            style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}
+          >
+            <div className="flex items-start gap-2">
+              <Info size={15} className="mt-0.5 shrink-0" style={{ color: 'var(--color-muted-foreground)' }} />
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">Backend agent execution</h3>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  This screen builds a browser-local preview. Saved per-case agent results and execution status are available in the Case Workspace.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate(activeCase ? `/cases/${activeCase.id}` : '/cases')}
+              className="mt-4 rounded-md border px-3 py-2 text-xs font-semibold transition hover:bg-surface-2"
+              style={{ borderColor: 'var(--color-border)', color: 'var(--color-foreground)' }}
+            >
+              Open Case Workspace
+            </button>
+          </section>
 
           {/* Case Summary */}
           {result && (
@@ -981,7 +1001,7 @@ export function DashboardV2() {
                     : { background: 'var(--color-surface-2)', color: '#6b7280' }
                 }
               >
-                {String(result?.crossCaseAlerts.length ?? 0).padStart(2, '0')}
+                {result ? String(result.crossCaseAlerts.length).padStart(2, '0') : '—'}
               </span>
             </div>
             <div className="p-4">
@@ -998,7 +1018,7 @@ export function DashboardV2() {
                       style={{ background: 'var(--color-surface-2)', borderColor: 'var(--color-danger)' }}
                     >
                       <div className="flex items-start gap-2">
-                        <AlertTriangle size={13} className="flex-shrink-0 mt-0.5" style={{ color: '#ef4444' }} />
+                        <AlertTriangle size={13} className="flex-shrink-0 mt-0.5" style={{ color: 'var(--color-danger)' }} />
                         <div>
                           <p className="font-semibold" style={{ color: 'var(--color-danger)' }}>
                             Potential {alert.entityType} match
