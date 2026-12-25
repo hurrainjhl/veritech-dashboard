@@ -352,7 +352,7 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
       >
         <div
           className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0"
-          style={{ background: 'var(--color-gold)', color: '#111111' }}
+          style={{ background: 'var(--color-gold)', color: 'var(--color-primary-foreground)' }}
         >
           {(user?.fullName ?? user?.email ?? 'U').charAt(0).toUpperCase()}
         </div>
