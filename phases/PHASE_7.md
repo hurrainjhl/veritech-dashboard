@@ -127,3 +127,13 @@ Build and browser verification for this batch are pending.
 - Remaining fixed colors in graph rendering are intentional category/severity accents, not page backgrounds or general text surfaces.
 
 The default dashboard's legacy parsing/data-flow reconciliation remains open. No frontend build or visual regression run has yet verified this cumulative UI batch.
+
+
+### Backend-first entity workspace consistency
+
+- `87ad647` — The case Entities page now requests backend-persisted entities first instead of allowing a browser-local parsed result to override them.
+- A successful backend response is authoritative even when its entity list is empty; local results are not substituted into a valid empty backend response.
+- Browser-local findings remain available only when the backend request fails, and the page labels this state as a local fallback with an explicit warning that the results are not confirmed as persisted findings.
+- Entity loading now ignores late responses after the case/page changes, preventing stale requests from replacing the currently selected case's results.
+- This is a bounded consistency improvement. It does not yet reconcile the dashboard's local parsing flow, AI chat context, graph aggregation or persisted agent lifecycle.
+- Verification: source reviewed after commit; frontend build and browser/API integration checks remain pending. No test pass is claimed.
