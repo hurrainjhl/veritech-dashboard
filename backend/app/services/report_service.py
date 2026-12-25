@@ -263,7 +263,7 @@ class ReportService:
         ]
         if agent_rows:
             add_table(["Agent", "Status", "Details", "Last updated"], agent_rows,
-                      [42 * mm, 24 * mm, 82 * mm, 35 * mm])
+                      [36 * mm, 22 * mm, 70 * mm, 46 * mm])
         else:
             story.append(_paragraph("No per-case agent execution records are available.", body))
 
