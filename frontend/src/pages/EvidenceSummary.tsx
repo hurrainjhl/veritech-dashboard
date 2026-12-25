@@ -67,11 +67,17 @@ export function EvidenceSummary() {
 
   const [loading, setLoading] = useState(true);
   const [summaryData, setSummaryData] = useState<SummaryResponse | null>(null);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     if (caseId) {
-      void fetchSummary();
+      void fetchSummary(() => active);
+    } else {
+      setSummaryData(null);
+      setLoading(false);
     }
+    return () => { active = false; };
   }, [caseId]);
 
   const buildLocalSummary = (): SummaryResponse => {
@@ -124,25 +130,26 @@ export function EvidenceSummary() {
     };
   };
 
-  const fetchSummary = async () => {
+  const fetchSummary = async (isActive: () => boolean = () => true) => {
     setLoading(true);
+    setSummaryError(null);
 
     try {
       const data = await api.getSummary<SummaryResponse>(caseId ?? '');
-      if (
-        data
-        && typeof data === 'object'
-        && Array.isArray(data.summaries)
-        && data.summaries.length > 0
-      ) {
+      if (!isActive()) return;
+      if (data && typeof data === 'object' && Array.isArray(data.summaries)) {
+        // A successful empty backend response is authoritative; never replace it
+        // with browser-local analysis simply because no persisted summary exists.
         setSummaryData({ ...data, source: 'backend' });
         return;
       }
+      throw new Error('The backend returned an invalid case summary response.');
+    } catch (error: unknown) {
+      if (!isActive()) return;
       setSummaryData(buildLocalSummary());
-    } catch {
-      setSummaryData(buildLocalSummary());
+      setSummaryError(error instanceof Error ? error.message : 'Backend summary unavailable.');
     } finally {
-      setLoading(false);
+      if (isActive()) setLoading(false);
     }
   };
 
@@ -246,10 +253,20 @@ export function EvidenceSummary() {
             <h1 className="text-2xl font-bold" style={{ color: isLight ? '#111827' : 'var(--color-foreground)' }}>
               Evidence Summary
             </h1>
+            <span className="rounded-full border px-2 py-1 text-[10px] font-medium" style={{ borderColor: 'var(--color-border)', color: 'var(--color-muted-foreground)' }}>
+              {summaryData.source === 'backend' ? 'Backend-persisted' : 'Browser-local fallback'}
+            </span>
           </div>
           <p className="text-sm" style={{ color: '#6b7280' }}>
-            Analysis results from {summaryData.total_files} evidence file{summaryData.total_files !== 1 ? 's' : ''}
+            {summaryData.source === 'backend'
+              ? `Persisted summary records for ${summaryData.total_files} evidence file${summaryData.total_files !== 1 ? 's' : ''}`
+              : `Browser-local preview for ${summaryData.total_files} evidence file${summaryData.total_files !== 1 ? 's' : ''}`}
           </p>
+          {summaryError && (
+            <p className="mt-1 text-xs" style={{ color: 'var(--color-muted-foreground)' }} role="status">
+              Backend summary unavailable: {summaryError}. Local results are not confirmed as persisted findings.
+            </p>
+          )}
         </div>
         <button
           onClick={fetchSummary}
