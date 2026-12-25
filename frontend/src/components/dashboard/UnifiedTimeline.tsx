@@ -41,9 +41,9 @@ function classifyEvent(ev: UnifiedTimelineEvent): {
   if (t.includes('email') || t.includes('mail') || t.includes('message') || t.includes('call') || t.includes('signal')) {
     return {
       category: 'email',
-      color: '#60A5FA',
-      bg: 'rgba(59, 130, 246, 0.16)',
-      dotColor: '#3B82F6',
+      color: 'var(--color-info)',
+      bg: 'var(--color-surface-2)',
+      dotColor: 'var(--color-info)',
       Icon: Mail,
       label: ev.event_type || 'Communication',
     };
@@ -51,9 +51,9 @@ function classifyEvent(ev: UnifiedTimelineEvent): {
   if (t.includes('location') || t.includes('gps') || t.includes('ping') || t.includes('tower') || t.includes('warehouse')) {
     return {
       category: 'location',
-      color: '#34D399',
-      bg: 'rgba(16, 185, 129, 0.16)',
-      dotColor: '#10B981',
+      color: 'var(--color-success)',
+      bg: 'var(--color-surface-2)',
+      dotColor: 'var(--color-success)',
       Icon: MapPin,
       label: ev.event_type || 'Location',
     };
@@ -61,9 +61,9 @@ function classifyEvent(ev: UnifiedTimelineEvent): {
   if (t.includes('crypto') || t.includes('financial') || t.includes('transaction') || t.includes('btc') || t.includes('payment') || t.includes('bank')) {
     return {
       category: 'financial',
-      color: '#F5B041',
-      bg: 'rgba(245, 176, 65, 0.18)',
-      dotColor: '#F5B041',
+      color: 'var(--color-gold)',
+      bg: 'var(--color-gold-dim)',
+      dotColor: 'var(--color-gold)',
       Icon: CreditCard,
       label: ev.event_type || 'Financial',
     };
@@ -71,9 +71,9 @@ function classifyEvent(ev: UnifiedTimelineEvent): {
   if (t.includes('alert') || t.includes('deletion') || t.includes('threat') || t.includes('breach')) {
     return {
       category: 'alert',
-      color: '#F87171',
-      bg: 'rgba(239, 68, 68, 0.16)',
-      dotColor: '#EF4444',
+      color: 'var(--color-danger)',
+      bg: 'var(--color-surface-2)',
+      dotColor: 'var(--color-danger)',
       Icon: ShieldAlert,
       label: ev.event_type || 'Alert',
     };
@@ -81,18 +81,18 @@ function classifyEvent(ev: UnifiedTimelineEvent): {
   if (t.includes('device') || t.includes('boot') || t.includes('iphone') || t.includes('phone')) {
     return {
       category: 'device',
-      color: '#A78BFA',
-      bg: 'rgba(139, 92, 246, 0.16)',
-      dotColor: '#8B5CF6',
+      color: 'var(--color-info)',
+      bg: 'var(--color-surface-2)',
+      dotColor: 'var(--color-info)',
       Icon: Smartphone,
       label: ev.event_type || 'Device',
     };
   }
   return {
     category: 'file',
-    color: '#94A3B8',
-    bg: 'rgba(148, 163, 184, 0.16)',
-    dotColor: '#94A3B8',
+    color: 'var(--color-muted-foreground)',
+    bg: 'var(--color-surface-2)',
+    dotColor: 'var(--color-muted-foreground)',
     Icon: FileText,
     label: ev.event_type || 'Artifact',
   };
@@ -119,8 +119,8 @@ export function UnifiedTimeline({ events, loading = false }: UnifiedTimelineProp
   };
 
   const containerClass = isFullscreen
-    ? 'fixed inset-0 z-50 flex flex-col p-6'
-    : 'relative rounded-xl border shadow-sm overflow-hidden';
+    ? 'fixed inset-0 z-50 flex flex-col p-5'
+    : 'relative rounded-lg border overflow-hidden';
 
   return (
     <section className={containerClass} style={{ background: "var(--color-surface)", borderColor: "var(--color-border)", color: "var(--color-foreground)" }}>
@@ -128,15 +128,15 @@ export function UnifiedTimeline({ events, loading = false }: UnifiedTimelineProp
       <div className="flex items-center justify-between px-5 py-3.5 border-b" style={{ borderColor: "var(--color-border)", background: "var(--color-surface-2)" }}>
         <div className="flex items-center gap-3">
           <div
-            className="w-2.5 h-2.5 rounded-full"
-            style={{ backgroundColor: '#F5B041', boxShadow: '0 0 8px #F5B041' }}
+            className="h-2 w-2 rounded-full"
+            style={{ backgroundColor: 'var(--color-gold)' }}
           />
           <div>
             <h2 className="text-sm font-semibold text-foreground tracking-tight">
-              Unified Timeline
+              Case timeline
             </h2>
             <p className="text-[11px] text-muted-foreground">
-              Chronological forensic reconstruction · {events.length} event{events.length !== 1 ? 's' : ''}
+              {events.length} recorded event{events.length !== 1 ? 's' : ''}
             </p>
           </div>
         </div>
@@ -177,11 +177,11 @@ export function UnifiedTimeline({ events, loading = false }: UnifiedTimelineProp
       >
         {loading ? (
           <div className="py-10 text-center text-xs text-muted-foreground w-full">
-            Reconstructing forensic timeline...
+            Loading saved timeline events…
           </div>
         ) : events.length === 0 ? (
           <div className="py-10 text-center text-xs text-muted-foreground w-full">
-            No timeline events found yet. Upload and analyze evidence to populate the timeline.
+            No timeline events are recorded for this case yet.
           </div>
         ) : (
           <div
@@ -206,8 +206,18 @@ export function UnifiedTimeline({ events, loading = false }: UnifiedTimelineProp
               return (
                 <div
                   key={ev.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={isSelected}
+                  aria-label={`${cardTitle}, ${formatTimestamp(ev.timestamp)}. Toggle event details.`}
                   onClick={() => setSelectedId(isSelected ? null : ev.id)}
-                  className="relative flex flex-col items-center flex-shrink-0 w-56 cursor-pointer group"
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      setSelectedId(isSelected ? null : ev.id);
+                    }
+                  }}
+                  className="relative flex flex-col items-center flex-shrink-0 w-56 cursor-pointer group focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
                 >
                   {/* Icon inside colored box above the line */}
                   <div
@@ -227,7 +237,6 @@ export function UnifiedTimeline({ events, loading = false }: UnifiedTimelineProp
                     style={{
                       borderColor: "var(--color-surface)",
                       backgroundColor: meta.dotColor,
-                      boxShadow: `0 0 10px ${meta.dotColor}`,
                     }}
                   />
 
@@ -238,8 +247,8 @@ export function UnifiedTimeline({ events, loading = false }: UnifiedTimelineProp
                   <div
                     className={`w-full rounded-lg border p-3 transition-all ${
                       isSelected
-                        ? 'shadow-md'
-                        : 'hover:shadow-sm'
+                        ? 'ring-1 ring-gold'
+                        : 'hover:border-gold/50'
                     }`}
                     style={{ background: "var(--color-surface-2)", borderColor: isSelected ? "var(--color-gold)" : "var(--color-border)" }}
                   >
