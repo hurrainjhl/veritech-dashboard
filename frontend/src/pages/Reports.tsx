@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { CSSProperties } from 'react';
 import {
   AlertCircle, AlertTriangle, CalendarClock, CheckCircle2, Clock3,
   Database, Download, FileCheck2, FileText, HardDrive, History, Network,
@@ -31,7 +32,7 @@ type SourceState = 'loading' | 'backend' | 'partial' | 'unavailable';
 function safeText(value: unknown, fallback = ''): string {
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return String(value);
   if (value !== null && typeof value === 'object') {
-    try { return JSON.stringify(value); } catch { return fallback; }
+    try { return JSON.stringify(value) ?? fallback; } catch { return fallback; }
   }
   return fallback;
 }
@@ -128,7 +129,7 @@ function formatDate(value?: string | null): string {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
 }
 
-function statusTone(status?: string | null): React.CSSProperties {
+function statusTone(status?: string | null): CSSProperties {
   const value = (status || 'unknown').toLowerCase();
   const color = value === 'identified' || value === 'parsed' || value === 'completed' || value === 'match' || value === 'applied'
     ? 'var(--color-success)'
