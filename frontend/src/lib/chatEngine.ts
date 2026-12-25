@@ -115,7 +115,7 @@ export async function askQuestion(
 ): Promise<ChatAnswer> {
   let response: Response;
   try {
-    response = await apiRawFetch('/api/chat', {
+    response = await apiRawFetch(`/api/cases/${encodeURIComponent(caseId)}/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(30000),
