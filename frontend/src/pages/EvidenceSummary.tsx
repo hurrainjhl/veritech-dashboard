@@ -215,8 +215,15 @@ export function EvidenceSummary() {
           No Evidence Files Yet
         </h3>
         <p className="text-sm mb-4" style={{ color: '#6b7280' }}>
-          Upload evidence files to see the analysis summary here.
+          {summaryData?.source === 'backend'
+            ? 'No evidence files are currently persisted for this case.'
+            : 'No evidence summary is available. Upload evidence or check the backend connection.'}
         </p>
+        {summaryData?.source === 'local' && summaryError && (
+          <p className="mb-4 text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
+            Backend summary unavailable: {summaryError}. Browser-local data is not confirmed as persisted.
+          </p>
+        )}
         <Link
           to={`/cases/${caseId}/evidence`}
           className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold"
