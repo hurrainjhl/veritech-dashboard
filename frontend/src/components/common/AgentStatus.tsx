@@ -48,9 +48,9 @@ interface AgentStatusProps {
 }
 
 export default function AgentStatus({ status, agentStatuses = {} }: AgentStatusProps) {
-  const agentStates = AGENTS.map(({ name }) => agentStatuses[name] ?? (
-    status === 'processing' ? 'processing' : status === 'completed' ? 'completed' : 'idle'
-  ))
+  // The legacy dashboard runs a browser-local preview, not the eight backend agents.
+  // Never infer per-agent execution from the local preview lifecycle.
+  const agentStates = AGENTS.map(({ name }) => agentStatuses[name] ?? 'idle')
   const completedCount = agentStates.filter((s) => s === 'completed').length
   const processingCount = agentStates.filter((s) => s === 'processing').length
   const failedCount = agentStates.filter((s) => s === 'failed').length
@@ -150,8 +150,8 @@ export default function AgentStatus({ status, agentStatuses = {} }: AgentStatusP
           {failedCount > 0
             ? `${failedCount} analysis step${failedCount === 1 ? '' : 's'} failed.`
             : status === 'completed'
-            ? `All ${AGENTS.length} agents completed successfully.`
-            : `Agents processing evidence — ${completedCount}/${AGENTS.length} done.`}
+            ? 'Local preview complete. Backend agent execution is tracked in the case workspace.'
+            : 'This dashboard preview does not report backend agent execution status.'}
         </div>
       )}
     </section>
