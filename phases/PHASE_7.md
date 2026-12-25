@@ -186,3 +186,14 @@ The default dashboard's legacy parsing/data-flow reconciliation remains open. No
 - Empty-state copy now distinguishes a case with no persisted evidence from a backend-unavailable/local-preview state.
 - Remaining report work: the separate Reports page still needs backend-first data sourcing and a clear preliminary-report limitation. This is intentionally not marked complete by the Evidence Summary changes.
 - Verification status: source reviewed after commits; frontend build and browser checks remain pending.
+
+
+### Reports workspace — backend-first data and interface refresh
+
+- `a77b37d` — Reworked the Reports page into a structured analyst report workspace with a case overview, source-state indicator, KPI summary, entity table, evidence chronology, graph panel, source-integrity notes and export controls. This is a substantive page-layout and interaction refresh; it retains the existing VERITECH theme tokens and does not introduce a replacement palette.
+- The page now requests the case-scoped entities, timeline, summary and graph endpoints. A successful empty response remains authoritative. Partial backend success is shown as partial and does not silently fill missing sections from browser-local results.
+- Browser-local analysis is used only if all four backend sources fail and a local result exists; the report labels this fallback explicitly.
+- PDF wording now identifies the export as a preliminary forensic report, identifies the data source, and includes limitations. The former unsupported “courtroom report”/court-admissibility implication and browser-local risk rating have been removed.
+- The PDF includes the currently available case summary, entities, timeline, graph snapshot and limitations. It remains a client-generated export, not a signed or independently validated evidentiary report.
+- Verification status: source implementation committed; local TypeScript/Vite build and browser review are pending. No build or runtime pass is claimed.
+- Broader appearance work remains active: the Reports page is the first substantive page-layout refresh in this cycle. Dashboard, evidence workspace, navigation, analytical pages and responsive interaction consistency still require review and implementation.
