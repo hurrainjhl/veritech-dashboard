@@ -48,7 +48,6 @@ export function EvidenceUpload() {
   const { cases, activeCase, setActiveCaseId } = useCases();
   const { theme } = useTheme();
   const { notify, dismiss } = useToast();
-  const isLight = theme === 'light';
 
   const effectiveCaseId = routeCaseId || activeCase?.id || null;
 
@@ -242,13 +241,13 @@ export function EvidenceUpload() {
   });
 
   const cardStyle = {
-    background: isLight ? '#ffffff' : 'var(--color-surface)',
+    background: 'var(--color-surface)',
     border: `1px solid var(--color-border)`,
   };
   const inputStyle = {
-    background: isLight ? '#f9fafb' : 'var(--color-surface-2)',
+    background: 'var(--color-surface-2)',
     border: `1px solid var(--color-border)`,
-    color: isLight ? '#111827' : 'var(--color-foreground)',
+    color: 'var(--color-foreground)',
   };
   const statusPill = (status: EvidenceRow['status']) => {
     switch (status) {
@@ -256,27 +255,27 @@ export function EvidenceUpload() {
       case 'Processing': return { bg: 'rgba(59,130,246,0.14)',  color: '#3b82f6' };
       case 'Analyzed':   return { bg: 'rgba(34,197,94,0.14)',   color: '#22c55e' };
       case 'Failed':       return { bg: 'rgba(239,68,68,0.14)', color: '#ef4444' };
-      case 'Unsupported':  return { bg: 'rgba(107,114,128,0.16)', color: '#9ca3af' };
+      case 'Unsupported':  return { bg: 'rgba(107,114,128,0.16)', color: 'var(--color-muted-foreground)' };
       case 'Corrupt':      return { bg: 'rgba(239,68,68,0.14)', color: '#ef4444' };
       case 'Type mismatch':return { bg: 'rgba(245,158,11,0.14)', color: '#f59e0b' };
-      case 'Unknown':      return { bg: 'rgba(107,114,128,0.16)', color: '#9ca3af' };
+      case 'Unknown':      return { bg: 'rgba(107,114,128,0.16)', color: 'var(--color-muted-foreground)' };
     }
   };
 
   if (!effectiveCaseId) {
     return (
       <div className="rounded-xl p-10 text-center max-w-xl mx-auto mt-10" style={cardStyle}>
-        <FolderOpen size={36} className="mx-auto mb-3 opacity-50" style={{ color: '#6b7280' }} />
-        <h2 className="text-lg font-semibold" style={{ color: isLight ? '#111827' : 'var(--color-foreground)' }}>
+        <FolderOpen size={36} className="mx-auto mb-3 opacity-50" style={{ color: 'var(--color-muted-foreground)' }} />
+        <h2 className="text-lg font-semibold" style={{ color: 'var(--color-foreground)' }}>
           Select or create a case first
         </h2>
-        <p className="text-xs mt-1.5 mb-5" style={{ color: '#6b7280' }}>
+        <p className="text-xs mt-1.5 mb-5" style={{ color: 'var(--color-muted-foreground)' }}>
           All evidence uploads are linked to a case with SHA-256 chain-of-custody tracking.
         </p>
         <Link
           to="/cases"
           className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold"
-          style={{ background: 'var(--color-gold)', color: '#111111' }}
+          style={{ background: 'var(--color-gold)', color: 'var(--color-primary-foreground)' }}
         >
           <Plus size={14} /> Go to Cases
         </Link>
@@ -289,10 +288,10 @@ export function EvidenceUpload() {
       {/* Title */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight" style={{ color: isLight ? '#111827' : 'var(--color-foreground)' }}>
+          <h1 className="text-2xl font-bold tracking-tight" style={{ color: 'var(--color-foreground)' }}>
             Evidence Workspace
           </h1>
-          <p className="text-xs mt-1" style={{ color: '#6b7280' }}>
+          <p className="text-xs mt-1" style={{ color: 'var(--color-muted-foreground)' }}>
 Evidence is uploaded to the local VERITECH backend, validated by content, and queued for server-side analysis when a compatible parser is available.
             {currentCase && (
               <span className="ml-2 font-mono">
@@ -306,7 +305,7 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
             <Link
               to={`/cases/${effectiveCaseId}/summary`}
               className="px-3.5 py-2 rounded-lg text-xs font-medium cursor-pointer"
-              style={{ background: 'var(--color-gold)', color: '#111111' }}
+              style={{ background: 'var(--color-gold)', color: 'var(--color-primary-foreground)' }}
             >
               View Summary
             </Link>
@@ -329,7 +328,7 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
             type="button"
             onClick={() => navigate('/cases')}
             className="px-3.5 py-2 rounded-lg text-xs font-medium cursor-pointer"
-            style={{ background: isLight ? '#fff' : 'var(--color-surface)', border: `1px solid var(--color-border)`, color: isLight ? '#374151' : 'var(--color-foreground)' }}
+            style={{ background: 'var(--color-surface)', border: `1px solid var(--color-border)`, color: 'var(--color-foreground)' }}
           >
             All cases
           </button>
@@ -337,7 +336,7 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
             type="button"
             onClick={() => fileInputRef.current?.click()}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer"
-            style={{ background: 'var(--color-gold)', color: '#111111' }}
+            style={{ background: 'var(--color-gold)', color: 'var(--color-primary-foreground)' }}
           >
             <Plus size={14} /> Add evidence
           </button>
@@ -363,17 +362,17 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
               style={{ background: 'rgba(232,184,75,0.1)', color: 'var(--color-gold)' }}>
               <Upload size={20} />
             </div>
-            <h2 className="text-base font-semibold" style={{ color: isLight ? '#111827' : 'var(--color-foreground)' }}>
+            <h2 className="text-base font-semibold" style={{ color: 'var(--color-foreground)' }}>
               {isDragging ? 'Drop files to ingest' : 'Drop evidence here for server-side analysis'}
             </h2>
-            <p className="text-xs mt-1.5 mb-5" style={{ color: '#6b7280' }}>
+            <p className="text-xs mt-1.5 mb-5" style={{ color: 'var(--color-muted-foreground)' }}>
               The backend validates evidence, records integrity metadata and runs supported forensic parsers
             </p>
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); }}
               className="inline-flex items-center justify-center px-5 py-2 rounded-lg text-xs font-semibold cursor-pointer"
-              style={{ background: 'var(--color-gold)', color: '#111111' }}
+              style={{ background: 'var(--color-gold)', color: 'var(--color-primary-foreground)' }}
             >
               Browse files
             </button>
@@ -418,7 +417,7 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
                     )}
                     <div className="truncate">
                       <span className="font-medium">{item.name}</span>
-                      <span className="ml-2" style={{ color: '#6b7280' }}>({formatFileSize(item.size)})</span>
+                      <span className="ml-2" style={{ color: 'var(--color-muted-foreground)' }}>({formatFileSize(item.size)})</span>
                       {item.errorMessage && (
                         <div className="text-[11px] mt-0.5" style={{ color: '#ef4444' }}>{item.errorMessage}</div>
                       )}
@@ -437,11 +436,11 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
         <div className="rounded-xl p-6" style={cardStyle}>
           <div className="flex items-center gap-2 mb-1">
             <ShieldCheck size={16} style={{ color: '#22c55e' }} />
-            <h2 className="text-sm font-semibold" style={{ color: isLight ? '#111827' : 'var(--color-foreground)' }}>
+            <h2 className="text-sm font-semibold" style={{ color: 'var(--color-foreground)' }}>
               Integrity by design
             </h2>
           </div>
-          <p className="text-xs mb-5 pb-4 border-b" style={{ color: '#6b7280', borderColor: 'var(--color-border)' }}>
+          <p className="text-xs mb-5 pb-4 border-b" style={{ color: 'var(--color-muted-foreground)', borderColor: 'var(--color-border)' }}>
             Original evidence is never modified.
           </p>
           <div className="space-y-4">
@@ -453,10 +452,10 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
               <div key={item.title} className="flex items-start gap-2.5">
                 <CheckCircle2 size={15} className="mt-0.5 flex-shrink-0" style={{ color: '#22c55e' }} />
                 <div>
-                  <div className="text-xs font-semibold" style={{ color: isLight ? '#111827' : 'var(--color-foreground)' }}>
+                  <div className="text-xs font-semibold" style={{ color: 'var(--color-foreground)' }}>
                     {item.title}
                   </div>
-                  <div className="text-[11px]" style={{ color: '#6b7280' }}>{item.desc}</div>
+                  <div className="text-[11px]" style={{ color: 'var(--color-muted-foreground)' }}>{item.desc}</div>
                 </div>
               </div>
             ))}
@@ -470,10 +469,10 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
         <div className="lg:col-span-2 rounded-xl p-6" style={cardStyle}>
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2.5">
-              <h2 className="text-sm font-semibold" style={{ color: isLight ? '#111827' : 'var(--color-foreground)' }}>
+              <h2 className="text-sm font-semibold" style={{ color: 'var(--color-foreground)' }}>
                 Uploaded evidence
               </h2>
-              <span className="text-xs" style={{ color: '#6b7280' }}>
+              <span className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
                 {evidenceList.length} item{evidenceList.length === 1 ? '' : 's'}
               </span>
             </div>
@@ -482,7 +481,7 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
           {/* Filters */}
           <div className="flex flex-col sm:flex-row gap-2.5 mb-5">
             <div className="flex-1 relative">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: '#6b7280' }} />
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--color-muted-foreground)' }} />
               <input
                 type="text"
                 value={searchQuery}
@@ -518,7 +517,7 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b text-[10px] uppercase tracking-wider" style={{ color: '#6b7280', borderColor: 'var(--color-border)' }}>
+                <tr className="border-b text-[10px] uppercase tracking-wider" style={{ color: 'var(--color-muted-foreground)', borderColor: 'var(--color-border)' }}>
                   <th className="py-2.5 pr-4 font-semibold">File / Evidence ID</th>
                   <th className="py-2.5 pr-4 font-semibold">Size</th>
                   <th className="py-2.5 pr-4 font-semibold">Added</th>
@@ -528,11 +527,11 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
               </thead>
               <tbody className="divide-y" style={{ borderColor: 'var(--color-border)' }}>
                 {loadingList ? (
-                  <tr><td colSpan={5} className="py-10 text-center" style={{ color: '#6b7280' }}>
+                  <tr><td colSpan={5} className="py-10 text-center" style={{ color: 'var(--color-muted-foreground)' }}>
                     <Loader2 size={16} className="inline animate-spin mr-2" />Loading…
                   </td></tr>
                 ) : filteredEvidence.length === 0 ? (
-                  <tr><td colSpan={5} className="py-10 text-center" style={{ color: '#6b7280' }}>
+                  <tr><td colSpan={5} className="py-10 text-center" style={{ color: 'var(--color-muted-foreground)' }}>
                     {evidenceList.length === 0
                       ? 'No evidence uploaded yet. Drop files above to start.'
                       : 'No evidence matches your filters.'}
@@ -547,22 +546,22 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
                       <tr key={item.id} className="transition hover:opacity-80">
                         <td className="py-3 pr-4">
                           <div className="flex items-center gap-2.5">
-                            <div className="w-7 h-7 rounded-md flex items-center justify-center flex-shrink-0" style={{ background: 'var(--color-surface-2)', color: '#6b7280' }}>
+                            <div className="w-7 h-7 rounded-md flex items-center justify-center flex-shrink-0" style={{ background: 'var(--color-surface-2)', color: 'var(--color-muted-foreground)' }}>
                               <FileText size={14} />
                             </div>
                             <div className="min-w-0">
-                              <div className="font-semibold truncate max-w-[200px]" title={item.file_name} style={{ color: isLight ? '#111827' : 'var(--color-foreground)' }}>
+                              <div className="font-semibold truncate max-w-[200px]" title={item.file_name} style={{ color: 'var(--color-foreground)' }}>
                                 {item.file_name}
                               </div>
-                              <div className="text-[10px] font-mono" style={{ color: '#6b7280' }}>
+                              <div className="text-[10px] font-mono" style={{ color: 'var(--color-muted-foreground)' }}>
                                 EV-{item.id.slice(0, 6).toUpperCase()} · {item.file_type}
                               </div>
                             </div>
                           </div>
                         </td>
-                        <td className="py-3 pr-4 tabular-nums" style={{ color: '#9ca3af' }}>{formatFileSize(item.file_size)}</td>
-                        <td className="py-3 pr-4" style={{ color: '#9ca3af' }}>{new Date(item.created_at).toLocaleDateString()}</td>
-                        <td className="py-3 pr-4 font-mono text-[11px]" title={item.sha256_hash ?? undefined} style={{ color: '#9ca3af' }}>{shortHash}</td>
+                        <td className="py-3 pr-4 tabular-nums" style={{ color: 'var(--color-muted-foreground)' }}>{formatFileSize(item.file_size)}</td>
+                        <td className="py-3 pr-4" style={{ color: 'var(--color-muted-foreground)' }}>{new Date(item.created_at).toLocaleDateString()}</td>
+                        <td className="py-3 pr-4 font-mono text-[11px]" title={item.sha256_hash ?? undefined} style={{ color: 'var(--color-muted-foreground)' }}>{shortHash}</td>
                         <td className="py-3">
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium" style={{ background: pill.bg, color: pill.color }}>
                             <span className="w-1.5 h-1.5 rounded-full bg-current" />{item.status}
@@ -576,7 +575,7 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
             </table>
           </div>
 
-          <div className="mt-4 pt-3 border-t text-[11px]" style={{ color: '#6b7280', borderColor: 'var(--color-border)' }}>
+          <div className="mt-4 pt-3 border-t text-[11px]" style={{ color: 'var(--color-muted-foreground)', borderColor: 'var(--color-border)' }}>
             Evidence is stored by the configured backend. SHA-256 is recorded at ingestion. Case:{' '}
             <span className="font-mono">{currentCase?.case_number || effectiveCaseId.slice(0, 8)}</span>
           </div>
@@ -585,7 +584,7 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
         {/* Cross-case alerts */}
         <div className="rounded-xl p-6" style={cardStyle}>
           <div className="flex items-center justify-between mb-1">
-            <h2 className="text-sm font-semibold" style={{ color: isLight ? '#111827' : 'var(--color-foreground)' }}>
+            <h2 className="text-sm font-semibold" style={{ color: 'var(--color-foreground)' }}>
               Cross-case alerts
             </h2>
             <span
@@ -593,32 +592,32 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
               style={
                 crossAlertCount !== null && crossAlertCount > 0
                   ? { background: 'rgba(239,68,68,0.15)', color: '#ef4444' }
-                  : { background: 'var(--color-surface-2)', color: '#6b7280' }
+                  : { background: 'var(--color-surface-2)', color: 'var(--color-muted-foreground)' }
               }
             >
               {crossAlertCount === null ? '—' : String(crossAlertCount).padStart(2, '0')}
             </span>
           </div>
-          <p className="text-xs mb-5 pb-4 border-b" style={{ color: '#6b7280', borderColor: 'var(--color-border)' }}>
+          <p className="text-xs mb-5 pb-4 border-b" style={{ color: 'var(--color-muted-foreground)', borderColor: 'var(--color-border)' }}>
             Connections beyond the current investigation.
           </p>
 
           {crossAlertCount === null ? (
             <div className="py-4 text-center">
-              <p className="text-xs" style={{ color: '#6b7280' }}>
+              <p className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
                 This view does not load a persisted alert count. Review backend-generated cross-case alerts in the Dashboard.
               </p>
             </div>
           ) : crossAlertCount === 0 ? (
             <div className="py-4 text-center">
-              <p className="text-xs" style={{ color: '#6b7280' }}>No persisted cross-case alerts are recorded for this view.</p>
+              <p className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>No persisted cross-case alerts are recorded for this view.</p>
             </div>
           ) : (
             <div className="py-2 text-center">
               <p className="text-sm font-semibold" style={{ color: '#ef4444' }}>
                 {crossAlertCount} match{crossAlertCount > 1 ? 'es' : ''} found
               </p>
-              <p className="text-xs mt-1" style={{ color: '#6b7280' }}>
+              <p className="text-xs mt-1" style={{ color: 'var(--color-muted-foreground)' }}>
                 Check the Dashboard for full alert details.
               </p>
             </div>
@@ -626,11 +625,11 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
 
           <div
             className="mt-4 rounded-lg p-3 flex items-start gap-2.5 text-[11px]"
-            style={{ background: isLight ? '#f9fafb' : 'var(--color-surface-2)', border: `1px solid var(--color-border)`, color: '#6b7280' }}
+            style={{ background: 'var(--color-surface-2)', border: `1px solid var(--color-border)`, color: 'var(--color-muted-foreground)' }}
           >
             <AlertTriangle size={14} className="mt-0.5 flex-shrink-0" />
             <div>
-              <span className="font-semibold block mb-0.5" style={{ color: isLight ? '#111827' : 'var(--color-foreground)' }}>
+              <span className="font-semibold block mb-0.5" style={{ color: 'var(--color-foreground)' }}>
                 Matches are leads, not conclusions.
               </span>
               Confirm the source before acting on a match.
