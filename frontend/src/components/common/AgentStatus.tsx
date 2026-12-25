@@ -67,7 +67,10 @@ export default function AgentStatus({ status }: AgentStatusProps) {
         className="flex items-center justify-between px-5 py-4 border-b"
         style={{ borderColor: 'var(--color-border)' }}
       >
-        <h2 className="text-sm font-semibold text-foreground">Agent Status</h2>
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">Agent Status</h2>
+          <p className="mt-1 text-[10px] text-muted-foreground">Per-case execution is reported in the Case Workspace, not by this local preview.</p>
+        </div>
         <div className="flex items-center gap-2">
           {processingCount > 0 && (
             <span
