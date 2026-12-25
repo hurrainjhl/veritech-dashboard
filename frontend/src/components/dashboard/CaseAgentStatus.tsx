@@ -118,12 +118,12 @@ export function CaseAgentStatus({
   const failedCount = rows.filter((r) => r.status === 'failed').length;
 
   return (
-    <section className="rounded-xl border border-slate-800 bg-[#0F172A] shadow-lg overflow-hidden">
+    <section className="rounded-xl border shadow-sm overflow-hidden" style={{ background: "var(--color-surface)", borderColor: "var(--color-border)" }}>
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-slate-800 bg-slate-900/70">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b" style={{ borderColor: "var(--color-border)", background: "var(--color-surface-2)" }}>
         <div>
-          <h2 className="text-sm font-semibold text-slate-100">Agent Status</h2>
-          <p className="text-[11px] text-slate-400">8 AI Forensic Agents</p>
+          <h2 className="text-sm font-semibold text-foreground">Agent Status</h2>
+          <p className="text-[11px] text-muted-foreground">8 AI Forensic Agents</p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {completedCount > 0 && (
@@ -155,7 +155,7 @@ export function CaseAgentStatus({
       </div>
 
       {/* 8 Agent Rows */}
-      <ul className="divide-y divide-slate-800/80">
+      <ul className="divide-y" style={{ borderColor: "var(--color-border)" }}>
         {rows.map((agent) => {
           const Icon = agent.Icon;
           const isCompleted = agent.status === 'completed';
@@ -204,7 +204,7 @@ export function CaseAgentStatus({
           return (
             <li
               key={agent.key}
-              className="px-4 py-2.5 hover:bg-slate-800/40 transition-colors"
+              className="px-4 py-3 transition-colors hover:bg-surface-2 border-b last:border-b-0" style={{ borderColor: "var(--color-border)" }}
             >
               <div className="flex items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -219,10 +219,10 @@ export function CaseAgentStatus({
                     <Icon size={14} />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-slate-100 truncate">
+                    <p className="text-xs font-semibold text-foreground truncate">
                       {agent.name}
                     </p>
-                    <p className="text-[10px] text-slate-400 truncate">
+                    <p className="text-[10px] text-muted-foreground truncate">
                       {agent.description}
                     </p>
                   </div>
@@ -277,7 +277,7 @@ export function CaseAgentStatus({
                           ? 'text-rose-300/90'
                           : isUnavailable
                           ? 'text-amber-200/90'
-                          : 'text-slate-400'
+                          : 'text-muted-foreground'
                       }`}
                     >
                       {(isFailed || isUnavailable) && (
@@ -287,7 +287,7 @@ export function CaseAgentStatus({
                     </p>
                   )}
                   {agent.assignedModel && (
-                    <p className="text-[9px] text-slate-500 font-mono truncate">
+                    <p className="text-[9px] text-muted-foreground font-mono truncate">
                       Model: {agent.assignedModel}
                     </p>
                   )}
