@@ -27,6 +27,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useForensics } from '../context/ForensicsContext';
+import { useTheme } from '../context/ThemeContext';
 import { useCases } from '../context/CaseContext';
 import { FullscreenWrapper } from '../components/common/FullscreenWrapper';
 
@@ -67,7 +68,7 @@ function ForensicsNodeView({ data }: NodeProps<ForensicsNode>) {
       style={{
         width: data.isRoot ? 210 : data.isHub ? 190 : 220,
         minHeight: 58,
-        background: data.isRoot ? '#201b10' : '#101722',
+        background: data.isRoot ? 'var(--color-gold-dim)' : 'var(--color-surface-2)',
         borderColor: data.focused ? group.accent : `${group.accent}88`,
         boxShadow: data.focused ? `0 0 24px ${group.accent}70` : `0 0 12px ${group.accent}22`,
         opacity: data.dimmed ? 0.18 : 1,
@@ -88,7 +89,7 @@ function ForensicsNodeView({ data }: NodeProps<ForensicsNode>) {
         >
           {isPrimary ? (data.isRoot ? 'Evidence source' : group.label) : group.label}
         </span>
-        <span className="mt-0.5 block break-all text-[11px] leading-snug text-slate-100">
+        <span className="mt-0.5 block break-all text-[11px] leading-snug text-foreground">
           {data.label}
         </span>
       </span>
@@ -188,16 +189,16 @@ function buildEdges(
       type: 'default',
       animated: !dimmed && link.label === 'contains',
       style: {
-        stroke: connected ? '#f5b041' : '#667085',
+        stroke: connected ? 'var(--color-gold)' : 'var(--color-border)',
         strokeWidth: connected ? 2.5 : 1.5,
         opacity: dimmed ? 0.08 : 0.72,
       },
-      labelStyle: { fill: '#cbd5e1', fontSize: 9, fontWeight: 600 },
-      labelBgStyle: { fill: '#101722', fillOpacity: 0.9 },
+      labelStyle: { fill: 'var(--color-muted-foreground)', fontSize: 9, fontWeight: 600 },
+      labelBgStyle: { fill: 'var(--color-surface)', fillOpacity: 0.96 },
       labelBgPadding: [4, 2] as [number, number],
       markerEnd: {
         type: MarkerType.ArrowClosed,
-        color: connected ? '#f5b041' : '#667085',
+        color: connected ? 'var(--color-gold)' : 'var(--color-border)',
         width: 15,
         height: 15,
       },
@@ -210,6 +211,7 @@ const LEGEND = Object.entries(GROUPS).filter(([group]) => group !== 'case' && gr
 export function KnowledgeGraph() {
   const { id } = useParams<{ id: string }>();
   const { activeCase } = useCases();
+  const { theme } = useTheme();
   const { results } = useForensics();
   const caseId = id ?? activeCase?.id ?? 'offline-default';
   const result = results[caseId] ?? null;
@@ -227,10 +229,10 @@ export function KnowledgeGraph() {
   );
 
   const graphContent = (isFullscreen: boolean) => (
-    <div className="h-full w-full" style={{ background: '#080d15' }}>
+    <div className="h-full w-full" style={{ background: 'var(--color-background)' }}>
       {nodes.length === 0 ? (
         <div className="flex h-full flex-col items-center justify-center gap-4">
-          <Network size={40} style={{ color: '#475569' }} />
+          <Network size={40} style={{ color: 'var(--color-muted-foreground)' }} />
           <p className="text-sm text-muted-foreground">No graph data yet.</p>
           <Link to="/" className="text-sm font-semibold" style={{ color: 'var(--color-gold)' }}>
             Process evidence on the Dashboard →
@@ -244,15 +246,15 @@ export function KnowledgeGraph() {
           nodeTypes={nodeTypes}
           fitView
           fitViewOptions={{ padding: isFullscreen ? 0.15 : 0.2, maxZoom: 1.1 }}
-          colorMode="dark"
-          style={{ background: '#080d15', width: '100%', height: '100%' }}
+          colorMode={theme === "light" ? "light" : "dark"}
+          style={{ background: 'var(--color-background)', width: '100%', height: '100%' }}
           nodesConnectable={false}
           nodesDraggable={false}
           onNodeMouseEnter={(_event, node) => setHoveredNode(node.id)}
           onNodeMouseLeave={() => setHoveredNode(null)}
           onNodeClick={(_event, node) => setSelectedNode((current) => current?.id === node.id ? null : node)}
         >
-          <Background color="#1e293b" gap={28} size={1} />
+          <Background color="var(--color-border)" gap={28} size={1} />
           <Controls style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }} />
           <MiniMap
             nodeColor={(node) => GROUPS[(node.data as GraphNodeData).group]?.accent ?? '#64748b'}
@@ -282,7 +284,7 @@ export function KnowledgeGraph() {
             type="button"
             onClick={() => { setHoveredNode(null); setSelectedNode(null); setFitKey((key) => key + 1); }}
             className="rounded-lg border px-3 py-1.5 text-xs transition-opacity hover:opacity-70"
-            style={{ borderColor: 'var(--color-border)', color: '#94a3b8' }}
+            style={{ borderColor: 'var(--color-border)', color: 'var(--color-muted-foreground)' }}
           >
             Recenter graph
           </button>
@@ -353,7 +355,7 @@ export function KnowledgeGraph() {
             </div>
           </div>
 
-          <div className="rounded-xl border p-3 text-xs text-slate-300" style={{ background: 'rgba(59,130,246,0.05)', borderColor: 'rgba(59,130,246,0.2)' }}>
+          <div className="rounded-xl border p-3 text-xs text-muted-foreground" style={{ background: 'rgba(59,130,246,0.05)', borderColor: 'rgba(59,130,246,0.2)' }}>
             Hover a node to highlight its direct connections. Edges show evidence grouping, not a verified real-world relationship.
           </div>
         </div>
