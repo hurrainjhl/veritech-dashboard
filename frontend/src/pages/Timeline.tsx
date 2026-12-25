@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   CalendarDays,
@@ -10,6 +11,7 @@ import {
 import { useForensics } from '../context/ForensicsContext';
 import { useCases } from '../context/CaseContext';
 import { getEvidenceTimeline, type ExtractedEntity, type TimelineEvent } from '../lib/forensics';
+import { api } from '../services/api';
 
 type TimelineCategory = 'Email' | 'Location Ping' | 'Financial / Transaction' | 'Event';
 
@@ -21,22 +23,23 @@ interface LitigationEvent {
   Icon: typeof CalendarDays;
 }
 
-function classifyEvent(event: TimelineEvent, entities: ExtractedEntity[]): LitigationEvent {
+function classifyEvent(event: TimelineEvent, entities: ExtractedEntity[], backendSourceFile?: string): LitigationEvent {
   const entityId = event.id.replace(/^timeline-/, '');
   const dateEntity = entities.find((entity) => entity.id === entityId);
   const related = dateEntity?.sourceFile
     ? entities.filter((entity) => entity.sourceFile === dateEntity.sourceFile)
     : [];
-  const sourceFile = dateEntity?.sourceFile;
+  const sourceFile = dateEntity?.sourceFile ?? backendSourceFile;
+  const eventText = `${event.title} ${event.description}`.toLowerCase();
   const hasType = (type: ExtractedEntity['type']) => related.some((entity) => entity.type === type);
 
-  if (hasType('Location')) {
+  if (hasType('Location') || /location|gps|coordinate|geofence|travel/.test(eventText)) {
     return { event, sourceFile, category: 'Location Ping', color: '#22c55e', Icon: MapPin };
   }
-  if (hasType('Crypto Wallet')) {
+  if (hasType('Crypto Wallet') || /financial|transaction|transfer|payment|wallet|bank/.test(eventText)) {
     return { event, sourceFile, category: 'Financial / Transaction', color: '#eab308', Icon: CircleDollarSign };
   }
-  if (hasType('Email')) {
+  if (hasType('Email') || /email|message|sms|call|communication/.test(eventText)) {
     return { event, sourceFile, category: 'Email', color: '#3b82f6', Icon: Mail };
   }
   return { event, sourceFile, category: 'Event', color: '#a855f7', Icon: CalendarDays };
@@ -93,7 +96,62 @@ export function Timeline() {
   const { getResult } = useForensics();
   const caseId = id ?? activeCase?.id ?? 'offline-default';
   const result = getResult(caseId);
-  const events = result ? getEvidenceTimeline(result.entities).map((event) => classifyEvent(event, result.entities)) : [];
+  const [backendEvents, setBackendEvents] = useState<Array<{ event: TimelineEvent; sourceFile?: string }>>([]);
+  const [loading, setLoading] = useState(Boolean(id || activeCase?.id));
+  const [dataSource, setDataSource] = useState<'backend' | 'local-fallback' | 'unavailable' | 'none'>('none');
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!id && !activeCase?.id) {
+      setBackendEvents([]);
+      setDataSource('none');
+      setLoading(false);
+      return () => { active = false; };
+    }
+    setLoading(true);
+    setLoadError(null);
+    api.getTimeline<{ events?: Array<Record<string, unknown>>; status?: string; message?: string }>(caseId)
+      .then((response) => {
+        if (!active) return;
+        const rows = Array.isArray(response?.events) ? response.events : [];
+        setBackendEvents(rows.flatMap((raw, index) => {
+          const timestamp = String(raw.timestamp ?? '');
+          if (!timestamp || Number.isNaN(Date.parse(timestamp))) return [];
+          const description = String(raw.description ?? '').trim();
+          if (!description) return [];
+          return [{
+            event: {
+              id: String(raw.id ?? `backend-timeline-${index}`),
+              timestamp,
+              type: 'finding' as const,
+              title: String(raw.event_type ?? 'Evidence event'),
+              description,
+              severity: 'info' as const,
+            },
+            sourceFile: typeof raw.source === 'string' ? raw.source : undefined,
+          }];
+        }));
+        setDataSource('backend');
+        if (response?.status === 'unavailable' || response?.status === 'no_evidence') {
+          setLoadError(response.message ?? (response.status === 'no_evidence' ? 'No persisted timeline events are available for this case.' : 'The backend timeline is unavailable.'));
+        }
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setBackendEvents([]);
+        setDataSource(result ? 'local-fallback' : 'unavailable');
+        setLoadError(error instanceof Error ? error.message : 'Unable to load the persisted timeline.');
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [caseId, id, activeCase?.id, result]);
+
+  const events = dataSource === 'backend'
+    ? backendEvents.map(({ event, sourceFile }) => classifyEvent(event, [], sourceFile))
+    : dataSource === 'local-fallback' && result
+      ? getEvidenceTimeline(result.entities).map((event) => classifyEvent(event, result.entities))
+      : [];
 
   return (
     <div className="space-y-6 animate-fadein">
@@ -102,6 +160,7 @@ export function Timeline() {
           <h1 className="text-3xl font-bold tracking-tight text-foreground">Investigation Timeline</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Evidence-derived chronology · Case #{caseId.slice(0, 8)}
+            {dataSource === 'backend' ? ' · Backend-persisted' : dataSource === 'local-fallback' ? ' · Browser-local fallback' : ''}
           </p>
         </div>
         {events.length > 0 && (
@@ -111,7 +170,20 @@ export function Timeline() {
         )}
       </div>
 
-      {!result ? (
+      {loadError && (
+        <p className="text-xs" style={{ color: 'var(--color-muted-foreground)' }} role="status">{loadError}{dataSource === 'local-fallback' ? ' Showing unverified browser-local results.' : ''}</p>
+      )}
+      {loading ? (
+        <div className="flex flex-col items-center gap-3 rounded-xl border py-14 text-center" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+          <Clock3 size={32} style={{ color: 'var(--color-muted-foreground)' }} />
+          <p className="text-sm text-muted-foreground">Loading persisted timeline events…</p>
+        </div>
+      ) : dataSource === 'unavailable' ? (
+        <div className="flex flex-col items-center gap-3 rounded-xl border py-14 text-center" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+          <Clock3 size={32} style={{ color: 'var(--color-muted-foreground)' }} />
+          <p className="text-sm text-muted-foreground">The backend timeline could not be loaded.</p>
+        </div>
+      ) : dataSource === 'none' ? (
         <div className="flex flex-col items-center gap-3 rounded-xl border py-14 text-center" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
           <Clock3 size={36} style={{ color: '#64748b' }} />
           <p className="text-sm text-muted-foreground">No timeline data yet. Upload and process evidence first.</p>
