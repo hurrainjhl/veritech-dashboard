@@ -27,11 +27,11 @@ export function ActiveLearningFeedback({ caseId }: ActiveLearningFeedbackProps) 
 
   const handleSubmitFeedback = async (action: 'confirm' | 'correct') => {
     if (!entityName.trim()) {
-      setStatusMessage({ type: 'error', text: 'Please enter an Entity Name first.' });
+      setStatusMessage({ type: 'error', text: 'Enter the extracted value first.' });
       return;
     }
     if (action === 'correct' && !correctName.trim()) {
-      setStatusMessage({ type: 'error', text: 'Please enter the Correct Name to apply a correction.' });
+      setStatusMessage({ type: 'error', text: 'Enter the corrected value before submitting a correction.' });
       return;
     }
 
@@ -101,14 +101,14 @@ export function ActiveLearningFeedback({ caseId }: ActiveLearningFeedbackProps) 
             htmlFor="al-entity-name"
             className="mb-1 block text-[11px] font-medium text-muted-foreground"
           >
-            Entity Name
+            Extracted value
           </label>
           <input
             id="al-entity-name"
             type="text"
             value={entityName}
             onChange={(e) => setEntityName(e.target.value)}
-            placeholder="e.g., Alice Vance"
+            placeholder="Enter the extracted value"
             className="w-full rounded-md border px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-gold" style={{ background: 'var(--color-surface-2)', borderColor: 'var(--color-border)' }}
           />
         </div>
@@ -118,14 +118,14 @@ export function ActiveLearningFeedback({ caseId }: ActiveLearningFeedbackProps) 
             htmlFor="al-correct-name"
             className="mb-1 block text-[11px] font-medium text-muted-foreground"
           >
-            Correct Name
+            Corrected value
           </label>
           <input
             id="al-correct-name"
             type="text"
             value={correctName}
             onChange={(e) => setCorrectName(e.target.value)}
-            placeholder="Optional corrected entity name"
+            placeholder="Enter the corrected value"
             className="w-full rounded-md border px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-gold" style={{ background: 'var(--color-surface-2)', borderColor: 'var(--color-border)' }}
           />
         </div>
