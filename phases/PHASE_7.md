@@ -39,7 +39,7 @@ These are review findings from the current feature branch. Initial theme-related
 
 1. The application root route currently renders `DashboardV2`. Its source still imports browser-side `parseEvidence`/`parseFolderEvidence` and has a separate local processing/upload flow. This needs reconciliation with the backend-authoritative `EvidenceUpload` workflow so the default analyst entry point cannot create competing findings.
 2. `CaseDashboard` contained hard-coded dark background/text and border colors. Its page shell, case header, action controls and column proportions now use shared theme tokens; additional nested widgets still need review.
-3. Navigation exposes the primary dashboard, cases, evidence, entities, graphs, reports, analytics, cross-case intelligence and case tools, but the complete route inventory must be compared against the sidebar so every existing capability is discoverable and context-aware.
+3. Navigation exposes the primary dashboard, cases, evidence, entities, graphs, reports, analytics, cross-case intelligence and case tools. The sidebar now labels its navigation landmarks and exposes the active route with `aria-current`; a full route-to-navigation audit remains open.
 4. The report page currently consumes the client `ForensicsContext` result and labels its source as saved local analysis. Its data contract must be reconciled with the backend report/persisted findings before it is treated as an authoritative forensic report.
 5. Existing theme tokens are defined in `frontend/src/index.css`; Dark is the default, with Light and Cyber variants. Initial global focus, form-control, reduced-motion and selection polish now uses those tokens rather than adding another theme.
 
@@ -81,3 +81,18 @@ The following bounded UI updates have been committed on the feature branch:
 - `23b4811` — Case Dashboard entity action also uses shared theme tokens.
 
 This is an initial visual refresh, not a complete redesign or Phase 7 completion. No forensic processing, evidence lifecycle or agent execution behavior was intentionally changed. Build and browser verification are still required. The next implementation sequence will cover the app shell/navigation, primary dashboard, evidence workspace, analytical views and reports while preserving all existing capabilities.
+
+
+### Analyst app-shell refresh — navigation, header and theme consistency
+
+Additional bounded app-shell improvements are committed:
+
+- `5c66142` — Sidebar surfaces, borders, case selector, labels and navigation colors now use shared theme tokens rather than light/dark-only hard-coded colors.
+- `3dfe739` — Preserved the theme-aware brand-logo treatment and completed the sidebar appearance-toggle token cleanup.
+- `d1381a3` — Header surface, case breadcrumb, search field, shortcut hint, theme toggle and profile metadata now use shared theme tokens.
+- Sidebar navigation landmarks now have descriptive accessible labels, and active destinations expose `aria-current="page"`.
+- Existing navigation destinations, case selection behavior, appearance modes, case actions, search behavior and sign-out behavior were retained.
+
+The active `DashboardV2` still contains a separate browser-side parsing/result workflow alongside backend evidence upload. It is deliberately not being removed or redirected in this visual pass: doing so without mapping every dependent view and persistence contract risks losing existing functionality. It remains a priority Phase 7 architecture reconciliation item before the default dashboard can be treated as an authoritative forensic workspace.
+
+No local frontend build or browser theme verification has been reported for these latest commits. The user must pull the branch and run the frontend build before these changes can be considered verified.
