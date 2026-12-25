@@ -205,7 +205,7 @@ class ReportService:
             add_table(
                 ["Original filename", "Evidence ID", "Bytes", "SHA-256", "Validation", "Analysis", "Recheck"],
                 evidence_rows,
-                [35 * mm, 23 * mm, 15 * mm, 40 * mm, 23 * mm, 22 * mm, 20 * mm],
+                [33 * mm, 20 * mm, 12 * mm, 38 * mm, 22 * mm, 22 * mm, 20 * mm],
             )
         else:
             story.append(_paragraph("No evidence records were found in the case database.", body))
@@ -230,7 +230,7 @@ class ReportService:
         ]
         if entity_rows:
             add_table(["Entity / value", "Type", "Source file", "Evidence ID"], entity_rows,
-                      [48 * mm, 25 * mm, 65 * mm, 45 * mm])
+                      [45 * mm, 23 * mm, 60 * mm, 46 * mm])
         else:
             story.append(_paragraph("No parser-backed entity records are available for this case.", body))
 
@@ -246,7 +246,7 @@ class ReportService:
         ]
         if timeline_rows:
             add_table(["Original timestamp", "Event type", "Description", "Source file"],
-                      timeline_rows, [38 * mm, 25 * mm, 78 * mm, 42 * mm])
+                      timeline_rows, [34 * mm, 22 * mm, 70 * mm, 48 * mm])
         else:
             story.append(_paragraph("No parser-backed timeline events are available for this case.", body))
         story.append(_paragraph(
@@ -281,7 +281,7 @@ class ReportService:
         ]
         if audit_rows:
             add_table(["Timestamp (UTC where offset supplied)", "Action", "User ID", "Recorded details"],
-                      audit_rows, [37 * mm, 32 * mm, 28 * mm, 86 * mm])
+                      audit_rows, [35 * mm, 28 * mm, 25 * mm, 86 * mm])
         else:
             story.append(_paragraph("No audit events are recorded for this case.", body))
 
