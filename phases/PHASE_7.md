@@ -117,3 +117,13 @@ Build and Dark/Light/Cyber browser checks remain pending for this batch.
 - Relationship caveat remains visible: graph edges represent evidence grouping and are not, by themselves, proof of a verified real-world relationship.
 
 Build and browser verification for this batch are pending.
+
+
+### Case dashboard graph theme alignment
+
+- `b97ee5e` — Case Dashboard's embedded knowledge graph now uses shared surface, border, text and canvas tokens; its React Flow color mode follows Light versus Dark/Cyber.
+- `12682ed` — Completed theme-token cleanup for graph node labels, toolbar controls, selection rings and fullscreen action.
+- Existing graph node types, layout modes, pan/zoom, fullscreen, node/edge data and entity-category colors were retained.
+- Remaining fixed colors in graph rendering are intentional category/severity accents, not page backgrounds or general text surfaces.
+
+The default dashboard's legacy parsing/data-flow reconciliation remains open. No frontend build or visual regression run has yet verified this cumulative UI batch.
