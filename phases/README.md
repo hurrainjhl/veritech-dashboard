@@ -60,3 +60,6 @@ The Phase 7 design baseline is now documented in the root `DESIGN.md` and `UX-CO
 
 
 Phase 7 has moved from design baseline into the first analyst-facing UI implementation pass: the shared header and shell, case list/create flow, evidence workspace controls, sidebar labels, brand subtitle and shared card/scrollbar styling were refined without changing the existing logo or theme palette. The changes are committed but still require a local frontend build and browser checks across Dark, Light and Cyber themes. See [PHASE_7.md](PHASE_7.md) for the exact commit list and outstanding verification.
+
+
+The Case Dashboard now uses plain-language source labels and clearer refresh feedback, and search controls have a single explicit clear action. These remain part of the in-progress Phase 7 UX refresh and await local build/browser verification. See [PHASE_7.md](PHASE_7.md).
