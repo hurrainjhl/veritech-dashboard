@@ -1,27 +1,70 @@
 # Phase 7 — Authoritative Investigation Workspace
 
-**Status:** PLANNED  
-**Dependency:** Stable backend APIs and report contracts
+**Status:** IN PROGRESS — UX audit and design requirements  
+**Dependency:** Stable backend APIs and report contracts for backend-data integration  
+**Design constraint:** Preserve VERITECH's existing visual identity and the user's selected appearance theme.
 
 ## Objective
 
-Make the active React workspace a reliable presentation and review layer over backend-persisted evidence, findings, graph, timeline and reports.
+Make the active React workspace a reliable, efficient and accessible presentation/review layer over backend-persisted evidence, findings, graph, timeline and reports. Analysts should be able to understand case state, find the next relevant action, inspect source evidence and move between forensic workflows without losing context.
+
+## UX and visual-design guardrails
+
+- Preserve the current VERITECH brand, logo, typography direction, navy/slate surfaces and gold accent.
+- Preserve all supported appearance modes (Dark, Light and Cyber); components must use shared theme tokens instead of hard-coded colors that break another mode.
+- Do not introduce a replacement palette, unrelated visual style, or gratuitous animation.
+- Prioritize information hierarchy, readable density, consistent spacing, clear labels, keyboard access, responsive behavior and predictable navigation.
+- Use forensic terminology consistently. Explain technical states in analyst-friendly language without hiding the underlying status.
+- Distinguish confirmed evidence, extracted observations, model hypotheses, analyst-reviewed findings and conclusions.
+- Never fabricate counts, risk levels, agent completion, alerts, relationships, provenance or processing success to make a screen look populated.
+- Preserve all existing capabilities and routes unless a replacement is implemented, verified and documented. Do not remove a feature simply to simplify the interface.
 
 ## Scope
 
-- Audit active routes and API contracts; retire or isolate stale legacy components safely.
-- Remove remaining browser-side forensic parsing as backend capabilities become available.
+- Audit active routes, page variants, navigation and API contracts; retire or isolate stale legacy components safely.
+- Remove remaining browser-side forensic parsing as backend capabilities become authoritative.
 - Standardize upload, processing, partial, unsupported, corrupt and failure states.
-- Display backend-persisted findings and source provenance.
-- Align timeline, entity, communication, location, financial, graph and report views with backend data.
-- Provide transparent empty, loading, partial and error states.
+- Display backend-persisted evidence, findings, agent execution, source provenance and integrity information.
+- Align timeline, entity, communication, location, financial, graph, cross-case and report views with backend data.
+- Make the active case and case context clear across all investigation tools.
+- Provide transparent empty, loading, partial, stale-data and error states with useful recovery actions.
+- Improve global navigation and case navigation so analysts can reach all existing functions without ambiguous or duplicated destinations.
+- Make core workflows discoverable: create/select case, add evidence, monitor processing, review findings, inspect source, correlate, record notes and generate reports.
 - Add frontend component/API tests and accessibility checks.
-- Preserve existing user workflows and visual design where practical.
+- Preserve existing user workflows and visual design while improving usability.
+
+## Initial code-audit findings
+
+These are review findings from the current feature branch; they are not yet fixes:
+
+1. The application root route currently renders `DashboardV2`. Its source still imports browser-side `parseEvidence`/`parseFolderEvidence` and has a separate local processing/upload flow. This needs reconciliation with the backend-authoritative `EvidenceUpload` workflow so the default analyst entry point cannot create competing findings.
+2. `CaseDashboard` contains hard-coded dark background/text and border colors. These can conflict with the shared Dark/Light/Cyber theme tokens and should be normalized without changing the brand palette.
+3. Navigation exposes the primary dashboard, cases, evidence, entities, graphs, reports, analytics, cross-case intelligence and case tools, but the complete route inventory must be compared against the sidebar so every existing capability is discoverable and context-aware.
+4. The report page currently consumes the client `ForensicsContext` result and labels its source as saved local analysis. Its data contract must be reconciled with the backend report/persisted findings before it is treated as an authoritative forensic report.
+5. Existing theme tokens are defined in `frontend/src/index.css`; Dark is the default, with Light and Cyber variants. New and updated UI should consume these tokens rather than adding another theme.
 
 ## Acceptance criteria
 
-- [ ] No browser result can overwrite backend findings.
+- [ ] No browser result can overwrite backend findings or create a competing analysis record.
 - [ ] UI status matches backend lifecycle exactly.
-- [ ] Evidence and findings open their source references.
+- [ ] Evidence and findings open their source references and expose provenance.
 - [ ] Views handle partial/failed/unsupported evidence accurately.
-- [ ] Frontend tests cover critical investigation workflows.
+- [ ] All current capabilities remain reachable through clear, context-aware navigation.
+- [ ] The existing VERITECH visual identity and Dark/Light/Cyber themes are preserved.
+- [ ] Updated components use theme tokens and render correctly in all supported themes.
+- [ ] Core analyst workflows are usable with keyboard and responsive layouts.
+- [ ] Loading, empty, error, stale and partial states explain what happened and what the analyst can do next.
+- [ ] Frontend tests cover critical investigation workflows and state rendering.
+- [ ] No placeholder metrics or unverified conclusions are presented as facts.
+
+## Implementation and verification log
+
+### UX direction confirmed
+
+The project owner explicitly requested that the existing theme remain unchanged and that the interface be easy for analysts to use while retaining all features and functionality. This is a binding design constraint for Phase 7.
+
+Initial code review identified the findings above. No application-code changes are claimed by this documentation update. The implementation sequence will begin with the active app shell, navigation and theme consistency, then proceed through the case dashboard, evidence, agent status, analytical views and reports. Each bounded change must preserve existing behavior and include build/test verification.
+
+## Completion rule
+
+Phase 7 is complete only when the active workspace consistently presents backend-persisted investigation data, every supported capability remains available, the accepted analyst workflows pass verification, and the visual identity/theme requirements are met. A visual-only redesign or documentation update does not count as completion.
