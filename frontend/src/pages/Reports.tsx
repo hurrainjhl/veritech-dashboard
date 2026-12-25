@@ -308,12 +308,14 @@ export function Reports() {
       setLatestReceipt(receipt);
       const pdfResponse = await api.downloadCaseReportFile(activeCase.id, receipt.report_id, 'pdf');
       downloadBlob(await pdfResponse.blob(), 'VERITECH-' + (activeCase.case_number || activeCase.id) + '-Report-v' + receipt.report_version + '.pdf');
-      const warnings = receipt.integrity.mismatched + receipt.integrity.unavailable;
+      const hasWarnings = receipt.integrity.mismatched > 0
+        || receipt.integrity.unavailable > 0
+        || receipt.limitations.length > 0;
       notify(
-        warnings > 0
-          ? 'Report generated. Review the integrity warnings and stated limitations.'
+        hasWarnings
+          ? 'Report generated. Review the evidence validation, integrity and scope limitations.'
           : 'Version ' + receipt.report_version + ' report generated and downloaded.',
-        warnings > 0 ? 'warning' : 'success',
+        hasWarnings ? 'warning' : 'success',
       );
       const reports = await api.getCaseReports(activeCase.id);
       setReportHistory(reports.reports);
