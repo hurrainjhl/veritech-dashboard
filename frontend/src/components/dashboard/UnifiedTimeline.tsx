@@ -193,7 +193,7 @@ export function UnifiedTimeline({ events, loading = false }: UnifiedTimelineProp
               className="absolute left-0 right-0 h-0.5"
               style={{
                 top: '48px',
-                background: "linear-gradient(90deg, transparent, var(--color-gold) 15%, var(--color-gold) 85%, transparent)",
+                background: 'var(--color-border)',
               }}
             />
 
