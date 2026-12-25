@@ -168,34 +168,34 @@ export function CaseDashboard() {
   }, [activeCase, caseId]);
 
   return (
-    <div className="min-h-screen bg-[#0F172A] text-slate-100 p-2 sm:p-4 space-y-5 animate-fadein">
+    <div className="min-h-full p-2 sm:p-4 space-y-5 animate-fadein" style={{ background: "var(--color-background)", color: "var(--color-foreground)" }}>
       {/* Top Case Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-800">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b" style={{ borderColor: "var(--color-border)" }}>
         <div>
           <div className="flex items-center gap-2.5">
             <span
               className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider"
-              style={{ backgroundColor: 'rgba(245, 176, 65, 0.16)', color: '#F5B041' }}
+              style={{ background: "var(--color-gold-dim)", color: "var(--color-gold)" }}
             >
               Case Workspace
             </span>
-            <span className="text-xs font-mono text-slate-400">#{caseId.slice(0, 12)}</span>
+            <span className="text-xs font-mono text-muted-foreground">#{caseId.slice(0, 12)}</span>
           </div>
-          <h1 className="text-2xl font-bold text-slate-100 mt-1">{caseTitle}</h1>
+          <h1 className="text-2xl font-bold text-foreground mt-1">{caseTitle}</h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to={`/cases/${caseId}/evidence`}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition hover:opacity-90"
-            style={{ backgroundColor: '#F5B041', color: '#0F172A' }}
+            style={{ background: "var(--color-gold)", color: "var(--color-primary-foreground)" }}
           >
             <Upload size={13} />
             Upload Evidence
           </Link>
           <Link
             to={`/cases/${caseId}/summary`}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-900 text-slate-200 hover:border-[#F5B041]"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border text-foreground hover:border-gold transition-colors" style={{ background: "var(--color-surface)", borderColor: "var(--color-border)" }}
           >
             <FileText size={13} />
             Summary
@@ -210,7 +210,7 @@ export function CaseDashboard() {
           <button
             type="button"
             onClick={() => void loadDashboardData()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-900 text-slate-300 hover:text-white cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border text-muted-foreground hover:text-foreground cursor-pointer transition-colors" style={{ background: "var(--color-surface)", borderColor: "var(--color-border)" }}
           >
             <RefreshCw size={13} />
             Refresh
@@ -226,7 +226,7 @@ export function CaseDashboard() {
         </div>
 
         {/* BOTTOM SECTION: 70% Left (Knowledge Graph) | 30% Right (Agent Status + Active Learning) */}
-        <div className="grid grid-cols-1 lg:grid-cols-[70%_30%] gap-5 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.8fr)_minmax(280px,1fr)] gap-5 items-start">
           {/* Bottom Left (70%) */}
           <div className="min-w-0">
             <CaseKnowledgeGraph
