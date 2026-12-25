@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Plus,
   FolderOpen,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCases } from '../context/CaseContext';
@@ -57,6 +58,7 @@ export function EvidenceUpload() {
   const crossAlertCount: number | null = null;
 
   const [searchQuery, setSearchQuery] = useState('');
+  const evidenceSearchRef = useRef<HTMLInputElement>(null);
   const [typeFilter, setTypeFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [isDragging, setIsDragging] = useState(false);
@@ -249,14 +251,20 @@ export function EvidenceUpload() {
   };
   const statusPill = (status: EvidenceRow['status']) => {
     switch (status) {
-      case 'Pending':    return { bg: 'rgba(245,158,11,0.14)',  color: '#f59e0b' };
-      case 'Processing': return { bg: 'rgba(59,130,246,0.14)',  color: '#3b82f6' };
-      case 'Analyzed':   return { bg: 'rgba(34,197,94,0.14)',   color: '#22c55e' };
-      case 'Failed':       return { bg: 'rgba(239,68,68,0.14)', color: '#ef4444' };
-      case 'Unsupported':  return { bg: 'rgba(107,114,128,0.16)', color: 'var(--color-muted-foreground)' };
-      case 'Corrupt':      return { bg: 'rgba(239,68,68,0.14)', color: '#ef4444' };
-      case 'Type mismatch':return { bg: 'rgba(245,158,11,0.14)', color: '#f59e0b' };
-      case 'Unknown':      return { bg: 'rgba(107,114,128,0.16)', color: 'var(--color-muted-foreground)' };
+      case 'Pending':
+      case 'Type mismatch':
+        return { bg: 'var(--color-surface-2)', color: 'var(--color-warning)' };
+      case 'Processing':
+        return { bg: 'var(--color-surface-2)', color: 'var(--color-info)' };
+      case 'Analyzed':
+        return { bg: 'var(--color-surface-2)', color: 'var(--color-success)' };
+      case 'Failed':
+      case 'Corrupt':
+        return { bg: 'var(--color-surface-2)', color: 'var(--color-danger)' };
+      case 'Unsupported':
+      case 'Unknown':
+      default:
+        return { bg: 'var(--color-surface-2)', color: 'var(--color-muted-foreground)' };
     }
   };
 
@@ -290,7 +298,7 @@ export function EvidenceUpload() {
             Evidence Workspace
           </h1>
           <p className="text-xs mt-1" style={{ color: 'var(--color-muted-foreground)' }}>
-Evidence is uploaded to the local VERITECH backend, validated by content, and queued for server-side analysis when a compatible parser is available.
+Add files to this case. VERITECH checks file content and records integrity details before supported analysis begins.
             {currentCase && (
               <span className="ml-2 font-mono">
                 · {currentCase.case_number || currentCase.id.slice(0, 8)} ({currentCase.case_name})
@@ -305,7 +313,7 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
               className="px-3.5 py-2 rounded-lg text-xs font-medium cursor-pointer"
               style={{ background: 'var(--color-gold)', color: 'var(--color-primary-foreground)' }}
             >
-              View Summary
+              Evidence summary
             </Link>
           )}
           {cases.length > 1 && (
@@ -349,22 +357,23 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
-            onClick={() => fileInputRef.current?.click()}
-            className="rounded-xl border-2 border-dashed p-10 text-center cursor-pointer transition-all"
+            role="region"
+            aria-label="Evidence file drop area"
+            className="rounded-lg border-2 border-dashed p-8 text-center transition-colors"
             style={{
-              borderColor: isDragging ? 'var(--color-gold)' : 'rgba(232,184,75,0.4)',
-              background: isDragging ? 'rgba(232,184,75,0.05)' : 'transparent',
+              borderColor: isDragging ? 'var(--color-gold)' : 'var(--color-border)',
+              background: isDragging ? 'var(--color-gold-dim)' : 'transparent',
             }}
           >
             <div className="mx-auto w-11 h-11 rounded-lg flex items-center justify-center mb-4"
-              style={{ background: 'rgba(232,184,75,0.1)', color: 'var(--color-gold)' }}>
+              style={{ background: 'var(--color-gold-dim)', color: 'var(--color-gold)' }}>
               <Upload size={20} />
             </div>
             <h2 className="text-base font-semibold" style={{ color: 'var(--color-foreground)' }}>
-              {isDragging ? 'Drop files to ingest' : 'Drop evidence here for server-side analysis'}
+              {isDragging ? 'Drop files to add them to this case' : 'Drop evidence files here'}
             </h2>
             <p className="text-xs mt-1.5 mb-5" style={{ color: 'var(--color-muted-foreground)' }}>
-              The backend validates evidence, records integrity metadata and runs supported forensic parsers
+              Files are checked for format and integrity. Supported formats are queued for analysis.
             </p>
             <button
               type="button"
@@ -372,13 +381,13 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
               className="inline-flex items-center justify-center px-5 py-2 rounded-lg text-xs font-semibold cursor-pointer"
               style={{ background: 'var(--color-gold)', color: 'var(--color-primary-foreground)' }}
             >
-              Browse files
+              Choose files
             </button>
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); folderInputRef.current?.click(); }}
               className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg text-xs font-semibold cursor-pointer border"
-              style={{ borderColor: 'rgba(232,184,75,0.4)', color: 'var(--color-gold)' }}
+              style={{ borderColor: 'var(--color-border)', color: 'var(--color-foreground)' }}
             >
               <FolderOpen size={13} />
               Upload folder
@@ -403,13 +412,13 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
                   key={item.tempId}
                   className="flex items-center justify-between px-3.5 py-2.5 rounded-lg text-xs"
                   style={{
-                    background: item.state === 'error' ? 'rgba(239,68,68,0.08)' : 'var(--color-surface-2)',
-                    border: `1px solid ${item.state === 'error' ? 'rgba(239,68,68,0.25)' : 'var(--color-border)'}`,
+                    background: 'var(--color-surface-2)',
+                    border: `1px solid ${item.state === 'error' ? 'var(--color-danger)' : 'var(--color-border)'}`,
                   }}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     {item.state === 'error' ? (
-                      <AlertCircle size={14} className="flex-shrink-0" style={{ color: '#ef4444' }} />
+                      <AlertCircle size={14} className="flex-shrink-0" style={{ color: 'var(--color-danger)' }} />
                     ) : (
                       <Loader2 size={14} className="animate-spin flex-shrink-0" style={{ color: 'var(--color-gold)' }} />
                     )}
@@ -417,11 +426,11 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
                       <span className="font-medium">{item.name}</span>
                       <span className="ml-2" style={{ color: 'var(--color-muted-foreground)' }}>({formatFileSize(item.size)})</span>
                       {item.errorMessage && (
-                        <div className="text-[11px] mt-0.5" style={{ color: '#ef4444' }}>{item.errorMessage}</div>
+                        <div className="text-[11px] mt-0.5" style={{ color: 'var(--color-danger)' }}>{item.errorMessage}</div>
                       )}
                     </div>
                   </div>
-                  <span className="text-[11px] font-medium flex-shrink-0 ml-3" style={{ color: item.state === 'error' ? '#ef4444' : 'var(--color-gold)' }}>
+                  <span className="text-[11px] font-medium flex-shrink-0 ml-3" style={{ color: item.state === 'error' ? 'var(--color-danger)' : 'var(--color-gold)' }}>
                     {item.state === 'uploading' ? 'Uploading…' : item.state === 'queued' ? 'Queued' : 'Failed'}
                   </span>
                 </div>
@@ -433,22 +442,22 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
         {/* Integrity card */}
         <div className="rounded-xl p-6" style={cardStyle}>
           <div className="flex items-center gap-2 mb-1">
-            <ShieldCheck size={16} style={{ color: '#22c55e' }} />
+            <ShieldCheck size={16} style={{ color: 'var(--color-success)' }} />
             <h2 className="text-sm font-semibold" style={{ color: 'var(--color-foreground)' }}>
-              Integrity by design
+              Evidence handling
             </h2>
           </div>
           <p className="text-xs mb-5 pb-4 border-b" style={{ color: 'var(--color-muted-foreground)', borderColor: 'var(--color-border)' }}>
-            Original evidence is never modified.
+            Each upload receives integrity and format checks before analysis.
           </p>
           <div className="space-y-4">
             {[
-              { title: 'SHA-256 integrity', desc: 'Calculated and stored by the backend at ingestion' },
-              { title: 'Content validation', desc: 'Server checks file signatures and extension consistency' },
-              { title: 'Controlled processing', desc: 'Only identified formats with a registered parser are queued' },
+              { title: 'SHA-256 hash', desc: 'Recorded when evidence is received' },
+              { title: 'File identification', desc: 'Content signatures are checked against the file extension' },
+              { title: 'Supported analysis', desc: 'Only identified formats with an available parser are queued' },
             ].map((item) => (
               <div key={item.title} className="flex items-start gap-2.5">
-                <CheckCircle2 size={15} className="mt-0.5 flex-shrink-0" style={{ color: '#22c55e' }} />
+                <CheckCircle2 size={15} className="mt-0.5 flex-shrink-0" style={{ color: 'var(--color-success)' }} />
                 <div>
                   <div className="text-xs font-semibold" style={{ color: 'var(--color-foreground)' }}>
                     {item.title}
@@ -481,20 +490,32 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
             <div className="flex-1 relative">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--color-muted-foreground)' }} />
               <input
-                type="text"
+                ref={evidenceSearchRef}
+                type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by name or hash"
-                className="w-full pl-9 pr-3 py-2 rounded-lg text-xs outline-none"
+                placeholder="Search by filename or hash"
+                aria-label="Search evidence by filename or hash"
+                className="w-full rounded-md py-2 pl-9 pr-9 text-xs outline-none"
                 style={inputStyle}
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => { setSearchQuery(''); evidenceSearchRef.current?.focus(); }}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:bg-surface-3 hover:text-foreground"
+                  aria-label="Clear evidence search"
+                >
+                  <X size={13} />
+                </button>
+              )}
             </div>
-            <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="px-3 py-2 rounded-lg text-xs outline-none cursor-pointer" style={inputStyle}>
+            <select aria-label="Filter evidence by type" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="px-3 py-2 rounded-md text-xs outline-none cursor-pointer" style={inputStyle}>
               <option value="all">All types</option>
               {distinctTypes.map((t) => <option key={t} value={t}>{t}</option>)}
             </select>
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-3 py-2 rounded-lg text-xs outline-none cursor-pointer" style={inputStyle}>
-              <option value="all">Status</option>
+            <select aria-label="Filter evidence by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-3 py-2 rounded-md text-xs outline-none cursor-pointer" style={inputStyle}>
+              <option value="all">All statuses</option>
               <option value="Pending">Pending</option>
               <option value="Processing">Processing</option>
               <option value="Analyzed">Analyzed</option>
@@ -507,13 +528,13 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
           </div>
 
           {listError && (
-            <div className="mb-4 px-4 py-3 rounded-lg text-xs flex items-start gap-2" style={{ background: 'rgba(239,68,68,0.1)', color: '#ef4444', border: '1px solid rgba(239,68,68,0.25)' }}>
+            <div className="mb-4 flex items-start gap-2 rounded-md border px-4 py-3 text-xs" role="alert" style={{ background: 'var(--color-surface-2)', color: 'var(--color-danger)', borderColor: 'var(--color-danger)' }}>
               <AlertCircle size={15} className="mt-0.5 flex-shrink-0" /><span>{listError}</span>
             </div>
           )}
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[680px] text-left text-xs" aria-label="Evidence files in this case">
               <thead>
                 <tr className="border-b text-[10px] uppercase tracking-wider" style={{ color: 'var(--color-muted-foreground)', borderColor: 'var(--color-border)' }}>
                   <th className="py-2.5 pr-4 font-semibold">File / Evidence ID</th>
@@ -531,8 +552,8 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
                 ) : filteredEvidence.length === 0 ? (
                   <tr><td colSpan={5} className="py-10 text-center" style={{ color: 'var(--color-muted-foreground)' }}>
                     {evidenceList.length === 0
-                      ? 'No evidence uploaded yet. Drop files above to start.'
-                      : 'No evidence matches your filters.'}
+                      ? 'No evidence has been added to this case yet. Choose files above to begin.'
+                      : 'No evidence matches these filters. Clear a filter or change your search.'}
                   </td></tr>
                 ) : (
                   filteredEvidence.map((item) => {
@@ -612,7 +633,7 @@ Evidence is uploaded to the local VERITECH backend, validated by content, and qu
             </div>
           ) : (
             <div className="py-2 text-center">
-              <p className="text-sm font-semibold" style={{ color: '#ef4444' }}>
+              <p className="text-sm font-semibold" style={{ color: 'var(--color-danger)' }}>
                 {crossAlertCount} match{crossAlertCount > 1 ? 'es' : ''} found
               </p>
               <p className="text-xs mt-1" style={{ color: 'var(--color-muted-foreground)' }}>
