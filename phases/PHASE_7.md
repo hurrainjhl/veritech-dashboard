@@ -206,3 +206,12 @@ The default dashboard's legacy parsing/data-flow reconciliation remains open. No
 - Updated the dashboard introduction to explain that uploads go to the backend while this page separately creates a browser-local preview. The case workspace remains the location for persisted findings and per-case agent execution.
 - No evidence ingestion, parser, task dispatch or local preview processing behavior was intentionally changed.
 - Verification: source update committed; local TypeScript/Vite build and visual browser review remain pending.
+
+
+### Reports wording refinement — investigator-facing language
+
+- `a57871e`, `1e5e2a7` — Replaced implementation-oriented and overly generic interface wording with direct case-report language. Labels now refer to case database records, recorded entities, evidence dates, case summaries and report notes.
+- Empty states now say plainly when no summary, entities, timeline events or graph information are recorded.
+- PDF title and export confirmation use “Forensic Case Report” / “Case report PDF”. The report notes explain the limits of the available information in plain investigative language.
+- Case metadata, evidence values, entity records, counts and source filenames are not rewritten for presentation. The case name continues to come from the saved case record.
+- Local frontend build and browser/PDF review are still pending; no verification pass is claimed.
