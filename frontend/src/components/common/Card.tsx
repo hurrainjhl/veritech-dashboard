@@ -13,8 +13,7 @@ export function Card({ children, className, title, subtitle, style }: CardProps)
   return (
     <div
       className={cn(
-        'rounded-lg border border-border bg-card p-6 shadow-md transition-all',
-        'hover:shadow-lg hover:border-accent/20',
+        'rounded-lg border border-border bg-card p-6 shadow-sm',
         className
       )}
       style={style}
