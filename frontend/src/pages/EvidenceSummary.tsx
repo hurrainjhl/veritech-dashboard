@@ -269,7 +269,7 @@ export function EvidenceSummary() {
           )}
         </div>
         <button
-          onClick={fetchSummary}
+          onClick={() => void fetchSummary()}
           className="px-4 py-2 rounded-lg text-sm font-medium hover:opacity-80"
           style={{ background: 'var(--color-surface-2)', color: 'var(--color-foreground)' }}
         >
