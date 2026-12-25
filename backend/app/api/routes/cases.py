@@ -678,6 +678,43 @@ async def get_case_summary(
 
 
 
+@router.get("/{case_id}/reports")
+async def list_case_reports(
+    case_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """List report versions registered in the case audit history."""
+    await require_owned_case(db, case_id, current_user)
+    result = await db.execute(
+        select(AuditLog)
+        .where(
+            AuditLog.case_id == case_id,
+            AuditLog.action == "report_generated",
+        )
+        .order_by(AuditLog.timestamp.desc())
+    )
+    records = result.scalars().all()
+    return {
+        "case_id": case_id,
+        "reports": [
+            {
+                "report_id": item.details.get("report_id"),
+                "report_version": item.details.get("report_version"),
+                "report_type": item.details.get("report_type"),
+                "generated_at": item.details.get("generated_at") or item.timestamp,
+                "json_sha256": item.details.get("json_sha256"),
+                "pdf_sha256": item.details.get("pdf_sha256"),
+                "evidence_count": item.details.get("evidence_count", 0),
+                "pdf_url": f"/api/cases/{case_id}/reports/{item.details.get('report_id')}/pdf",
+                "json_url": f"/api/cases/{case_id}/reports/{item.details.get('report_id')}/json",
+            }
+            for item in records
+            if isinstance(item.details, dict) and item.details.get("report_id")
+        ],
+    }
+
+
 @router.post("/{case_id}/reports")
 async def generate_case_report(
     case_id: str,
