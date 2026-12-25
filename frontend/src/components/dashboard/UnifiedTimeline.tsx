@@ -241,6 +241,7 @@ export function UnifiedTimeline({ events, loading = false }: UnifiedTimelineProp
                         ? 'shadow-md'
                         : 'hover:shadow-sm'
                     }`}
+                    style={{ background: "var(--color-surface-2)", borderColor: isSelected ? "var(--color-gold)" : "var(--color-border)" }}
                   >
                     <div className="flex items-center justify-between gap-1 mb-1">
                       <span
