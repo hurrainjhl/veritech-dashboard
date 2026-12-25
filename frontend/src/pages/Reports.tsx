@@ -117,10 +117,10 @@ function summaryText(summaries: SummaryRecord[]): string {
 
 function formatBytes(value: number): string {
   if (!Number.isFinite(value) || value < 0) return 'Not recorded';
-  if (value < 1024) return value + ' B';
-  if (value < 1024 * 1024) return (value / 1024).toFixed(1) + ' KB';
-  if (value < 1024 * 1024 * 1024) return (value / (1024 * 1024)).toFixed(1) + ' MB';
-  return (value / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+  if (value < 1000) return value + ' B';
+  if (value < 1000 * 1000) return (value / 1000).toFixed(1) + ' KB';
+  if (value < 1000 * 1000 * 1000) return (value / 1000000).toFixed(1) + ' MB';
+  return (value / 1000000000).toFixed(2) + ' GB';
 }
 
 function formatDate(value?: string | null): string {
@@ -307,7 +307,7 @@ export function Reports() {
       const receipt = await api.generateCaseReport(activeCase.id);
       setLatestReceipt(receipt);
       const pdfResponse = await api.downloadCaseReportFile(activeCase.id, receipt.report_id, 'pdf');
-      downloadBlob(await pdfResponse.blob(), 'VERITECH-' + activeCase.case_number + '-Report-v' + receipt.report_version + '.pdf');
+      downloadBlob(await pdfResponse.blob(), 'VERITECH-' + (activeCase.case_number || activeCase.id) + '-Report-v' + receipt.report_version + '.pdf');
       const warnings = receipt.integrity.mismatched + receipt.integrity.unavailable;
       notify(
         warnings > 0
@@ -330,7 +330,7 @@ export function Reports() {
       const response = await api.downloadCaseReportFile(activeCase.id, reportId, format);
       downloadBlob(
         await response.blob(),
-        'VERITECH-' + activeCase.case_number + '-Report-v' + version + (format === 'pdf' ? '.pdf' : '.json'),
+        'VERITECH-' + (activeCase.case_number || activeCase.id) + '-Report-v' + version + (format === 'pdf' ? '.pdf' : '.json'),
       );
     } catch (error: unknown) {
       notify(error instanceof Error ? 'Download failed: ' + error.message : 'Download failed.', 'error');
