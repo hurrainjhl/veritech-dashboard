@@ -137,3 +137,13 @@ The default dashboard's legacy parsing/data-flow reconciliation remains open. No
 - Entity loading now ignores late responses after the case/page changes, preventing stale requests from replacing the currently selected case's results.
 - This is a bounded consistency improvement. It does not yet reconcile the dashboard's local parsing flow, AI chat context, graph aggregation or persisted agent lifecycle.
 - Verification: source reviewed after commit; frontend build and browser/API integration checks remain pending. No test pass is claimed.
+
+
+### Backend-authoritative AI Analyst Chat
+
+- `ff33648` — The frontend case chat now calls the case-scoped `/api/cases/{case_id}/chat` endpoint and no longer sends browser-local entity/summary/timeline data as backend evidence context.
+- `b9c2ed0` — The case-scoped backend chat endpoint now builds context only from parsed evidence files associated with the owned PostgreSQL case. It no longer substitutes browser-supplied findings when persisted parsed files are missing or empty.
+- `7ca4c50` — Chat welcome and empty-cache messaging now distinguish the absence of browser-local analysis from the availability of backend-persisted case evidence.
+- Browser-local keyword answering remains available when the backend request itself is unavailable; it is labelled as offline/local and is not sent as authoritative backend evidence.
+- The separate `/api/chat` endpoint remains present for its existing browser-context workflow; the case workspace now uses the persisted case-scoped route.
+- Verification: source reviewed after commits. Backend route tests, frontend build and live chat checks remain pending; no successful runtime verification is claimed.
