@@ -107,3 +107,13 @@ No local frontend build or browser theme verification has been reported for thes
 - The upload page already describes backend-side validation and analysis; this pass did not alter its data flow or claim local-only parsing.
 
 Build and Dark/Light/Cyber browser checks remain pending for this batch.
+
+
+### Analytical workspace theme alignment
+
+- `8ee0aec` — Knowledge Graph canvas, evidence-source nodes, edge labels, edge emphasis and graph controls now follow the active VERITECH appearance mode. The React Flow color mode follows Light versus Dark/Cyber, while entity-category accents remain distinct.
+- `f2eab24` — Analytics chart gridlines, axis labels and tooltip surfaces now use shared theme tokens, improving readability in Light, Dark and Cyber modes.
+- Graph data, entity counts, edge semantics, selection/hover behavior, risk values and analytics calculations were not intentionally changed.
+- Relationship caveat remains visible: graph edges represent evidence grouping and are not, by themselves, proof of a verified real-world relationship.
+
+Build and browser verification for this batch are pending.
