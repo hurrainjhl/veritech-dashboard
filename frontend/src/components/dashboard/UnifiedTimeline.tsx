@@ -119,23 +119,23 @@ export function UnifiedTimeline({ events, loading = false }: UnifiedTimelineProp
   };
 
   const containerClass = isFullscreen
-    ? 'fixed inset-0 z-50 flex flex-col bg-[#0F172A] p-6'
-    : 'relative rounded-xl border border-slate-800 bg-[#0F172A]/95 shadow-lg overflow-hidden';
+    ? 'fixed inset-0 z-50 flex flex-col p-6'
+    : 'relative rounded-xl border shadow-sm overflow-hidden';
 
   return (
-    <section className={containerClass}>
+    <section className={containerClass} style={{ background: "var(--color-surface)", borderColor: "var(--color-border)", color: "var(--color-foreground)" }}>
       {/* Widget Header */}
-      <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-800 bg-slate-900/70">
+      <div className="flex items-center justify-between px-5 py-3.5 border-b" style={{ borderColor: "var(--color-border)", background: "var(--color-surface-2)" }}>
         <div className="flex items-center gap-3">
           <div
             className="w-2.5 h-2.5 rounded-full"
             style={{ backgroundColor: '#F5B041', boxShadow: '0 0 8px #F5B041' }}
           />
           <div>
-            <h2 className="text-sm font-semibold text-slate-100 tracking-tight">
+            <h2 className="text-sm font-semibold text-foreground tracking-tight">
               Unified Timeline
             </h2>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-muted-foreground">
               Chronological forensic reconstruction · {events.length} event{events.length !== 1 ? 's' : ''}
             </p>
           </div>
@@ -145,7 +145,7 @@ export function UnifiedTimeline({ events, loading = false }: UnifiedTimelineProp
           <button
             type="button"
             onClick={() => scrollByAmount(-280)}
-            className="p-1.5 rounded-lg border border-slate-700 bg-slate-800/80 text-slate-300 hover:text-white hover:border-slate-600 transition cursor-pointer"
+            className="p-1.5 rounded-lg border text-muted-foreground hover:text-foreground transition cursor-pointer" style={{ background: "var(--color-surface)", borderColor: "var(--color-border)" }}
             aria-label="Scroll timeline left"
           >
             <ChevronLeft size={14} />
@@ -161,8 +161,8 @@ export function UnifiedTimeline({ events, loading = false }: UnifiedTimelineProp
           <button
             type="button"
             onClick={() => setIsFullscreen((v) => !v)}
-            className="p-1.5 rounded-lg border border-slate-700 bg-slate-800/80 hover:border-[#F5B041] transition cursor-pointer"
-            style={{ color: '#F5B041' }}
+            className="p-1.5 rounded-lg border transition cursor-pointer hover:border-gold" style={{ background: "var(--color-surface)", borderColor: "var(--color-border)" }}
+            style={{ color: "var(--color-gold)" }}
             title={isFullscreen ? 'Exit Full Screen' : 'Full Screen'}
             aria-label={isFullscreen ? 'Exit Full Screen' : 'Full Screen'}
           >
@@ -177,7 +177,7 @@ export function UnifiedTimeline({ events, loading = false }: UnifiedTimelineProp
         className={`overflow-x-auto px-6 py-5 ${isFullscreen ? 'flex-1 flex items-center' : ''}`}
       >
         {loading ? (
-          <div className="py-10 text-center text-xs text-slate-400 w-full">
+          <div className="py-10 text-center text-xs text-muted-foreground w-full">
             Reconstructing forensic timeline...
           </div>
         ) : events.length === 0 ? (
@@ -194,8 +194,7 @@ export function UnifiedTimeline({ events, loading = false }: UnifiedTimelineProp
               className="absolute left-0 right-0 h-0.5"
               style={{
                 top: '48px',
-                background:
-                  'linear-gradient(90deg, rgba(245,176,65,0.2), #F5B041 15%, #F5B041 85%, rgba(245,176,65,0.2))',
+                background: "linear-gradient(90deg, transparent, var(--color-gold) 15%, var(--color-gold) 85%, transparent)",
               }}
             />
 
@@ -225,7 +224,7 @@ export function UnifiedTimeline({ events, loading = false }: UnifiedTimelineProp
 
                   {/* Colored dot on the horizontal line */}
                   <div
-                    className="relative z-10 w-3.5 h-3.5 rounded-full border-2 border-[#0F172A] transition-transform group-hover:scale-125"
+                    className="relative z-10 w-3.5 h-3.5 rounded-full border-2 transition-transform group-hover:scale-125" style={{ borderColor: "var(--color-surface)" }}
                     style={{
                       backgroundColor: meta.dotColor,
                       boxShadow: `0 0 10px ${meta.dotColor}`,
@@ -239,8 +238,8 @@ export function UnifiedTimeline({ events, loading = false }: UnifiedTimelineProp
                   <div
                     className={`w-full rounded-lg border p-3 transition-all ${
                       isSelected
-                        ? 'border-[#F5B041] bg-slate-800/95 shadow-lg'
-                        : 'border-slate-800 bg-slate-900/90 hover:border-slate-600'
+                        ? 'shadow-md'
+                        : 'hover:shadow-sm'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1 mb-1">
@@ -250,17 +249,17 @@ export function UnifiedTimeline({ events, loading = false }: UnifiedTimelineProp
                       >
                         {meta.label}
                       </span>
-                      <span className="text-[10px] text-slate-400 font-mono flex items-center gap-1 flex-shrink-0">
+                      <span className="text-[10px] text-muted-foreground font-mono flex items-center gap-1 flex-shrink-0">
                         <Clock size={9} />
                         {formatTimestamp(ev.timestamp)}
                       </span>
                     </div>
 
-                    <h3 className="text-xs font-semibold text-slate-100 truncate" title={cardTitle}>
+                    <h3 className="text-xs font-semibold text-foreground truncate" title={cardTitle}>
                       {cardTitle}
                     </h3>
 
-                    <p className="text-[11px] text-slate-400 mt-1 line-clamp-2 leading-relaxed">
+                    <p className="text-[11px] text-muted-foreground mt-1 line-clamp-2 leading-relaxed">
                       {ev.description}
                     </p>
                   </div>
