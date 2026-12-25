@@ -10,6 +10,23 @@ import { CaseKnowledgeGraph, mapEntityToNodeType } from '../components/dashboard
 import { CaseAgentStatus } from '../components/dashboard/CaseAgentStatus';
 import { ActiveLearningFeedback } from '../components/dashboard/ActiveLearningFeedback';
 
+function formatSourceLabel(source: string): string {
+  switch (source) {
+    case 'backend-persisted':
+      return 'Saved case records';
+    case 'case-persisted':
+      return 'Saved agent records';
+    case 'browser-local fallback':
+      return 'Browser preview (not saved)';
+    case 'unavailable':
+      return 'Unavailable';
+    case 'loading':
+      return 'Loading';
+    default:
+      return 'Source not confirmed';
+  }
+}
+
 export function CaseDashboard() {
   const { id: routeCaseId } = useParams<{ id: string }>();
   const { activeCase, setActiveCaseId } = useCases();
@@ -71,11 +88,11 @@ export function CaseDashboard() {
           description: event.description,
         })));
         setDataSources((previous) => ({ ...previous, timeline: 'browser-local fallback' }));
-        warnings.push('Timeline API unavailable. Showing browser-local events that are not confirmed as persisted.');
+        warnings.push('Saved timeline data could not be loaded. Showing browser preview events that are not confirmed as saved.');
       } else {
         setTimelineEvents([]);
         setDataSources((previous) => ({ ...previous, timeline: 'unavailable' }));
-        warnings.push('Timeline API unavailable and no browser-local events are available.');
+        warnings.push('Timeline data could not be loaded, and no browser preview is available.');
       }
 
       // Prefer persisted Neo4j graph records. If the graph is empty, use persisted
@@ -172,12 +189,12 @@ export function CaseDashboard() {
           animated: link.label === 'contains',
         })));
         setDataSources((previous) => ({ ...previous, graph: 'browser-local fallback' }));
-        warnings.push('Graph APIs unavailable. Showing browser-local graph data that is not confirmed as persisted.');
+        warnings.push('Saved graph data could not be loaded. Showing a browser preview that is not confirmed as saved.');
       } else {
         setGraphNodes([]);
         setGraphEdges([]);
         setDataSources((previous) => ({ ...previous, graph: 'unavailable' }));
-        warnings.push('Graph APIs unavailable and no browser-local graph is available.');
+        warnings.push('Graph data could not be loaded, and no browser preview is available.');
       }
 
       // Case-scoped status is authoritative. Global health is used only to enrich
@@ -216,7 +233,7 @@ export function CaseDashboard() {
         setAgentStatuses({});
         setAgentDetails([]);
         setDataSources((previous) => ({ ...previous, agents: 'unavailable' }));
-        warnings.push('Case-specific agent execution status could not be loaded; global model health is not a substitute for case execution.');
+        warnings.push('Agent execution details for this case could not be loaded. Model availability does not confirm that an agent ran for this case.');
       }
 
       setDataWarnings(warnings);
@@ -236,7 +253,7 @@ export function CaseDashboard() {
   }, [activeCase, caseId]);
 
   return (
-    <div className="min-h-full p-2 sm:p-4 space-y-5 animate-fadein" style={{ background: "var(--color-background)", color: "var(--color-foreground)" }}>
+    <div className="min-h-full space-y-5" style={{ background: "var(--color-background)", color: "var(--color-foreground)" }}>
       {/* Top Case Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b" style={{ borderColor: "var(--color-border)" }}>
         <div>
@@ -259,14 +276,14 @@ export function CaseDashboard() {
             style={{ background: "var(--color-gold)", color: "var(--color-primary-foreground)" }}
           >
             <Upload size={13} />
-            Upload Evidence
+            Upload evidence
           </Link>
           <Link
             to={`/cases/${caseId}/summary`}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border text-foreground hover:border-gold transition-colors" style={{ background: "var(--color-surface)", borderColor: "var(--color-border)" }}
           >
             <FileText size={13} />
-            Summary
+            Evidence summary
           </Link>
           <Link
             to={`/cases/${caseId}/entities`}
@@ -278,9 +295,10 @@ export function CaseDashboard() {
           <button
             type="button"
             onClick={() => void loadDashboardData()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border text-muted-foreground hover:text-foreground cursor-pointer transition-colors" style={{ background: "var(--color-surface)", borderColor: "var(--color-border)" }}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60" style={{ background: "var(--color-surface)", borderColor: "var(--color-border)" }}
           >
-            <RefreshCw size={13} />
+            <RefreshCw size={13} className={loading ? 'animate-spin' : undefined} />
             Refresh
           </button>
         </div>
@@ -293,9 +311,9 @@ export function CaseDashboard() {
       )}
 
       <div className="flex flex-wrap gap-2 text-[10px] text-muted-foreground" aria-label="Workspace data sources">
-        <span className="rounded-full border px-2 py-1" style={{ borderColor: "var(--color-border)" }}>Timeline: {dataSources.timeline}</span>
-        <span className="rounded-full border px-2 py-1" style={{ borderColor: "var(--color-border)" }}>Graph: {dataSources.graph}</span>
-        <span className="rounded-full border px-2 py-1" style={{ borderColor: "var(--color-border)" }}>Agents: {dataSources.agents}</span>
+        <span className="rounded-full border px-2 py-1" style={{ borderColor: "var(--color-border)" }}>Timeline: {formatSourceLabel(dataSources.timeline)}</span>
+        <span className="rounded-full border px-2 py-1" style={{ borderColor: "var(--color-border)" }}>Graph: {formatSourceLabel(dataSources.graph)}</span>
+        <span className="rounded-full border px-2 py-1" style={{ borderColor: "var(--color-border)" }}>Agents: {formatSourceLabel(dataSources.agents)}</span>
       </div>
 
       {/* Main CSS Grid Layout: Top Full-Width Timeline + Bottom 70% / 30% Split */}
