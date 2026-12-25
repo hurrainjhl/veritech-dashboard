@@ -878,9 +878,6 @@ async def generate_case_report(
 
     if not evidence_files:
         limitations.append("No evidence records are attached to this case.")
-    if not any(item.get("parser_supported") for item in []):
-        # Parser support is represented by validation and format fields in the inventory.
-        pass
     if not any(item["validation_status"] == "identified" for item in evidence_inventory):
         limitations.append("No evidence item currently has an identified validation status.")
     if not any(item.get("tool_version") for item in evidence_inventory):
