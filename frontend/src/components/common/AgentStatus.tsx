@@ -44,13 +44,12 @@ function StatusBadge({ state }: { state: AgentState }) {
 
 interface AgentStatusProps {
   status: Phase
-  agentStatuses?: Record<string, AgentState>
 }
 
-export default function AgentStatus({ status, agentStatuses = {} }: AgentStatusProps) {
-  // The legacy dashboard runs a browser-local preview, not the eight backend agents.
-  // Never infer per-agent execution from the local preview lifecycle.
-  const agentStates = AGENTS.map(({ name }) => agentStatuses[name] ?? 'idle')
+export default function AgentStatus({ status }: AgentStatusProps) {
+  // This dashboard runs a browser-local preview, not the eight backend agents.
+  // Their per-case execution state is shown in the authoritative Case Workspace.
+  const agentStates = AGENTS.map(() => 'idle' as AgentState)
   const completedCount = agentStates.filter((s) => s === 'completed').length
   const processingCount = agentStates.filter((s) => s === 'processing').length
   const failedCount = agentStates.filter((s) => s === 'failed').length
