@@ -289,10 +289,41 @@ class FileDetector:
         printable = sum(ch.isprintable() or ch in "\r\n\t\f" for ch in decoded) / max(1, len(decoded))
         if printable < 0.85:
             return None
-        normalized = decoded.lstrip().lower()
-        if any(line.lower().startswith(("from:", "to:", "subject:", "date:")) for line in decoded.splitlines()[:20]):
+        if self._looks_like_email(decoded):
             return "message/rfc822", "eml", "email"
         return "text/plain", "text", "text"
+
+    @staticmethod
+    def _looks_like_email(decoded: str) -> bool:
+        """Require a plausible RFC 5322 header block, not isolated words like Date:."""
+        lines = decoded.splitlines()
+        if not lines:
+            return False
+
+        # RFC-style headers must begin at the start of the document and terminate
+        # with a blank line before the message body. A date field in ordinary
+        # notes, logs or reports is not sufficient evidence of an email.
+        header_lines = []
+        found_separator = False
+        for line in lines[:50]:
+            if not line.strip():
+                found_separator = True
+                break
+            if line.startswith((" ", "\\t")) and header_lines:
+                continue  # folded continuation of the preceding header
+            if ":" not in line:
+                return False
+            name, value = line.split(":", 1)
+            if not name or not name.replace("-", "").isalnum() or not value.strip():
+                return False
+            header_lines.append(name.strip().lower())
+
+        if not found_separator:
+            return False
+
+        unique_headers = set(header_lines)
+        anchor_headers = {"from", "sender", "subject", "return-path", "received"}
+        return len(unique_headers) >= 2 and bool(unique_headers & anchor_headers)
 
     def _extension_matches(self, extension: str, mime: str, fmt: str, category: str) -> bool:
         if not extension:
