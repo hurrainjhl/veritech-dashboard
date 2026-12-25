@@ -258,3 +258,17 @@ The following UI refinements are committed on the feature branch. They preserve 
 - `f76247c`, `45f017e` — Standardized the header and evidence search clear controls so each search field has one explicit clear action rather than competing native and custom clear buttons.
 - No case data, evidence, API routes, agent execution state or forensic findings were changed.
 - Verification remains pending: local TypeScript/Vite build, browser review, keyboard/focus checks, responsive layout and Dark/Light/Cyber theme checks. No runtime pass is claimed.
+
+
+### Evidence analysis dashboard refinement
+
+- `cc11f47` — Reworked the Evidence Analysis landing screen into a quieter, denser analyst workspace: removed the decorative glow/gradient and hover-lift metric cards, tightened the header and controls, and applied the existing theme tokens to graph nodes, edges, file states, severity indicators and entity labels.
+- The graph now follows the selected Light/Dark/Cyber theme instead of being permanently rendered in dark mode. Its node and edge colors use the shared theme variables.
+- The folder-group table control is now a real keyboard-operable button with `aria-expanded`, rather than a clickable table row.
+- The file drop area is now a labelled drag-and-drop region; browse and folder selection remain explicit buttons.
+- Preview-only outputs are now labelled as such: preview knowledge graph, preview timeline, local preview summary/risk, preview matches and preview entities. This prevents browser-local preview output from being mistaken for persisted forensic findings.
+- `c45aaf5` — Replaced the misleading eight-agent idle list on this browser-preview page with a direct explanation and link to the case workspace, where backend per-case agent execution is shown.
+- `772bcc5` — Aligned remaining preview match, timeline severity and confidence indicators with semantic theme tokens.
+- No parser, upload API, agent execution, case record, backend finding or forensic correlation logic was changed intentionally.
+
+**Verification status:** Source changes are committed. The user's local frontend build and browser verification have not yet been run. Check React Flow in all three themes, folder expansion with keyboard, drag/drop and file/folder browsing, preview processing, and that the Case Workspace link opens the selected case. No build/test success is claimed.
