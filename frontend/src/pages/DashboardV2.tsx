@@ -291,7 +291,6 @@ export function DashboardV2() {
     saveResult,
     getResult,
     getWorkspace,
-    getAgentStatuses,
     setFiles,
     setPhase,
     addFiles,
@@ -305,7 +304,6 @@ export function DashboardV2() {
   const workspace = getWorkspace(caseId)
   const files     = workspace.files
   const phase     = workspace.phase
-  const agentStatuses = getAgentStatuses(caseId)
 
   const [result, setResult]           = useState<ParsedResult | null>(getResult(caseId))
   const [isDragging, setIsDragging]   = useState(false)
@@ -965,7 +963,7 @@ export function DashboardV2() {
 
         {/* Right column */}
         <div className="space-y-5">
-          <AgentStatus status={phase} agentStatuses={agentStatuses} />
+          <AgentStatus status={phase} />
 
           {/* Case Summary */}
           {result && (
