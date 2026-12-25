@@ -89,6 +89,7 @@ Additional bounded app-shell improvements are committed:
 
 - `5c66142` — Sidebar surfaces, borders, case selector, labels and navigation colors now use shared theme tokens rather than light/dark-only hard-coded colors.
 - `3dfe739` — Preserved the theme-aware brand-logo treatment and completed the sidebar appearance-toggle token cleanup.
+- `87ce179` — Replaced the final hard-coded muted sidebar text color with the shared muted-foreground token.
 - `d1381a3` — Header surface, case breadcrumb, search field, shortcut hint, theme toggle and profile metadata now use shared theme tokens.
 - Sidebar navigation landmarks now have descriptive accessible labels, and active destinations expose `aria-current="page"`.
 - Existing navigation destinations, case selection behavior, appearance modes, case actions, search behavior and sign-out behavior were retained.
