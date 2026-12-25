@@ -233,3 +233,20 @@ The default dashboard's legacy parsing/data-flow reconciliation remains open. No
 - This is a design/behavior baseline only. It does not claim that the full UI redesign is implemented or verified. Existing logo, theme values, routes, backend behavior and forensic capabilities remain protected constraints.
 - Next implementation work should use these documents to refine the shared shell and then migrate high-use analyst workflows (case overview and evidence workspace) in bounded changes. Keep existing feature paths available.
 - Verification status: documentation committed remotely. No local build, browser, keyboard, responsive or theme verification is claimed by this documentation change.
+
+
+### Shared shell, case management and evidence workspace — first implementation pass
+
+The following UI refinements are committed on the feature branch. They preserve the existing VERITECH logo asset, theme palette, routes, API calls and evidence lifecycle behavior:
+
+- `461b92f` — Simplified the top header around the current case and primary workspace action. Removed the inactive notifications control, duplicate theme switcher, hard-coded analyst role and non-functional keyboard shortcut hint. Header entity search is now explicitly labelled as browser-preview-only and has a clear action; it is not presented as a search of saved case records.
+- `45ba85e` — Added a keyboard-accessible skip-to-content link and focus target. Workspace loading/error notices now use theme-aware semantic tokens and shorter analyst-facing wording.
+- `19f2d70`, `a5a8e4c`, `a84cec8` — Simplified Case Management: the create form is collapsed by default and opens from the explicit Create case action (or the existing `?new=1` route). Case list labels now describe saved case records rather than browser-local records. Table columns remain available with horizontal overflow on narrow screens; status styling distinguishes open, in-progress and closed states. Case text and controls use shared theme tokens.
+- `743667b` — Refined Evidence Workspace language, status colors, filter labels and search clearing. The drop area is now a labelled drop region rather than a clickable non-semantic container; file selection remains available through explicit Choose files and Upload folder buttons. The evidence table retains horizontal scrolling at narrow widths.
+- `4bc184d`, `8fc98c8`, `119f62c`, `9a1856a` — Simplified sidebar and brand wording, made theme selection state programmatically available, and retained the existing VERITECH logo while describing the product as a Digital Forensics Workspace.
+- `9c9c829` — Removed hover elevation/border changes from the shared non-interactive Card surface to avoid implying that display-only panels are clickable.
+- `7358c53` — Added standards-based theme-aware scrollbar styling while retaining browser-specific fallbacks.
+
+**Scope boundary:** This is the first bounded implementation pass, not a completed redesign. No backend, parser, evidence upload API, task orchestration or forensic finding logic was intentionally changed. Existing functionality and routes were retained.
+
+**Verification status:** GitHub source updates are committed. The user's Windows checkout has not been built or visually inspected in this turn. TypeScript/Vite build, browser interaction, mobile navigation, evidence upload regression, and Dark/Light/Cyber theme checks remain pending. No successful test/build is claimed.
