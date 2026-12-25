@@ -322,7 +322,7 @@ export function Chat() {
         </div>
 
         {/* Suggestions (only shown before first user message and when evidence is loaded) */}
-        {hasEvidence && messages.filter((m) => m.role === 'user').length === 0 && (
+        {messages.filter((m) => m.role === 'user').length === 0 && (
           <div
             className="flex-shrink-0 px-5 pb-4 border-t pt-3"
             style={{ borderColor: 'var(--color-border)' }}
@@ -362,7 +362,7 @@ export function Chat() {
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={hasEvidence ? 'Ask about IPs, emails, risk level, timeline…' : 'Process evidence first to enable Q&A…'}
+              placeholder="Ask about entities, evidence, timeline, locations, financial activity…"
               disabled={loading}
               className="flex-1 px-4 py-2.5 rounded-xl text-sm outline-none transition-all disabled:opacity-50"
               style={{
