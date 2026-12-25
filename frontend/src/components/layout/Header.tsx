@@ -191,7 +191,7 @@ export function Header() {
         />
         <input
           ref={searchInputRef}
-          type="search"
+          type="text"
           value={searchQuery}
           disabled={!activeCase}
           onChange={(event) => setSearchQuery(event.target.value)}
