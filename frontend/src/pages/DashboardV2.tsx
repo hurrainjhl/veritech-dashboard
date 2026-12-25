@@ -4,6 +4,7 @@ import { Card } from '../components/common/Card'
 import AgentStatus from '../components/common/AgentStatus'
 import { useForensics, type FileItem } from '../context/ForensicsContext'
 import { useCases } from '../context/CaseContext'
+import { useTheme } from '../context/ThemeContext'
 import { useToast } from '../context/ToastContext'
 import { uploadAndRegisterEvidence } from '../lib/db'
 import {
@@ -54,16 +55,16 @@ import '@xyflow/react/dist/style.css'
 // ─── Node colour map ──────────────────────────────────────────────────────────
 
 const GROUP_COLORS: Record<string, { bg: string; border: string; text: string }> = {
-  case:     { bg: '#1a1a2e', border: '#e8b84b', text: '#e8b84b' },
-  email:    { bg: '#1a2744', border: '#3b82f6', text: '#93c5fd' },
-  ip:       { bg: '#2a1a1a', border: '#ef4444', text: '#fca5a5' },
-  phone:    { bg: '#1a2a1a', border: '#22c55e', text: '#86efac' },
-  wallet:   { bg: '#2a1f0a', border: '#f59e0b', text: '#fcd34d' },
-  person:   { bg: '#1f1a2a', border: '#a855f7', text: '#d8b4fe' },
-  url:      { bg: '#0a1a2a', border: '#06b6d4', text: '#67e8f9' },
-  hash:     { bg: '#1a1a1a', border: '#6b7280', text: '#d1d5db' },
-  datetime: { bg: '#1a1a2a', border: '#8b5cf6', text: '#c4b5fd' },
-  unknown:  { bg: '#141414', border: '#374151', text: '#9ca3af' },
+  case: { bg: 'var(--color-gold-dim)', border: 'var(--color-gold)', text: 'var(--color-foreground)' },
+  email: { bg: 'var(--color-surface-2)', border: 'var(--color-info)', text: 'var(--color-foreground)' },
+  ip: { bg: 'var(--color-surface-2)', border: 'var(--color-danger)', text: 'var(--color-foreground)' },
+  phone: { bg: 'var(--color-surface-2)', border: 'var(--color-success)', text: 'var(--color-foreground)' },
+  wallet: { bg: 'var(--color-surface-2)', border: 'var(--color-warning)', text: 'var(--color-foreground)' },
+  person: { bg: 'var(--color-surface-2)', border: 'var(--color-gold)', text: 'var(--color-foreground)' },
+  url: { bg: 'var(--color-surface-2)', border: 'var(--color-info)', text: 'var(--color-foreground)' },
+  hash: { bg: 'var(--color-surface-2)', border: 'var(--color-muted-foreground)', text: 'var(--color-foreground)' },
+  datetime: { bg: 'var(--color-surface-2)', border: 'var(--color-info)', text: 'var(--color-foreground)' },
+  unknown: { bg: 'var(--color-surface-2)', border: 'var(--color-border)', text: 'var(--color-muted-foreground)' },
 }
 
 function nodeStyleFromGroup(group: string, isHub: boolean) {
@@ -78,7 +79,7 @@ function nodeStyleFromGroup(group: string, isHub: boolean) {
     padding: isHub ? '8px 12px' : '6px',
     minWidth: isHub ? '110px' : '80px',
     textAlign: 'center' as const,
-    boxShadow: `0 0 8px ${c.border}40`,
+    boxShadow: 'none',
   }
 }
 
@@ -109,9 +110,9 @@ function buildFlowEdges(result: ParsedResult): Edge[] {
     label: l.label,
     type: 'smoothstep',
     animated: l.label === 'contains',
-    style: { stroke: '#374151', strokeWidth: 1 },
-    labelStyle: { fill: '#6b7280', fontSize: 9 },
-    markerEnd: { type: MarkerType.ArrowClosed, color: '#374151' },
+    style: { stroke: 'var(--color-muted-foreground)', strokeWidth: 1 },
+    labelStyle: { fill: 'var(--color-muted-foreground)', fontSize: 9 },
+    markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--color-muted-foreground)' },
   }))
 }
 
@@ -119,65 +120,35 @@ function buildFlowEdges(result: ParsedResult): Edge[] {
 
 function FileStatus({ status }: { status: FileItem['status'] }) {
   const styles: Record<string, React.CSSProperties> = {
-    Queued:     { border: '1px solid #374151', color: '#9ca3af' },
-    Processing: { border: '1px solid rgba(232,184,75,0.4)', background: 'rgba(232,184,75,0.08)', color: '#e8b84b' },
-    Processed:  { border: '1px solid rgba(34,197,94,0.4)',  background: 'rgba(34,197,94,0.08)',  color: '#22c55e' },
-    Failed:     { border: '1px solid rgba(239,68,68,0.4)',  background: 'rgba(239,68,68,0.08)',  color: '#ef4444' },
-    Skipped:    { border: '1px solid rgba(107,114,128,0.3)',background: 'rgba(107,114,128,0.06)',color: '#6b7280' },
+    Queued: { border: '1px solid var(--color-border)', color: 'var(--color-muted-foreground)' },
+    Processing: { border: '1px solid var(--color-warning)', background: 'var(--color-surface-2)', color: 'var(--color-warning)' },
+    Processed: { border: '1px solid var(--color-success)', background: 'var(--color-surface-2)', color: 'var(--color-success)' },
+    Failed: { border: '1px solid var(--color-danger)', background: 'var(--color-surface-2)', color: 'var(--color-danger)' },
+    Skipped: { border: '1px solid var(--color-border)', background: 'var(--color-surface-2)', color: 'var(--color-muted-foreground)' },
   }
-  return (
-    <span className="rounded px-2 py-0.5 text-xs font-medium" style={styles[status] ?? styles.Queued}>
-      {status}
-    </span>
-  )
+  return <span className="inline-flex rounded px-2 py-0.5 text-xs font-medium" style={styles[status] ?? styles.Queued}>{status}</span>
 }
 
 function RiskBadge({ level }: { level: string }) {
-  const map: Record<string, React.CSSProperties> = {
-    Low:      { background: 'rgba(34,197,94,0.1)',  color: '#22c55e' },
-    Medium:   { background: 'rgba(245,158,11,0.1)', color: '#f59e0b' },
-    High:     { background: 'rgba(239,68,68,0.1)',  color: '#ef4444' },
-    Critical: { background: 'rgba(220,38,38,0.15)', color: '#dc2626' },
-  }
-  return (
-    <span
-      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider"
-      style={map[level] ?? map.Low}
-    >
-      <span className="w-1.5 h-1.5 rounded-full bg-current" />
-      {level} Risk
-    </span>
-  )
+  const normalized = level.toLowerCase()
+  const color = normalized === 'critical' || normalized === 'high' ? 'var(--color-danger)' : normalized === 'medium' ? 'var(--color-warning)' : 'var(--color-success)'
+  return <span className="inline-flex items-center gap-1.5 rounded border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide" style={{ borderColor: color, color }}><span className="h-1.5 w-1.5 rounded-full bg-current" />Preview risk · {level}</span>
 }
 
 function TlIcon({ type, severity }: { type: TimelineEvent['type']; severity: TimelineEvent['severity'] }) {
-  const c = severity === 'critical' ? '#ef4444' : severity === 'warning' ? '#f59e0b' : '#6b7280'
+  const color = severity === 'critical' ? 'var(--color-danger)' : severity === 'warning' ? 'var(--color-warning)' : 'var(--color-muted-foreground)'
   const map = {
-    upload:     <UploadCloud size={14} style={{ color: c }} />,
-    extraction: <FileText    size={14} style={{ color: c }} />,
-    alert:      <ShieldAlert size={14} style={{ color: '#ef4444' }} />,
-    analysis:   <Network     size={14} style={{ color: c }} />,
-    finding:    <Info        size={14} style={{ color: c }} />,
+    upload: <UploadCloud size={14} style={{ color }} />,
+    extraction: <FileText size={14} style={{ color }} />,
+    alert: <ShieldAlert size={14} style={{ color: 'var(--color-danger)' }} />,
+    analysis: <Network size={14} style={{ color }} />,
+    finding: <Info size={14} style={{ color }} />,
   }
   return map[type] ?? map.analysis
 }
 
 function EntityTypePill({ type }: { type: string }) {
-  const map: Record<string, React.CSSProperties> = {
-    'Email':          { background: 'rgba(59,130,246,0.12)',  color: '#93c5fd' },
-    'IP Address':     { background: 'rgba(239,68,68,0.12)',   color: '#fca5a5' },
-    'Phone Number':   { background: 'rgba(34,197,94,0.12)',   color: '#86efac' },
-    'Crypto Wallet':  { background: 'rgba(245,158,11,0.12)',  color: '#fcd34d' },
-    'Name':           { background: 'rgba(168,85,247,0.12)',  color: '#d8b4fe' },
-    'URL':            { background: 'rgba(6,182,212,0.12)',   color: '#67e8f9' },
-    'Hash (MD5/SHA)': { background: 'rgba(107,114,128,0.15)', color: '#d1d5db' },
-    'Date/Time':      { background: 'rgba(139,92,246,0.12)',  color: '#c4b5fd' },
-  }
-  return (
-    <span className="rounded px-1.5 py-0.5 text-[10px] font-medium" style={map[type] ?? { background: 'rgba(107,114,128,0.12)', color: '#9ca3af' }}>
-      {type}
-    </span>
-  )
+  return <span className="rounded border px-1.5 py-0.5 text-[10px] font-medium" style={{ background: 'var(--color-surface-2)', borderColor: 'var(--color-border)', color: 'var(--color-muted-foreground)' }}>{type}</span>
 }
 
 // ─── Folder group row ─────────────────────────────────────────────────────────
@@ -211,28 +182,14 @@ function FolderGroupRow({
   return (
     <>
       {/* Folder header row */}
-      <tr
-        className="cursor-pointer hover:opacity-80 transition-opacity"
-        style={{ background: 'rgba(232,184,75,0.04)' }}
-        onClick={onToggle}
-      >
+      <tr style={{ background: 'var(--color-surface-2)' }}>
         <td className="px-4 py-2.5" colSpan={2}>
-          <div className="flex items-center gap-2">
-            {expanded
-              ? <ChevronDown size={13} style={{ color: 'var(--color-gold)', flexShrink: 0 }} />
-              : <ChevronRight size={13} style={{ color: 'var(--color-gold)', flexShrink: 0 }} />
-            }
+          <button type="button" onClick={onToggle} aria-expanded={expanded} className="flex w-full items-center gap-2 rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" style={{ outlineColor: 'var(--color-gold)' }}>
+            {expanded ? <ChevronDown size={13} style={{ color: 'var(--color-gold)', flexShrink: 0 }} /> : <ChevronRight size={13} style={{ color: 'var(--color-gold)', flexShrink: 0 }} />}
             <FolderOpen size={14} style={{ color: 'var(--color-gold)', flexShrink: 0 }} />
-            <span className="text-xs font-semibold text-foreground truncate max-w-[180px]" title={folderName}>
-              {folderName || 'Loose files'}
-            </span>
-            <span className="text-[10px] text-muted-foreground">
-              {items.length} file{items.length !== 1 ? 's' : ''}
-              {failed > 0 && ` · ${failed} failed`}
-              {processed > 0 && ` · ${processed} done`}
-              {queued > 0 && ` · ${queued} queued`}
-            </span>
-          </div>
+            <span className="text-xs font-semibold text-foreground truncate max-w-[180px]" title={folderName}>{folderName || 'Loose files'}</span>
+            <span className="text-[10px] text-muted-foreground">{items.length} file{items.length !== 1 ? 's' : ''}{failed > 0 && ` · ${failed} failed`}{processed > 0 && ` · ${processed} done`}{queued > 0 && ` · ${queued} queued`}</span>
+          </button>
         </td>
         <td className="px-4 py-2.5 text-muted-foreground text-xs whitespace-nowrap">
           {formatBytes(totalSize)}
@@ -247,7 +204,7 @@ function FolderGroupRow({
       {expanded && items.map((f) => (
         <tr
           key={f.id}
-          style={{ background: 'rgba(255,255,255,0.01)' }}
+          style={{ background: 'var(--color-surface)' }}
         >
           <td className="pl-10 pr-4 py-2 text-xs text-foreground max-w-[160px] truncate" title={f.relativePath ?? f.name}>
             {f.name}
@@ -298,6 +255,7 @@ export function DashboardV2() {
     resetCase,
   } = useForensics()
   const { notify, dismiss } = useToast()
+  const { theme } = useTheme()
 
   const caseId   = activeCase?.id ?? 'offline-default'
   const caseName = activeCase?.case_name ?? 'Default Case'
@@ -599,20 +557,19 @@ export function DashboardV2() {
     : null)
 
   return (
-    <div className="space-y-6 animate-fadein">
+    <div className="space-y-5">
 
       {/* Investigation workspace header */}
       <section
-        className="relative overflow-hidden rounded-2xl border px-5 py-6 sm:px-7 sm:py-7"
-        style={{ background: 'linear-gradient(120deg, var(--color-surface), var(--color-surface-2))', borderColor: 'var(--color-border)' }}
+        className="rounded-lg border px-5 py-5 sm:px-6"
+        style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}
       >
-        <div className="pointer-events-none absolute -right-12 -top-20 h-56 w-56 rounded-full opacity-[0.08]" style={{ background: 'var(--color-gold)', filter: 'blur(48px)' }} />
         <div className="relative flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
           <div className="max-w-2xl">
-            <div className="mb-3 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.16em]" style={{ borderColor: 'var(--color-border)', color: 'var(--color-muted-foreground)' }}>
+            <div className="mb-2 inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wider" style={{ borderColor: 'var(--color-border)', color: 'var(--color-muted-foreground)' }}>
               <Activity size={12} style={{ color: 'var(--color-gold)' }} /> Investigation workspace
             </div>
-            <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">Evidence Analysis</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">Evidence analysis</h1>
             <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
               Upload evidence to the VERITECH backend and review a separate browser-local preview. Persisted case findings and agent execution are reviewed in Case Workspace.
             </p>
@@ -626,14 +583,14 @@ export function DashboardV2() {
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[11px] font-medium" style={{ background: 'var(--color-gold-dim)', color: 'var(--color-gold)' }}>
+            <span className="inline-flex items-center gap-1.5 rounded border px-2.5 py-1.5 text-[11px] font-medium" style={{ background: 'var(--color-gold-dim)', color: 'var(--color-gold)' }}>
               <Info size={13} /> Browser preview
             </span>
             <button
               type="button"
               onClick={handleUploadNewEvidence}
               disabled={phase === 'processing' || Boolean(readProgress) || Boolean(processProgress)}
-              className="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-slate-950 shadow-sm transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-md px-3 py-2 text-xs font-semibold transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
               style={{ background: 'var(--color-gold)' }}
             >
               <RefreshCw size={14} /> New evidence batch
@@ -652,12 +609,12 @@ export function DashboardV2() {
         ].map(({ label, value, icon: Icon, detail }) => (
           <div
             key={label}
-            className="group rounded-2xl border p-4 transition-transform duration-200 hover:-translate-y-0.5 sm:p-5"
+            className="rounded-lg border p-4 sm:p-5"
             style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}
           >
             <div className="flex items-center justify-between gap-2">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl" style={{ background: 'var(--color-gold-dim)', color: 'var(--color-gold)' }}><Icon size={16} /></span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-md" style={{ background: 'var(--color-gold-dim)', color: 'var(--color-gold)' }}><Icon size={16} /></span>
             </div>
             <p className="mt-3 text-2xl font-semibold tracking-tight text-foreground">{value}</p>
             <p className="mt-1 text-[10px] text-muted-foreground">{detail}</p>
@@ -674,7 +631,7 @@ export function DashboardV2() {
           {/* Upload card */}
           <Card>
             <div
-              className="flex items-center justify-between border-b px-5 py-4 -mx-6 -mt-6 mb-6"
+              className="flex flex-col gap-3 border-b px-5 py-4 -mx-6 -mt-6 mb-5 sm:flex-row sm:items-center sm:justify-between"
               style={{ borderColor: 'var(--color-border)' }}
             >
               <div>
@@ -687,8 +644,8 @@ export function DashboardV2() {
                 type="button"
                 onClick={handleProcess}
                 disabled={!canProcess}
-                className="flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-                style={{ background: 'var(--color-gold)', color: '#111' }}
+                className="flex items-center gap-2 rounded-md px-3 py-2 text-xs font-semibold transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                style={{ background: 'var(--color-gold)', color: 'var(--color-primary-foreground)' }}
               >
                 {isProcessing ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
                 {isProcessing ? 'Building preview…' : 'Upload & Build Preview'}
@@ -700,17 +657,18 @@ export function DashboardV2() {
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
-              onClick={() => fileInputRef.current?.click()}
-              className="flex flex-col items-center justify-center rounded-lg border border-dashed px-6 py-8 text-center transition-colors cursor-pointer"
+              role="region"
+              aria-label="Evidence preview file drop area"
+              className="flex flex-col items-center justify-center rounded-md border border-dashed px-6 py-8 text-center transition-colors"
               style={{
-                borderColor: isDragging ? 'var(--color-gold)' : 'rgba(232,184,75,0.3)',
-                background:  isDragging ? 'rgba(232,184,75,0.05)' : 'transparent',
+                borderColor: isDragging ? 'var(--color-gold)' : 'var(--color-border)',
+                background:  isDragging ? 'var(--color-gold-dim)' : 'transparent',
               }}
             >
-              <UploadCloud size={28} style={{ color: isDragging ? 'var(--color-gold)' : '#6b7280' }} />
+              <UploadCloud size={28} style={{ color: isDragging ? 'var(--color-gold)' : 'var(--color-muted-foreground)' }} />
               <p className="mt-2 text-sm font-medium text-foreground">
                 {isDragging
-                  ? 'Drop to ingest (folders will be recursively scanned)'
+                  ? 'Drop files to add them to this preview'
                   : 'Drop files or folders here'}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -730,7 +688,7 @@ export function DashboardV2() {
                   type="button"
                   onClick={() => folderInputRef.current?.click()}
                   className="flex items-center gap-1.5 rounded-lg border px-3.5 py-1.5 text-xs font-medium hover:opacity-80 transition-opacity"
-                  style={{ borderColor: 'rgba(232,184,75,0.4)', color: 'var(--color-gold)' }}
+                  style={{ borderColor: 'var(--color-border)', color: 'var(--color-foreground)' }}
                 >
                   <FolderOpen size={13} />
                   Upload folder
@@ -752,8 +710,8 @@ export function DashboardV2() {
             {/* Progress bar (read phase or parse phase) */}
             {activeProgress && activeProgress.total > 0 && (
               <div
-                className="mt-3 rounded-lg px-4 py-3 text-xs"
-                style={{ background: 'rgba(232,184,75,0.06)', border: '1px solid rgba(232,184,75,0.2)' }}
+                className="mt-3 rounded-md border px-4 py-3 text-xs"
+                style={{ background: 'var(--color-surface-2)', borderColor: 'var(--color-border)' }}
               >
                 <div className="flex items-center justify-between mb-2">
                   <span style={{ color: 'var(--color-gold)' }}>
@@ -780,8 +738,8 @@ export function DashboardV2() {
             {/* Scanning spinner (before total is known) */}
             {readProgress && readProgress.total === 0 && (
               <div
-                className="mt-3 rounded-lg px-4 py-2.5 text-xs flex items-center gap-2"
-                style={{ background: 'rgba(232,184,75,0.06)', border: '1px solid rgba(232,184,75,0.2)' }}
+                className="mt-3 flex items-center gap-2 rounded-md border px-4 py-2.5 text-xs"
+                style={{ background: 'var(--color-surface-2)', borderColor: 'var(--color-border)' }}
               >
                 <Loader2 size={12} className="animate-spin flex-shrink-0" style={{ color: 'var(--color-gold)' }} />
                 <span style={{ color: 'var(--color-gold)' }}>Scanning folder structure…</span>
@@ -790,8 +748,9 @@ export function DashboardV2() {
 
             {parseError && (
               <div
-                className="mt-3 rounded-lg px-3 py-2 text-xs flex items-start gap-2"
-                style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444', border: '1px solid rgba(239,68,68,0.2)' }}
+                className="mt-3 flex items-start gap-2 rounded-md border px-3 py-2 text-xs"
+                role="alert"
+                style={{ background: 'var(--color-surface-2)', color: 'var(--color-danger)', borderColor: 'var(--color-danger)' }}
               >
                 <AlertTriangle size={13} className="mt-0.5 flex-shrink-0" />
                 {parseError}
@@ -799,7 +758,7 @@ export function DashboardV2() {
             )}
 
             {/* File table (grouped by folder) */}
-            <div className="mt-4 overflow-hidden rounded-lg border" style={{ borderColor: 'var(--color-border)' }}>
+            <div className="mt-4 overflow-x-auto rounded-md border" style={{ borderColor: 'var(--color-border)' }}>
               {/* Table toolbar */}
               <div
                 className="flex items-center justify-between px-4 py-2 text-[11px] border-b"
@@ -825,7 +784,7 @@ export function DashboardV2() {
                 )}
               </div>
 
-              <table className="w-full text-left text-sm">
+              <table className="w-full min-w-[620px] text-left text-sm" aria-label="Files selected for browser preview">
                 <thead className="text-xs text-muted-foreground" style={{ background: 'rgba(255,255,255,0.02)' }}>
                   <tr>
                     <th className="px-4 py-2.5 font-medium">File / Folder</th>
@@ -890,7 +849,7 @@ export function DashboardV2() {
           </Card>
 
           {/* Knowledge Graph */}
-          <Card title="Knowledge Graph" subtitle="Entity relationships extracted from evidence">
+          <Card title="Preview knowledge graph" subtitle="Relationships generated by the browser preview; not persisted case relationships">
             <div
               className="rounded-lg overflow-hidden border"
               style={{ height: 460, borderColor: 'var(--color-border)' }}
@@ -920,12 +879,12 @@ export function DashboardV2() {
                   onEdgesChange={onEdgesChange}
                   fitView
                   fitViewOptions={FIT_VIEW}
-                  colorMode="dark"
-                  style={{ background: '#0d0d12' }}
+                  colorMode={theme === 'light' ? 'light' : 'dark'}
+                  style={{ background: 'var(--color-background)' }}
                   nodesDraggable
                   nodesConnectable={false}
                 >
-                  <Background color="#1f2937" gap={20} />
+                  <Background color="var(--color-border)" gap={20} />
                   <Controls />
                 </ReactFlow>
               )}
@@ -934,7 +893,7 @@ export function DashboardV2() {
 
           {/* Timeline */}
           {result && (
-            <Card title="Investigation Timeline" subtitle="Chronological event log from parsed evidence">
+            <Card title="Preview timeline" subtitle="Chronology generated by the browser preview; compare with saved case timeline">
               <div className="relative">
                 <div className="absolute left-[22px] top-0 bottom-0 w-px" style={{ background: 'var(--color-border)' }} />
                 <div className="space-y-4">
@@ -984,7 +943,7 @@ export function DashboardV2() {
               style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}
             >
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-foreground">Case Summary</h3>
+                <h3 className="text-sm font-semibold text-foreground">Local preview summary</h3>
                 <RiskBadge level={result.riskLevel} />
               </div>
               <p className="text-xs text-muted-foreground leading-relaxed">{result.summary}</p>
@@ -1013,7 +972,7 @@ export function DashboardV2() {
               className="flex items-center justify-between px-5 py-4 border-b"
               style={{ borderColor: 'var(--color-border)' }}
             >
-              <h3 className="text-sm font-semibold text-foreground">Cross-Case Alerts</h3>
+              <h3 className="text-sm font-semibold text-foreground">Preview matches</h3>
               <span
                 className="text-[11px] font-bold px-2 py-0.5 rounded"
                 style={
@@ -1028,7 +987,7 @@ export function DashboardV2() {
             <div className="p-4">
               {!result || result.crossCaseAlerts.length === 0 ? (
                 <p className="text-xs text-muted-foreground text-center py-4">
-                  No cross-case matches yet. Process evidence to run correlation.
+                  No preview matches were generated for this batch.
                 </p>
               ) : (
                 <div className="space-y-2.5">
@@ -1036,15 +995,15 @@ export function DashboardV2() {
                     <div
                       key={alert.id}
                       className="rounded-lg p-3 text-xs border"
-                      style={{ background: 'rgba(239,68,68,0.06)', borderColor: 'rgba(239,68,68,0.25)' }}
+                      style={{ background: 'var(--color-surface-2)', borderColor: 'var(--color-danger)' }}
                     >
                       <div className="flex items-start gap-2">
                         <AlertTriangle size={13} className="flex-shrink-0 mt-0.5" style={{ color: '#ef4444' }} />
                         <div>
-                          <p className="font-semibold" style={{ color: '#ef4444' }}>
-                            Alert: {alert.entityType} Match
+                          <p className="font-semibold" style={{ color: 'var(--color-danger)' }}>
+                            Potential {alert.entityType} match
                           </p>
-                          <p className="font-mono text-[11px] mt-0.5 break-all" style={{ color: '#fca5a5' }}>
+                          <p className="font-mono text-[11px] mt-0.5 break-all" style={{ color: 'var(--color-muted-foreground)' }}>
                             {alert.entityValue}
                           </p>
                           <p className="text-muted-foreground mt-1">
@@ -1059,10 +1018,10 @@ export function DashboardV2() {
               )}
               <div
                 className="mt-3 rounded-lg p-2.5 flex items-start gap-2 text-[11px]"
-                style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid var(--color-border)', color: '#6b7280' }}
+                style={{ background: 'var(--color-surface-2)', border: '1px solid var(--color-border)', color: 'var(--color-muted-foreground)' }}
               >
                 <AlertTriangle size={12} className="mt-0.5 flex-shrink-0" />
-                Matches are leads, not conclusions. Confirm sources before acting.
+                Preview matches are leads, not conclusions. Confirm against saved case evidence before acting.
               </div>
             </div>
           </div>
@@ -1077,7 +1036,7 @@ export function DashboardV2() {
                 className="flex items-center justify-between px-5 py-4 border-b"
                 style={{ borderColor: 'var(--color-border)' }}
               >
-                <h3 className="text-sm font-semibold text-foreground">Top Entities</h3>
+                <h3 className="text-sm font-semibold text-foreground">Preview entities</h3>
                 <span className="text-xs text-muted-foreground">{result.entities.length} total</span>
               </div>
               <ul className="divide-y" style={{ borderColor: 'var(--color-border)' }}>
