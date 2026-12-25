@@ -42,3 +42,6 @@ The case Entities page, AI Analyst Chat, Knowledge Graph and Investigation Timel
 
 
 The latest Phase 7 pass also reconciles the embedded Case Dashboard timeline, graph and agent-status sources. The root Dashboard now labels its browser-local preview separately from backend processing and no longer infers backend agent completion from local parsing. These changes are committed but still require a fresh local frontend build and browser/API verification. See [PHASE_7.md](PHASE_7.md).
+
+
+The Evidence Summary page now also treats successful empty backend responses as authoritative and uses browser-local summaries only as a clearly labelled failure fallback. The separate Reports page remains on the Phase 7 reconciliation list. All recent frontend changes still require a fresh local build and browser verification.
