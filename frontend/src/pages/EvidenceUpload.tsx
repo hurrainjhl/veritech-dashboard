@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCases } from '../context/CaseContext';
-import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
 import {
   CaseRow,
@@ -46,7 +45,6 @@ export function EvidenceUpload() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { cases, activeCase, setActiveCaseId } = useCases();
-  const { theme } = useTheme();
   const { notify, dismiss } = useToast();
 
   const effectiveCaseId = routeCaseId || activeCase?.id || null;
