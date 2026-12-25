@@ -45,3 +45,6 @@ The latest Phase 7 pass also reconciles the embedded Case Dashboard timeline, gr
 
 
 The Evidence Summary page now also treats successful empty backend responses as authoritative and uses browser-local summaries only as a clearly labelled failure fallback. The separate Reports page remains on the Phase 7 reconciliation list. All recent frontend changes still require a fresh local build and browser verification.
+
+
+The Reports workspace now uses case-scoped persisted entities, timeline, summary and graph sources, with explicit partial-source and local-fallback states. Its interface and preliminary PDF export were refreshed without replacing the existing theme. The local frontend build and browser review remain pending. The wider Phase 7 appearance refresh is still in progress across Dashboard, Evidence, navigation and analytical workspaces; see [PHASE_7.md](PHASE_7.md).
