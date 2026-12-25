@@ -213,3 +213,17 @@ The frontend evidence workspace has now been changed to stop running its own com
 - After the update, `npm run build` completed successfully against `a27f7f0`: TypeScript passed, Vite transformed 3,699 modules, and the production build completed in **2.89 seconds**.
 - This verifies compilation of the single-upload queue-failure handling change committed as `3d0d71f`.
 - **Still outstanding:** live single-file upload, Celery task consumption/completion, batch upload, and validation-outcome checks. Phase 1 remains IN PROGRESS until those runtime acceptance checks are verified.
+
+### Email false-positive correction — 2026-12-25
+
+A live synthetic .txt upload was persisted, but the detector classified it as message/rfc822 because its bounded text heuristic treated a standalone Date: line as sufficient evidence of an email. The upload was therefore safely retained as type_mismatch and was not queued.
+
+Correction committed:
+
+- Email identification now requires a plausible RFC-style header block at the beginning of the document, a blank-line separator before the body, at least two distinct headers, and at least one meaningful anchor header (From, Sender, Subject, Return-Path or Received).
+- Ordinary text containing a date field and sender/recipient-like labels is no longer sufficient to classify a file as EML.
+- Added regression tests for the exact synthetic report pattern and a valid RFC-style email header block.
+
+**Commits:** b3cf2dc (detector correction), 54edd28 (regression tests).
+
+**Verification status:** The correction and tests are committed remotely but have not yet been executed in the local Python environment. The live evidence record f20c5a58-d2ec-4173-b600-ba0e56c0cdbc remains stored with its original type_mismatch result; no existing evidence record was modified. After syncing, run the focused detector tests before performing a new positive upload test.
