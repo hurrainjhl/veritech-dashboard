@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { Edge, Node } from '@xyflow/react';
 import { Upload, FileText, Users, RefreshCw } from 'lucide-react';
@@ -24,137 +24,204 @@ export function CaseDashboard() {
   const [agentStatuses, setAgentStatuses] = useState<Record<string, string>>({});
   const [agentDetails, setAgentDetails] = useState<AgentStatusDetail[]>([]);
   const [loading, setLoading] = useState(true);
+  const [dataSources, setDataSources] = useState({ timeline: 'loading', graph: 'loading', agents: 'loading' });
+  const [dataWarnings, setDataWarnings] = useState<string[]>([]);
+  const requestSequence = useRef(0);
 
   useEffect(() => {
     if (routeCaseId) setActiveCaseId(routeCaseId);
   }, [routeCaseId, setActiveCaseId]);
 
   const loadDashboardData = async () => {
+    const requestId = ++requestSequence.current;
     setLoading(true);
+    setDataWarnings([]);
+    setDataSources({ timeline: 'loading', graph: 'loading', agents: 'loading' });
     try {
-      const [tlRes, graphRes, agentsRes, globalAgentsRes] = await Promise.allSettled([
-        api.getTimeline<{ events?: UnifiedTimelineEvent[] }>(caseId),
-        api.getGraph(caseId),
+      const [tlRes, graphRes, entitiesRes, agentsRes, globalAgentsRes] = await Promise.allSettled([
+        api.getTimeline<{ events?: UnifiedTimelineEvent[]; status?: string; message?: string }>(caseId),
+        api.getGraph<Record<string, unknown>>(caseId),
+        api.getEntities<{ entities?: Array<Record<string, unknown>> }>(caseId),
         api.getAgentStatuses(caseId),
         api.getGlobalAgentsStatus(),
       ]);
+      if (requestId !== requestSequence.current) return;
 
-      if (tlRes.status === 'fulfilled' && Array.isArray(tlRes.value?.events) && tlRes.value.events.length > 0) {
-        setTimelineEvents(tlRes.value.events);
-      } else if (localResult?.timeline && localResult.timeline.length > 0) {
-        setTimelineEvents(
-          localResult.timeline.map((ev) => ({
-            id: ev.id,
-            timestamp: ev.timestamp,
-            event_type: ev.type,
-            title: ev.title,
-            description: ev.description,
-          }))
-        );
+      const warnings: string[] = [];
+
+      // A successful timeline response is authoritative, including an empty result.
+      if (tlRes.status === 'fulfilled') {
+        const rows = Array.isArray(tlRes.value?.events) ? tlRes.value.events : [];
+        setTimelineEvents(rows.filter((event) =>
+          typeof event.timestamp === 'string' &&
+          !Number.isNaN(Date.parse(event.timestamp)) &&
+          typeof event.description === 'string' &&
+          event.description.trim().length > 0
+        ));
+        setDataSources((previous) => ({ ...previous, timeline: 'backend-persisted' }));
+        if (tlRes.value.status === 'no_evidence') {
+          warnings.push(tlRes.value.message || 'No persisted timeline events are available for this case.');
+        }
+      } else if (localResult?.timeline?.length) {
+        setTimelineEvents(localResult.timeline.map((event) => ({
+          id: event.id,
+          timestamp: event.timestamp,
+          event_type: event.type,
+          title: event.title,
+          description: event.description,
+        })));
+        setDataSources((previous) => ({ ...previous, timeline: 'browser-local fallback' }));
+        warnings.push('Timeline API unavailable. Showing browser-local events that are not confirmed as persisted.');
       } else {
         setTimelineEvents([]);
+        setDataSources((previous) => ({ ...previous, timeline: 'unavailable' }));
+        warnings.push('Timeline API unavailable and no browser-local events are available.');
       }
 
-      if (graphRes.status === 'fulfilled' && Array.isArray(graphRes.value?.nodes) && graphRes.value.nodes.length > 0) {
-        const mappedNodes: Node<{ label: string; entity_type?: string }>[] = graphRes.value.nodes.map((n: any, idx: number) => {
-          const label = n.data?.label || n.id || `Node ${idx + 1}`;
-          const nodeType = mapEntityToNodeType(n.type || n.data?.entity_type, label);
+      // Prefer persisted Neo4j graph records. If the graph is empty, use persisted
+      // entity records as disconnected nodes; do not invent entity relationships.
+      const graph = graphRes.status === 'fulfilled' ? graphRes.value : {};
+      const persistedEntities = entitiesRes.status === 'fulfilled' && Array.isArray(entitiesRes.value?.entities)
+        ? entitiesRes.value.entities
+        : [];
+      const rawGraphNodes = Array.isArray(graph.nodes) ? graph.nodes as Array<Record<string, unknown>> : [];
+      const rawGraphEdges = Array.isArray(graph.edges) ? graph.edges as Array<Record<string, unknown>> : [];
+      if (graphRes.status === 'fulfilled' || entitiesRes.status === 'fulfilled') {
+        let mappedNodes: Node<{ label: string; entity_type?: string; properties?: Record<string, unknown> }>[] = rawGraphNodes.map((node, index) => {
+          const data = typeof node.data === 'object' && node.data !== null
+            ? node.data as Record<string, unknown>
+            : {};
+          const label = String(data.label ?? node.id ?? `Node ${index + 1}`);
+          const nodeType = mapEntityToNodeType(String(data.entity_type ?? node.type ?? ''), label);
+          const position = typeof node.position === 'object' && node.position !== null
+            ? node.position as { x?: number; y?: number }
+            : {};
           return {
-            id: String(n.id || `node_${idx}`),
+            id: String(node.id ?? `persisted-node-${index}`),
             type: nodeType,
-            position: n.position || { x: 250 + idx * 120, y: 200 },
+            position: {
+              x: typeof position.x === 'number' ? position.x : 240 + (index % 4) * 180,
+              y: typeof position.y === 'number' ? position.y : 140 + Math.floor(index / 4) * 150,
+            },
             data: {
               label,
               entity_type: nodeType,
-              properties: n.data?.properties || {},
+              properties: typeof data.properties === 'object' && data.properties !== null
+                ? data.properties as Record<string, unknown>
+                : {},
             },
           };
         });
-        const mappedEdges: Edge[] = (graphRes.value.edges || []).map((e: any, idx: number) => ({
-          id: String(e.id || `edge_${idx}`),
-          source: String(e.source),
-          target: String(e.target),
-          label: e.label || 'RELATED_TO',
-          animated: Boolean(e.animated),
-        }));
+
+        if (mappedNodes.length === 0 && persistedEntities.length > 0) {
+          mappedNodes = persistedEntities.map((entity, index) => {
+            const label = String(entity.name ?? 'Unnamed entity');
+            const nodeType = mapEntityToNodeType(String(entity.type ?? ''), label);
+            return {
+              id: String(entity.id ?? `persisted-entity-${index}`),
+              type: nodeType,
+              position: {
+                x: 240 + (index % 4) * 180,
+                y: 140 + Math.floor(index / 4) * 150,
+              },
+              data: {
+                label,
+                entity_type: nodeType,
+                properties: typeof entity.properties === 'object' && entity.properties !== null
+                  ? entity.properties as Record<string, unknown>
+                  : {},
+              },
+            };
+          });
+        }
+
+        const nodeIds = new Set(mappedNodes.map((node) => node.id));
+        const mappedEdges: Edge[] = rawGraphEdges.flatMap((edge, index) => {
+          const source = String(edge.source ?? '');
+          const target = String(edge.target ?? '');
+          if (!source || !target || !nodeIds.has(source) || !nodeIds.has(target)) return [];
+          return [{
+            id: String(edge.id ?? `persisted-edge-${index}`),
+            source,
+            target,
+            label: typeof edge.label === 'string' ? edge.label : 'RELATED_TO',
+            animated: Boolean(edge.animated),
+          }];
+        });
         setGraphNodes(mappedNodes);
         setGraphEdges(mappedEdges);
-      } else if (localResult?.graphNodes && localResult.graphNodes.length > 0) {
-        setGraphNodes(
-          localResult.graphNodes.map((n, idx) => {
-            const nodeType = mapEntityToNodeType(n.entityType || n.group, n.label);
-            return {
-              id: n.id,
-              type: nodeType,
-              position: { x: 200 + (idx % 4) * 180, y: 120 + Math.floor(idx / 4) * 140 },
-              data: { label: n.label, entity_type: nodeType },
-            };
-          })
-        );
-        setGraphEdges(
-          localResult.graphLinks.map((l, idx) => ({
-            id: `local_e_${idx}`,
-            source: l.source,
-            target: l.target,
-            label: l.label,
-            animated: l.label === 'contains',
-          }))
-        );
+        setDataSources((previous) => ({ ...previous, graph: 'backend-persisted' }));
+        if (graphRes.status === 'rejected') warnings.push('Neo4j graph unavailable; the embedded graph uses persisted entity records only.');
+        if (entitiesRes.status === 'rejected') warnings.push('Persisted entity details could not be loaded; graph nodes use Neo4j data only.');
+        if (mappedNodes.length === 0) warnings.push('No persisted graph entities are available for this case yet.');
+      } else if (localResult?.graphNodes?.length) {
+        setGraphNodes(localResult.graphNodes.map((node, index) => {
+          const nodeType = mapEntityToNodeType(node.entityType || node.group, node.label);
+          return {
+            id: node.id,
+            type: nodeType,
+            position: { x: 200 + (index % 4) * 180, y: 120 + Math.floor(index / 4) * 140 },
+            data: { label: node.label, entity_type: nodeType },
+          };
+        }));
+        setGraphEdges(localResult.graphLinks.map((link, index) => ({
+          id: `local-edge-${index}`,
+          source: link.source,
+          target: link.target,
+          label: link.label,
+          animated: link.label === 'contains',
+        })));
+        setDataSources((previous) => ({ ...previous, graph: 'browser-local fallback' }));
+        warnings.push('Graph APIs unavailable. Showing browser-local graph data that is not confirmed as persisted.');
       } else {
         setGraphNodes([]);
         setGraphEdges([]);
+        setDataSources((previous) => ({ ...previous, graph: 'unavailable' }));
+        warnings.push('Graph APIs unavailable and no browser-local graph is available.');
       }
 
-      const globalByName = new Map<string, AgentStatusDetail>();
-      if (globalAgentsRes.status === 'fulfilled' && Array.isArray(globalAgentsRes.value?.agents)) {
-        for (const item of globalAgentsRes.value.agents) {
-          globalByName.set(item.agent_name, {
-            agent_name: item.agent_name,
-            status: item.status,
-            details: item.details,
-            assigned_model: item.assigned_model,
-          });
-        }
-      }
-
+      // Case-scoped status is authoritative. Global health is used only to enrich
+      // model metadata; it must never turn a case's pending agent into "ready".
       if (agentsRes.status === 'fulfilled' && agentsRes.value?.agents) {
-        const mergedStatuses: Record<string, string> = { ...agentsRes.value.agents };
-        const caseDetailsByName = new Map<string, AgentStatusDetail>();
-        if (Array.isArray(agentsRes.value.details)) {
-          for (const d of agentsRes.value.details) {
-            caseDetailsByName.set(d.agent_name, d);
-          }
-        }
-        const mergedDetails: AgentStatusDetail[] = [];
-        for (const [name, status] of Object.entries(mergedStatuses)) {
-          const caseDetail = caseDetailsByName.get(name);
-          const globalDetail = globalByName.get(name);
-          if (status.toLowerCase() === 'pending' && globalDetail) {
-            mergedStatuses[name] = globalDetail.status;
-            mergedDetails.push(globalDetail);
-          } else if (caseDetail) {
-            mergedDetails.push({
-              ...caseDetail,
-              assigned_model: globalDetail?.assigned_model ?? null,
+        const caseStatuses = { ...agentsRes.value.agents };
+        const globalByName = new Map<string, AgentStatusDetail>();
+        if (globalAgentsRes.status === 'fulfilled' && Array.isArray(globalAgentsRes.value?.agents)) {
+          for (const item of globalAgentsRes.value.agents) {
+            globalByName.set(item.agent_name, {
+              agent_name: item.agent_name,
+              status: item.status,
+              details: item.details,
+              assigned_model: item.assigned_model,
             });
-          } else if (globalDetail) {
-            mergedDetails.push(globalDetail);
           }
         }
-        setAgentStatuses(mergedStatuses);
+        const caseDetails = Array.isArray(agentsRes.value.details) ? agentsRes.value.details : [];
+        const caseDetailsByName = new Map(caseDetails.map((detail) => [detail.agent_name, detail]));
+        const mergedDetails = Object.entries(caseStatuses).map(([name, status]) => {
+          const persisted = caseDetailsByName.get(name);
+          const global = globalByName.get(name);
+          return persisted
+            ? { ...persisted, assigned_model: global?.assigned_model ?? persisted.assigned_model ?? null }
+            : {
+                agent_name: name,
+                status,
+                details: null,
+                assigned_model: global?.assigned_model ?? null,
+              };
+        });
+        setAgentStatuses(caseStatuses);
         setAgentDetails(mergedDetails);
-      } else if (globalByName.size > 0) {
-        const fallbackStatuses: Record<string, string> = {};
-        const fallbackDetails: AgentStatusDetail[] = [];
-        for (const [name, item] of globalByName.entries()) {
-          fallbackStatuses[name] = item.status;
-          fallbackDetails.push(item);
-        }
-        setAgentStatuses(fallbackStatuses);
-        setAgentDetails(fallbackDetails);
+        setDataSources((previous) => ({ ...previous, agents: 'case-persisted' }));
+      } else {
+        setAgentStatuses({});
+        setAgentDetails([]);
+        setDataSources((previous) => ({ ...previous, agents: 'unavailable' }));
+        warnings.push('Case-specific agent execution status could not be loaded; global model health is not a substitute for case execution.');
       }
+
+      setDataWarnings(warnings);
     } finally {
-      setLoading(false);
+      if (requestId === requestSequence.current) setLoading(false);
     }
   };
 
@@ -216,6 +283,18 @@ export function CaseDashboard() {
             Refresh
           </button>
         </div>
+      </div>
+
+      {dataWarnings.length > 0 && (
+        <div className="rounded-lg border px-3 py-2 text-xs space-y-1" style={{ background: "var(--color-surface-2)", borderColor: "var(--color-border)", color: "var(--color-muted-foreground)" }} role="status">
+          {dataWarnings.map((warning) => <p key={warning}>{warning}</p>)}
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-2 text-[10px] text-muted-foreground" aria-label="Workspace data sources">
+        <span className="rounded-full border px-2 py-1" style={{ borderColor: "var(--color-border)" }}>Timeline: {dataSources.timeline}</span>
+        <span className="rounded-full border px-2 py-1" style={{ borderColor: "var(--color-border)" }}>Graph: {dataSources.graph}</span>
+        <span className="rounded-full border px-2 py-1" style={{ borderColor: "var(--color-border)" }}>Agents: {dataSources.agents}</span>
       </div>
 
       {/* Main CSS Grid Layout: Top Full-Width Timeline + Bottom 70% / 30% Split */}
