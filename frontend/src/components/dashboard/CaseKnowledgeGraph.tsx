@@ -330,7 +330,7 @@ function CaseKnowledgeGraphInner({ initialNodes, initialEdges, loading }: CaseKn
         <div className="flex items-center gap-2.5">
           <Network size={17} style={{ color: 'var(--color-gold)' }} />
           <div>
-            <h2 className="text-sm font-semibold text-foreground">Knowledge Graph</h2>
+            <h2 className="text-sm font-semibold text-foreground">Case knowledge graph</h2>
             <p className="text-[11px] text-muted-foreground">
               {nodes.length} entities · {edges.length} relationships
             </p>
@@ -343,7 +343,7 @@ function CaseKnowledgeGraphInner({ initialNodes, initialEdges, loading }: CaseKn
             type="button"
             onClick={() => zoomIn({ duration: 200 })}
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs border border-default bg-surface text-foreground hover:border-gold cursor-pointer"
-            title="Zoom In"
+            aria-label="Zoom in" title="Zoom in"
           >
             <ZoomIn size={13} />
           </button>
@@ -351,7 +351,7 @@ function CaseKnowledgeGraphInner({ initialNodes, initialEdges, loading }: CaseKn
             type="button"
             onClick={() => zoomOut({ duration: 200 })}
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs border border-default bg-surface text-foreground hover:border-gold cursor-pointer"
-            title="Zoom Out"
+            aria-label="Zoom out" title="Zoom out"
           >
             <ZoomOut size={13} />
           </button>
@@ -405,7 +405,7 @@ function CaseKnowledgeGraphInner({ initialNodes, initialEdges, loading }: CaseKn
       <div className="relative flex-1 min-h-0 bg-background">
         {loading ? (
           <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
-            Loading Knowledge Graph...
+            Loading saved graph records…
           </div>
         ) : nodes.length === 0 ? (
           <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
