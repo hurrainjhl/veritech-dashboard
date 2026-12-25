@@ -66,3 +66,6 @@ The Case Dashboard now uses plain-language source labels and clearer refresh fee
 
 
 The Evidence Analysis landing screen has also been refined: its layout is more restrained and information-dense, its graph follows the selected theme, folder groups are keyboard-operable, and browser-local preview outputs are explicitly distinguished from saved case findings and backend agent execution. The changes are committed but await local build and browser verification. See [PHASE_7.md](PHASE_7.md).
+
+
+The Case Workspace's graph, timeline, agent status and analyst feedback panels now follow the shared theme tokens and use clearer investigator-facing language. Graph controls and timeline event selection have improved keyboard/accessibility behavior, and the case header exposes saved case metadata where available. These changes are committed but still require local build and interaction verification. See [PHASE_7.md](PHASE_7.md).
