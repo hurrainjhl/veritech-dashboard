@@ -69,3 +69,6 @@ The Evidence Analysis landing screen has also been refined: its layout is more r
 
 
 The Case Workspace's graph, timeline, agent status and analyst feedback panels now follow the shared theme tokens and use clearer investigator-facing language. Graph controls and timeline event selection have improved keyboard/accessibility behavior, and the case header exposes saved case metadata where available. These changes are committed but still require local build and interaction verification. See [PHASE_7.md](PHASE_7.md).
+
+
+A TypeScript issue reported during local build verification was corrected by giving all sidebar navigation groups a shared optional-property item type. The fix is committed; a fresh local build is still required to confirm it and reveal any further errors.
