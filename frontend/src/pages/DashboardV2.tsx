@@ -600,54 +600,66 @@ export function DashboardV2() {
   return (
     <div className="space-y-6 animate-fadein">
 
-      {/* ── Header ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground tracking-tight">
-            Evidence Analysis Dashboard
-          </h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Evidence is uploaded to the VERITECH backend. This dashboard also creates a separate browser-local preview.
+      {/* Investigation workspace header */}
+      <section
+        className="relative overflow-hidden rounded-2xl border px-5 py-6 sm:px-7 sm:py-7"
+        style={{ background: 'linear-gradient(120deg, var(--color-surface), var(--color-surface-2))', borderColor: 'var(--color-border)' }}
+      >
+        <div className="pointer-events-none absolute -right-12 -top-20 h-56 w-56 rounded-full opacity-[0.08]" style={{ background: 'var(--color-gold)', filter: 'blur(48px)' }} />
+        <div className="relative flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
+          <div className="max-w-2xl">
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.16em]" style={{ borderColor: 'var(--color-border)', color: 'var(--color-muted-foreground)' }}>
+              <Activity size={12} style={{ color: 'var(--color-gold)' }} /> Investigation workspace
+            </div>
+            <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">Evidence Analysis</h1>
+            <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
+              Upload evidence to the VERITECH backend and review a separate browser-local preview. Persisted case findings and agent execution are reviewed in Case Workspace.
+            </p>
             {activeCase && (
-              <span className="ml-2 font-mono text-xs opacity-70">
-                Case: {activeCase.case_number ?? activeCase.id.slice(0, 8)} · {activeCase.case_name}
-              </span>
+              <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
+                <span className="rounded-lg border px-3 py-1.5 font-mono text-muted-foreground" style={{ borderColor: 'var(--color-border)' }}>
+                  {activeCase.case_number ?? activeCase.id.slice(0, 8)}
+                </span>
+                <span className="font-medium text-foreground">{activeCase.case_name}</span>
+              </div>
             )}
-          </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[11px] font-medium" style={{ background: 'var(--color-gold-dim)', color: 'var(--color-gold)' }}>
+              <Info size={13} /> Browser preview
+            </span>
+            <button
+              type="button"
+              onClick={handleUploadNewEvidence}
+              disabled={phase === 'processing' || Boolean(readProgress) || Boolean(processProgress)}
+              className="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-slate-950 shadow-sm transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+              style={{ background: 'var(--color-gold)' }}
+            >
+              <RefreshCw size={14} /> New evidence batch
+            </button>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          {result && <RiskBadge level={result.riskLevel} />}
-          <button
-            type="button"
-            onClick={handleUploadNewEvidence}
-            disabled={phase === 'processing' || Boolean(readProgress) || Boolean(processProgress)}
-            className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold text-slate-950 shadow-sm transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
-            style={{ background: 'var(--color-gold)' }}
-          >
-            <RefreshCw size={14} />
-            Upload New Evidence / Clear Case
-          </button>
-        </div>
-      </div>
+      </section>
 
-      {/* ── Stat row ── */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      {/* Browser-local preview metrics */}
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {[
-          { label: 'Evidence Files',     value: files.filter((f) => f.status !== 'Skipped').length, icon: FileText     },
-          { label: 'Files Processed',    value: files.filter((f) => f.status === 'Processed').length, icon: CheckCircle2 },
-          { label: 'Entities Extracted', value: result?.entities.length ?? 0,                         icon: Network      },
-          { label: 'Cross-Case Alerts',  value: result?.crossCaseAlerts.length ?? 0,                  icon: ShieldAlert  },
-        ].map(({ label, value, icon: Icon }) => (
+          { label: 'Preview files', value: files.filter((f) => f.status !== 'Skipped').length, icon: FileText, detail: 'Selected in this browser' },
+          { label: 'Preview processed', value: files.filter((f) => f.status === 'Processed').length, icon: CheckCircle2, detail: 'Local preview parsing' },
+          { label: 'Preview entities', value: result?.entities.length ?? 0, icon: Network, detail: 'Not a persisted case count' },
+          { label: 'Preview matches', value: result?.crossCaseAlerts.length ?? '—', icon: ShieldAlert, detail: 'Verify matches in Case Workspace' },
+        ].map(({ label, value, icon: Icon, detail }) => (
           <div
             key={label}
-            className="rounded-xl px-5 py-4 border"
+            className="group rounded-2xl border p-4 transition-transform duration-200 hover:-translate-y-0.5 sm:p-5"
             style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}
           >
-            <div className="flex items-center gap-2 mb-1">
-              <Icon size={14} style={{ color: 'var(--color-gold)' }} />
-              <p className="text-xs text-muted-foreground">{label}</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl" style={{ background: 'var(--color-gold-dim)', color: 'var(--color-gold)' }}><Icon size={16} /></span>
             </div>
-            <p className="text-2xl font-bold text-foreground">{value}</p>
+            <p className="mt-3 text-2xl font-semibold tracking-tight text-foreground">{value}</p>
+            <p className="mt-1 text-[10px] text-muted-foreground">{detail}</p>
           </div>
         ))}
       </div>
