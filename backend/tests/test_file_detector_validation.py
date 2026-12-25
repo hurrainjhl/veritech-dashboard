@@ -115,11 +115,11 @@ class FileDetectorValidationTests(unittest.TestCase):
 
     def test_email_requires_header_block_and_separator(self):
         data = (
-            b"From: alice@example.test\\n"
-            b"To: bob@example.test\\n"
-            b"Subject: Test message\\n"
-            b"Date: Fri, 25 Dec 2026 10:00:00 +0000\\n\\n"
-            b"This is a test email body.\\n"
+            b"From: alice@example.test\n"
+            b"To: bob@example.test\n"
+            b"Subject: Test message\n"
+            b"Date: Fri, 25 Dec 2026 10:00:00 +0000\n\n"
+            b"This is a test email body.\n"
         )
         result = self.detector.detect_from_bytes(data, "message.eml")
         self.assertEqual(result["detected_format"], "eml")
