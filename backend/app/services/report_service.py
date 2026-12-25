@@ -186,7 +186,7 @@ class ReportService:
             ["Case created", _safe_text(case.get("created_at"))],
             ["Report scope", "Snapshot of case records persisted in VERITECH at report-generation time."],
         ]
-        add_table(["Field", "Recorded value"], case_rows, [43 * mm, 145 * mm])
+        add_table(["Field", "Recorded value"], case_rows, [40 * mm, 134 * mm])
 
         add_section("2. Evidence inventory and integrity")
         evidence_rows = []
@@ -273,7 +273,27 @@ class ReportService:
                 story.append(_paragraph("Evidence summary — " + _safe_text(summary.get("original_filename")), body))
                 story.append(_paragraph(text, body))
 
-        add_section("6. Audit and processing history")
+        add_section("6. Agent findings by evidence")
+        agent_findings = findings.get("agent_findings", [])
+        if agent_findings:
+            for item in agent_findings:
+                story.append(_paragraph(
+                    _safe_text(item.get("agent")) + " · " +
+                    _safe_text(item.get("original_filename")) + " · " +
+                    "Evidence ID: " + _safe_text(item.get("evidence_id")),
+                    body,
+                ))
+                story.append(_paragraph(
+                    "Status: " + _safe_text(item.get("status")) +
+                    " · Summary: " + _safe_text(item.get("summary")),
+                    small,
+                ))
+                if item.get("findings"):
+                    story.append(_paragraph("Structured findings: " + _safe_text(item.get("findings")), small))
+        else:
+            story.append(_paragraph("No structured per-evidence agent findings are available.", body))
+
+        add_section("7. Audit and processing history")
         audit_rows = [
             [_safe_text(item.get("timestamp")), _safe_text(item.get("action")),
              _safe_text(item.get("user_id")), _safe_text(item.get("details"))]
@@ -285,16 +305,28 @@ class ReportService:
         else:
             story.append(_paragraph("No audit events are recorded for this case.", body))
 
-        add_section("7. Examination environment and provenance")
+        add_section("8. Examination environment and provenance")
         environment = report.get("examination_environment") or {}
         for key, value in environment.items():
             story.append(_paragraph(_safe_text(key) + ": " + _safe_text(value), body))
 
-        add_section("8. Limitations and unresolved items")
+        add_section("9. Limitations and unresolved items")
         for limitation in report.get("limitations", []):
             story.append(_paragraph("• " + _safe_text(limitation), body))
 
-        add_section("9. Technical conclusion")
+        add_section("10. Analyst notes")
+        notes = report.get("analyst_notes", [])
+        if notes:
+            for note in notes:
+                story.append(_paragraph(
+                    _safe_text(note.get("author")) + " · " + _safe_text(note.get("created_at")),
+                    small,
+                ))
+                story.append(_paragraph(note.get("content"), body))
+        else:
+            story.append(_paragraph("No analyst notes are recorded for this case.", body))
+
+        add_section("11. Technical conclusion")
         story.append(_paragraph(
             "This document is a generated snapshot of the records available to VERITECH at the "
             "stated generation time. It does not independently establish authorship, identity, "
