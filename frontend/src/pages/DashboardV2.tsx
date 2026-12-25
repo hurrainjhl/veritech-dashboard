@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Card } from '../components/common/Card'
-import AgentStatus, { AGENTS } from '../components/common/AgentStatus'
+import AgentStatus from '../components/common/AgentStatus'
 import { useForensics, type FileItem } from '../context/ForensicsContext'
 import { useCases } from '../context/CaseContext'
 import { useToast } from '../context/ToastContext'
@@ -284,12 +284,6 @@ function FolderGroupRow({
 
 const FIT_VIEW: FitViewOptions = { padding: 0.2 }
 
-function allAgentStatuses(status: 'processing' | 'completed' | 'failed') {
-  const statuses: Record<string, 'processing' | 'completed' | 'failed'> = {}
-  for (const agent of AGENTS) statuses[agent.name] = status
-  return statuses
-}
-
 export function DashboardV2() {
   const navigate = useNavigate()
   const { activeCase } = useCases()
@@ -300,7 +294,6 @@ export function DashboardV2() {
     getAgentStatuses,
     setFiles,
     setPhase,
-    setAgentStatuses,
     addFiles,
     resetCase,
   } = useForensics()
@@ -495,7 +488,6 @@ export function DashboardV2() {
     if (rawFiles.length === 0) return
 
     setPhase(caseId, 'processing')
-    setAgentStatuses(caseId, allAgentStatuses('processing'))
     const processingToastId = notify(
       `Processing ${rawFiles.length} file${rawFiles.length === 1 ? '' : 's'}... Please wait.`,
       'loading',
@@ -536,15 +528,11 @@ export function DashboardV2() {
         prev.map((f) => f.status === 'Processing' ? { ...f, status: 'Processed' } : f)
       )
       setPhase(caseId, 'completed')
-      setAgentStatuses(caseId, allAgentStatuses('completed'))
       dismiss(processingToastId)
       notify(
-        `Evidence processed! Found ${parsed.entities.length} entities and ${parsed.crossCaseAlerts.length} alerts.`,
+        `Local preview generated: ${parsed.entities.length} entities. Backend processing is tracked separately in the case workspace.`,
         'success',
       )
-      if (parsed.crossCaseAlerts.length > 0) {
-        notify('High Priority: Shared entity found in previous investigations!', 'warning')
-      }
     } catch (err) {
       setProcessProgress(null)
       setParseError(err instanceof Error ? err.message : 'Parsing failed')
@@ -552,7 +540,6 @@ export function DashboardV2() {
         prev.map((f) => f.status === 'Processing' ? { ...f, status: 'Failed' } : f)
       )
       setPhase(caseId, 'idle')
-      setAgentStatuses(caseId, allAgentStatuses('failed'))
       dismiss(processingToastId)
       notify(err instanceof Error ? err.message : 'Evidence processing failed.', 'error')
     }
@@ -623,7 +610,7 @@ export function DashboardV2() {
             Evidence Analysis Dashboard
           </h1>
           <p className="text-muted-foreground mt-1 text-sm">
-            Offline forensic analysis — nothing leaves this machine.
+            Evidence is uploaded to the VERITECH backend. This dashboard also creates a separate browser-local preview.
             {activeCase && (
               <span className="ml-2 font-mono text-xs opacity-70">
                 Case: {activeCase.case_number ?? activeCase.id.slice(0, 8)} · {activeCase.case_name}
@@ -683,7 +670,7 @@ export function DashboardV2() {
               <div>
                 <h2 className="text-sm font-semibold text-foreground">Evidence Upload</h2>
                 <p className="text-[11px] text-muted-foreground mt-0.5">
-                  Drop files or entire folders — parsed locally, never sent anywhere
+                  Files are uploaded for backend validation and analysis; a separate local preview is generated here.
                 </p>
               </div>
               <button
@@ -694,7 +681,7 @@ export function DashboardV2() {
                 style={{ background: 'var(--color-gold)', color: '#111' }}
               >
                 {isProcessing ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
-                {isProcessing ? 'Processing…' : 'Process Evidence'}
+                {isProcessing ? 'Building preview…' : 'Upload & Build Preview'}
               </button>
             </div>
 
