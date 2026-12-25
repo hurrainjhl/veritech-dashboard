@@ -30,7 +30,6 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
   const { user, signOut } = useAuth();
   const { cases, activeCase, setActiveCaseId } = useCases();
 
-  const isLight = theme === 'light';
 
   const caseDashboardPath = activeCase ? `/cases/${activeCase.id}` : '/cases';
   const evidencePath     = activeCase ? `/cases/${activeCase.id}/evidence` : '/evidence';
@@ -81,15 +80,15 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
     <aside
       className={`fixed left-0 top-0 h-screen w-64 flex flex-col z-[60] overflow-y-auto transition-transform duration-200 lg:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}
       style={{
-        background: isLight ? '#ffffff' : 'var(--color-surface)',
-        borderRight: `1px solid ${isLight ? '#e5e7eb' : 'var(--color-border-subtle)'}`,
+        background: 'var(--color-surface)',
+        borderRight: '1px solid var(--color-border-subtle)',
       }}
     >
       {/* Logo */}
       <div
         className="px-4 py-4"
         style={{
-          borderBottom: `1px solid ${isLight ? '#e5e7eb' : 'var(--color-border-subtle)'}`,
+          borderBottom: '1px solid var(--color-border-subtle)',
         }}
       >
         <BrandLogo size="md" lightText={!isLight} />
@@ -99,12 +98,12 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
       <div
         className="px-4 py-3"
         style={{
-          borderBottom: `1px solid ${isLight ? '#e5e7eb' : 'var(--color-border-subtle)'}`,
+          borderBottom: '1px solid var(--color-border-subtle)',
         }}
       >
         <div
           className="text-[10px] font-semibold tracking-widest uppercase mb-2"
-          style={{ color: '#6b7280' }}
+          style={{ color: 'var(--color-muted-foreground)' }}
         >
           FORENSIC WORKSPACE
         </div>
@@ -121,9 +120,9 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
               aria-label="Active investigation case"
               className="w-full appearance-none pl-3 pr-8 py-2 rounded-lg text-xs font-medium outline-none cursor-pointer transition"
               style={{
-                background: isLight ? '#f3f4f6' : 'var(--color-surface-2)',
+                background: 'var(--color-surface-2)',
                 border: `1px solid var(--color-border)`,
-                color: isLight ? '#111827' : 'var(--color-foreground)',
+                color: 'var(--color-foreground)',
               }}
             >
               {!activeCase && <option value="">No active case</option>}
@@ -136,10 +135,10 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
             <ChevronDown
               size={13}
               className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
-              style={{ color: '#6b7280' }}
+              style={{ color: 'var(--color-muted-foreground)' }}
             />
             {activeCase?.case_number && (
-              <div className="text-[10px] mt-1.5 ml-1 font-mono" style={{ color: '#6b7280' }}>
+              <div className="text-[10px] mt-1.5 ml-1 font-mono" style={{ color: 'var(--color-muted-foreground)' }}>
                 {activeCase.case_number}
               </div>
             )}
@@ -149,7 +148,7 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
             to="/cases"
             className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition"
             style={{
-              background: isLight ? '#f3f4f6' : 'var(--color-surface-2)',
+              background: 'var(--color-surface-2)',
               border: `1px solid var(--color-border)`,
               color: '#6b7280',
             }}
@@ -164,11 +163,11 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
       <div className="px-3 py-3">
         <div
           className="text-[10px] font-semibold tracking-widest uppercase mb-2 px-1"
-          style={{ color: '#6b7280' }}
+          style={{ color: 'var(--color-muted-foreground)' }}
         >
           WORKSPACE
         </div>
-        <nav className="space-y-0.5">
+        <nav aria-label="Workspace navigation" className="space-y-0.5">
           {workspaceNav.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.path, item.matchPrefix);
@@ -177,14 +176,11 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
                 key={item.label}
                 to={item.path}
                 onClick={onNavigate}
+                aria-current={active ? "page" : undefined}
                 className="flex items-center justify-between px-3 py-2 rounded-lg text-sm transition-all"
                 style={{
                   background: active ? 'var(--color-gold-dim)' : 'transparent',
-                  color: active
-                    ? 'var(--color-gold)'
-                    : isLight
-                      ? '#374151'
-                      : '#9ca3af',
+                  color: active ? 'var(--color-gold)' : 'var(--color-muted-foreground)',
                   borderLeft: active ? '2px solid var(--color-gold)' : '2px solid transparent',
                 }}
               >
@@ -213,11 +209,11 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
       <div className="px-3 py-2">
         <div
           className="text-[10px] font-semibold tracking-widest uppercase mb-2 px-1"
-          style={{ color: '#6b7280' }}
+          style={{ color: 'var(--color-muted-foreground)' }}
         >
           CASE TOOLS
         </div>
-        <nav className="space-y-0.5">
+        <nav aria-label="Case tools navigation" className="space-y-0.5">
           {caseToolsNav.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.path);
@@ -229,11 +225,7 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
                 className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-all"
                 style={{
                   background: active ? 'var(--color-gold-dim)' : 'transparent',
-                  color: active
-                    ? 'var(--color-gold)'
-                    : isLight
-                      ? '#374151'
-                      : '#9ca3af',
+                  color: active ? 'var(--color-gold)' : 'var(--color-muted-foreground)',
                 }}
               >
                 <Icon size={15} />
@@ -251,7 +243,7 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
         <div
           className="rounded-lg px-3 py-2 flex items-center gap-2"
           style={{
-            background: isLight ? '#f3f4f6' : 'var(--color-surface-2)',
+            background: 'var(--color-surface-2)',
             border: `1px solid var(--color-border)`,
           }}
         >
@@ -259,11 +251,11 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
           <div>
             <div
               className="text-xs font-medium"
-              style={{ color: isLight ? '#374151' : 'var(--color-foreground)' }}
+              style={{ color: 'var(--color-foreground)' }}
             >
               Local PostgreSQL Auth
             </div>
-            <div className="text-[10px]" style={{ color: '#6b7280' }}>
+            <div className="text-[10px]" style={{ color: 'var(--color-muted-foreground)' }}>
               Accounts stored locally
             </div>
           </div>
@@ -276,7 +268,7 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
           to="/settings"
           onClick={onNavigate}
           className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition"
-          style={{ color: '#6b7280' }}
+          style={{ color: 'var(--color-muted-foreground)' }}
         >
           <Settings size={15} />
           <span className="font-medium">Settings</span>
@@ -287,12 +279,12 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
       <div
         className="px-4 pb-3"
         style={{
-          borderTop: `1px solid ${isLight ? '#e5e7eb' : 'var(--color-border-subtle)'}`,
+          borderTop: '1px solid var(--color-border-subtle)',
         }}
       >
         <div
           className="text-[10px] font-semibold tracking-widest uppercase mt-3 mb-2"
-          style={{ color: '#6b7280' }}
+          style={{ color: 'var(--color-muted-foreground)' }}
         >
           APPEARANCE
         </div>
@@ -310,7 +302,7 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
                     : isLight
                       ? '#f3f4f6'
                       : 'var(--color-surface-2)',
-                color: theme === t.value ? '#111111' : '#6b7280',
+                color: theme === t.value ? 'var(--color-primary-foreground)' : 'var(--color-muted-foreground)',
                 border: `1px solid ${theme === t.value ? 'var(--color-gold)' : 'var(--color-border)'}`,
               }}
             >
@@ -324,7 +316,7 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
       <div
         className="px-4 py-3 flex items-center gap-3"
         style={{
-          borderTop: `1px solid ${isLight ? '#e5e7eb' : 'var(--color-border-subtle)'}`,
+          borderTop: '1px solid var(--color-border-subtle)',
         }}
       >
         <div
@@ -336,11 +328,11 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
         <div className="flex-1 min-w-0">
           <div
             className="text-xs font-semibold truncate"
-            style={{ color: isLight ? '#111827' : 'var(--color-foreground)' }}
+            style={{ color: 'var(--color-foreground)' }}
           >
             {user?.fullName || 'Investigator'}
           </div>
-          <div className="text-[10px] truncate" style={{ color: '#6b7280' }}>
+          <div className="text-[10px] truncate" style={{ color: 'var(--color-muted-foreground)' }}>
             {user?.email ?? ''}
           </div>
         </div>
