@@ -95,6 +95,37 @@ class FileDetectorValidationTests(unittest.TestCase):
         self.assertEqual(result["validation_status"], "corrupt")
         self.assertFalse(result["is_supported"])
 
+    def test_plain_text_with_date_field_is_not_misidentified_as_email(self):
+        data = (
+            b"VERITECH SYNTHETIC FORENSIC TEST\\n"
+            b"This file contains fictional information for software testing only.\\n\\n"
+            b"Date: 2026-12-20 10:30:00\\n"
+            b"Sender: Alice Morgan\\n"
+            b"Recipient: Bob Carter\\n"
+            b"Message: Please review the project payment record.\\n\\n"
+            b"Transaction: Transfer of USD 250.00\\n"
+            b"Reference: TEST-TRANSFER-001\\n\\n"
+            b"Location: Islamabad, Pakistan\\n"
+            b"Coordinates: 33.6844, 73.0479\\n"
+        )
+        result = self.detector.detect_from_bytes(data, "synthetic.txt")
+        self.assertEqual(result["detected_format"], "text")
+        self.assertEqual(result["category"], "text")
+        self.assertEqual(result["validation_status"], "identified")
+
+    def test_email_requires_header_block_and_separator(self):
+        data = (
+            b"From: alice@example.test\\n"
+            b"To: bob@example.test\\n"
+            b"Subject: Test message\\n"
+            b"Date: Fri, 25 Dec 2026 10:00:00 +0000\\n\\n"
+            b"This is a test email body.\\n"
+        )
+        result = self.detector.detect_from_bytes(data, "message.eml")
+        self.assertEqual(result["detected_format"], "eml")
+        self.assertEqual(result["category"], "email")
+        self.assertEqual(result["validation_status"], "identified")
+
     def test_text_is_identified_from_content(self):
         result = self.detector.detect_from_bytes(b"2026-12-25 login succeeded\n", "events.log")
         self.assertEqual(result["category"], "text")
