@@ -61,14 +61,14 @@ export function ActiveLearningFeedback({ caseId }: ActiveLearningFeedbackProps) 
   };
 
   return (
-    <section className="rounded-xl border border-slate-800 bg-[#0F172A] shadow-lg overflow-hidden">
+    <section className="rounded-lg border shadow-sm overflow-hidden" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-900/70">
+      <div className="flex items-center justify-between px-4 py-3 border-b" style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface-2)' }}>
         <div className="flex items-center gap-2">
-          <Sparkles size={14} style={{ color: '#F5B041' }} />
+          <Sparkles size={14} style={{ color: 'var(--color-gold)' }} />
           <div>
-            <h2 className="text-sm font-semibold text-slate-100">Feedback</h2>
-            <p className="text-[11px] text-slate-400">Active Learning Entity Validation</p>
+            <h2 className="text-sm font-semibold text-foreground">Analyst feedback</h2>
+            <p className="text-[11px] text-muted-foreground">Review an extracted entity for this case</p>
           </div>
         </div>
       </div>
@@ -78,7 +78,7 @@ export function ActiveLearningFeedback({ caseId }: ActiveLearningFeedbackProps) 
         <div>
           <label
             htmlFor="al-entity-type"
-            className="block text-[11px] font-medium text-slate-300 mb-1"
+            className="mb-1 block text-[11px] font-medium text-muted-foreground"
           >
             Entity Type
           </label>
@@ -86,7 +86,7 @@ export function ActiveLearningFeedback({ caseId }: ActiveLearningFeedbackProps) 
             id="al-entity-type"
             value={entityType}
             onChange={(e) => setEntityType(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg text-xs bg-slate-900 border border-slate-700 text-slate-100 outline-none focus:border-[#F5B041]"
+            className="w-full rounded-md border px-3 py-2 text-xs text-foreground outline-none focus:border-gold" style={{ background: 'var(--color-surface-2)', borderColor: 'var(--color-border)' }}
           >
             {ENTITY_TYPES.map((t) => (
               <option key={t.value} value={t.value}>
@@ -99,7 +99,7 @@ export function ActiveLearningFeedback({ caseId }: ActiveLearningFeedbackProps) 
         <div>
           <label
             htmlFor="al-entity-name"
-            className="block text-[11px] font-medium text-slate-300 mb-1"
+            className="mb-1 block text-[11px] font-medium text-muted-foreground"
           >
             Entity Name
           </label>
@@ -109,14 +109,14 @@ export function ActiveLearningFeedback({ caseId }: ActiveLearningFeedbackProps) 
             value={entityName}
             onChange={(e) => setEntityName(e.target.value)}
             placeholder="e.g., Alice Vance"
-            className="w-full px-3 py-2 rounded-lg text-xs bg-slate-900 border border-slate-700 text-slate-100 placeholder:text-slate-500 outline-none focus:border-[#F5B041]"
+            className="w-full rounded-md border px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-gold" style={{ background: 'var(--color-surface-2)', borderColor: 'var(--color-border)' }}
           />
         </div>
 
         <div>
           <label
             htmlFor="al-correct-name"
-            className="block text-[11px] font-medium text-slate-300 mb-1"
+            className="mb-1 block text-[11px] font-medium text-muted-foreground"
           >
             Correct Name
           </label>
@@ -126,17 +126,19 @@ export function ActiveLearningFeedback({ caseId }: ActiveLearningFeedbackProps) 
             value={correctName}
             onChange={(e) => setCorrectName(e.target.value)}
             placeholder="Optional corrected entity name"
-            className="w-full px-3 py-2 rounded-lg text-xs bg-slate-900 border border-slate-700 text-slate-100 placeholder:text-slate-500 outline-none focus:border-[#F5B041]"
+            className="w-full rounded-md border px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-gold" style={{ background: 'var(--color-surface-2)', borderColor: 'var(--color-border)' }}
           />
         </div>
 
         {statusMessage && (
           <div
-            className={`flex items-start gap-2 rounded-lg px-3 py-2 text-[11px] border ${
-              statusMessage.type === 'success'
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                : 'bg-red-500/10 border-red-500/30 text-red-300'
-            }`}
+            role={statusMessage.type === 'success' ? 'status' : 'alert'}
+            className="flex items-start gap-2 rounded-md border px-3 py-2 text-[11px]"
+            style={{
+              background: 'var(--color-surface-2)',
+              borderColor: statusMessage.type === 'success' ? 'var(--color-success)' : 'var(--color-danger)',
+              color: statusMessage.type === 'success' ? 'var(--color-success)' : 'var(--color-danger)',
+            }}
           >
             {statusMessage.type === 'success' ? (
               <CheckCircle2 size={13} className="mt-0.5 flex-shrink-0" />
@@ -152,8 +154,8 @@ export function ActiveLearningFeedback({ caseId }: ActiveLearningFeedbackProps) 
             type="button"
             disabled={submitting}
             onClick={() => void handleSubmitFeedback('confirm')}
-            className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition hover:opacity-90 disabled:opacity-50 cursor-pointer"
-            style={{ backgroundColor: '#F5B041', color: '#0F172A' }}
+            className="flex items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-semibold transition hover:opacity-90 disabled:opacity-50 cursor-pointer"
+            style={{ backgroundColor: 'var(--color-gold)', color: 'var(--color-primary-foreground)' }}
           >
             {submitting ? <Loader2 size={13} className="animate-spin" /> : null}
             Confirm
@@ -163,7 +165,7 @@ export function ActiveLearningFeedback({ caseId }: ActiveLearningFeedbackProps) 
             type="button"
             disabled={submitting}
             onClick={() => void handleSubmitFeedback('correct')}
-            className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-700 bg-slate-800 text-slate-100 hover:border-[#F5B041] hover:text-[#F5B041] transition disabled:opacity-50 cursor-pointer"
+            className="flex items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-xs font-semibold text-foreground transition hover:border-gold hover:text-gold disabled:opacity-50 cursor-pointer" style={{ background: 'var(--color-surface-2)', borderColor: 'var(--color-border)' }}
           >
             Correct
           </button>
