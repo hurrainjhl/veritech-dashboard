@@ -67,3 +67,12 @@ Neither item is represented as parser-validated or successfully analysed solely 
 ### Deferred to FYP-III
 
 Formal parcel/seal intake, recovery memo fields, device acquisition and write-blocker records, examiner-to-examiner custody transfers, examiner signatures/approvals, legal-template variants and jurisdiction-specific legal review remain deferred. The current report is a preliminary technical snapshot, not a court-compliance certification.
+
+
+### Report integrity and usability refinements
+
+- `617d2b0` — Report artifact writing now removes a partially moved JSON/PDF pair if the second atomic replacement fails.
+- `1dd0690`, `9044910` — Parser-derived findings are included only when the parsed artifact's case ID, evidence ID and source SHA-256 match the persisted evidence record. The source SHA-256 is retained with each finding.
+- `d4a718f` — The agent execution table was fitted to the A4 printable width.
+- `5c6a4b0`, `3d2a8ad` — The Reports workspace uses decimal file-size units and warns whenever a generated report contains integrity, evidence-validation or scope limitations.
+- The current branch head is `9044910`. No automated workflow run is configured/available for this head; local backend tests, frontend build and report download verification remain outstanding.
