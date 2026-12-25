@@ -223,3 +223,13 @@ The default dashboard's legacy parsing/data-flow reconciliation remains open. No
 - Kept all existing routes, case selection behavior, theme controls, account controls and navigation destinations. The change is an information-architecture and interaction-surface refinement, not a palette replacement.
 - Reduced navigation label casing and tightened icon/text alignment for a quieter, more professional workspace.
 - Verification: committed to `feature/location-financial-forensics`; local TypeScript/Vite build and visual checks across Light, Dark and Cyber themes are pending. No build or browser pass is claimed.
+
+
+### Analyst-first design system baseline
+
+- `0ced25d` — Added root `DESIGN.md), documenting the existing VERITECH visual identity from the current runtime tokens: navy/slate surfaces, gold brand accent, semantic status colors, restrained shape language and the existing typography direction. The document explicitly preserves the `/logo.png` asset and the Dark, Light and Cyber themes.
+- `9debf8b` — Added root `UX-CONTRACT.md` to establish shared ownership for the application shell, navigation, brand mark, theme, cards, notifications, API access and case state. It records analyst workflows, backend source-of-truth rules, accessible interaction expectations and verification requirements.
+- The selected direction is a calm, professional forensic workstation: keep the interface simple, prioritize case context and the next useful analyst action, use progressive disclosure for advanced controls, and avoid decorative complexity.
+- This is a design/behavior baseline only. It does not claim that the full UI redesign is implemented or verified. Existing logo, theme values, routes, backend behavior and forensic capabilities remain protected constraints.
+- Next implementation work should use these documents to refine the shared shell and then migrate high-use analyst workflows (case overview and evidence workspace) in bounded changes. Keep existing feature paths available.
+- Verification status: documentation committed remotely. No local build, browser, keyboard, responsive or theme verification is claimed by this documentation change.
