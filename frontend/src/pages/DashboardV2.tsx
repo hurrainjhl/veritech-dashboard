@@ -21,6 +21,7 @@ import {
   type DroppedFile,
 } from '../lib/folderReader'
 import {
+  Activity,
   UploadCloud,
   Loader2,
   Play,
