@@ -215,3 +215,11 @@ The default dashboard's legacy parsing/data-flow reconciliation remains open. No
 - PDF title and export confirmation use “Forensic Case Report” / “Case report PDF”. The report notes explain the limits of the available information in plain investigative language.
 - Case metadata, evidence values, entity records, counts and source filenames are not rewritten for presentation. The case name continues to come from the saved case record.
 - Local frontend build and browser/PDF review are still pending; no verification pass is claimed.
+
+### Sidebar navigation and workflow grouping
+
+- `74fd830` — Reorganized the persistent sidebar into three investigator-oriented groups: Overview, Investigation, and Analysis & review.
+- Evidence, entities, knowledge graphs, case timeline and event log are grouped together as investigation work. Ask VERITECH, analyst notes, reports, analytics and cross-case intelligence are grouped as review/analysis tools.
+- Kept all existing routes, case selection behavior, theme controls, account controls and navigation destinations. The change is an information-architecture and interaction-surface refinement, not a palette replacement.
+- Reduced navigation label casing and tightened icon/text alignment for a quieter, more professional workspace.
+- Verification: committed to `feature/location-financial-forensics`; local TypeScript/Vite build and visual checks across Light, Dark and Cyber themes are pending. No build or browser pass is claimed.
