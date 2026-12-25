@@ -873,34 +873,44 @@ async def generate_case_report(
                                 "summary": agent_output.get("summary") or agent_output.get("message"),
                                 "findings": agent_output.get("findings") or {},
                             })
-                    entity_result = analysis.get("entity") or {}
-                    entity_findings = entity_result.get("findings") or {} if isinstance(entity_result, dict) else {}
-                    for item in entity_findings.get("entity_records", []) if isinstance(entity_findings, dict) else []:
-                        if isinstance(item, dict):
-                            entities.append({
-                                "evidence_id": evidence.id,
-                                "original_filename": evidence.original_filename,
-                                "source_sha256": evidence.sha256_hash,
-                                "name": item.get("name"),
-                                "type": item.get("type"),
-                                "source_file": item.get("source_file") or parsed_record.get("original_file"),
-                                "attributes": item.get("attributes") or {},
-                            })
+                    entity_result = analysis.get("entity")
+                    entity_findings = (
+                        entity_result.get("findings") or {}
+                        if isinstance(entity_result, dict)
+                        else {}
+                    )
+                    if isinstance(entity_findings, dict):
+                        for item in entity_findings.get("entity_records", []):
+                            if isinstance(item, dict):
+                                entities.append({
+                                    "evidence_id": evidence.id,
+                                    "original_filename": evidence.original_filename,
+                                    "source_sha256": evidence.sha256_hash,
+                                    "name": item.get("name"),
+                                    "type": item.get("type"),
+                                    "source_file": item.get("source_file") or parsed_record.get("original_file"),
+                                    "attributes": item.get("attributes") or {},
+                                })
 
-                    timeline_result = analysis.get("timeline") or {}
-                    timeline_findings = timeline_result.get("findings") or {} if isinstance(timeline_result, dict) else {}
-                    for item in timeline_findings.get("timeline_events", []) if isinstance(timeline_findings, dict) else []:
-                        if isinstance(item, dict):
-                            timeline_events.append({
-                                "evidence_id": evidence.id,
-                                "original_filename": evidence.original_filename,
-                                "source_sha256": evidence.sha256_hash,
-                                "timestamp": item.get("timestamp"),
-                                "event_type": item.get("event_type") or "Event",
-                                "description": item.get("content") or item.get("description"),
-                                "source_file": item.get("source") or parsed_record.get("original_file"),
-                                "evidence_quote": item.get("evidence_quote"),
-                            })
+                    timeline_result = analysis.get("timeline")
+                    timeline_findings = (
+                        timeline_result.get("findings") or {}
+                        if isinstance(timeline_result, dict)
+                        else {}
+                    )
+                    if isinstance(timeline_findings, dict):
+                        for item in timeline_findings.get("timeline_events", []):
+                            if isinstance(item, dict):
+                                timeline_events.append({
+                                    "evidence_id": evidence.id,
+                                    "original_filename": evidence.original_filename,
+                                    "source_sha256": evidence.sha256_hash,
+                                    "timestamp": item.get("timestamp"),
+                                    "event_type": item.get("event_type") or "Event",
+                                    "description": item.get("content") or item.get("description"),
+                                    "source_file": item.get("source") or parsed_record.get("original_file"),
+                                    "evidence_quote": item.get("evidence_quote"),
+                                })
 
                 summary_path = parsed_dir / f"{evidence.id}_summary.json"
                 if summary_path.is_file():
