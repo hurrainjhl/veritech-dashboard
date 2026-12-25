@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, status
 from fastapi.responses import FileResponse
+import reportlab
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
@@ -1020,6 +1021,7 @@ async def generate_case_report(
         "examination_environment": {
             "application": "VERITECH",
             "report_generator": "ReportLab",
+            "report_generator_version": reportlab.Version,
             "parser_versions": "Not currently recorded per evidence item",
             "analysis_model_versions": "Not currently recorded per agent execution record",
             "timestamp_policy": (
