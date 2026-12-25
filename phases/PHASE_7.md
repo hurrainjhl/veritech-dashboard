@@ -284,3 +284,10 @@ The following UI refinements are committed on the feature branch. They preserve 
 - These are presentation, wording and accessibility changes. They do not alter agent algorithms, graph relationships, timeline records, case metadata, feedback API semantics or forensic conclusions.
 
 **Verification status:** Remote source changes are committed. Build and runtime checks are still outstanding in the user's local checkout. Verify all three themes, graph pan/zoom/layout/fullscreen, timeline selection by mouse and keyboard, agent state rendering, feedback confirmation/correction, and case switching. Do not mark Phase 7 complete until these checks pass.
+
+
+### Sidebar navigation TypeScript correction
+
+- `850f079` — Added a shared `NavItem` type for the three sidebar navigation groups. The optional `matchPrefix` and `badge` properties are now declared on the common item shape, so all navigation groups can be rendered through the same typed component logic without TypeScript union-property errors.
+- This is a typing-only correction. Navigation destinations, active-route matching, labels, badges, case selection and visual styling are unchanged.
+- The user's first local build after pulling the preceding UI refresh reported TS2339 at `Sidebar.tsx:175`. This correction addresses that reported error. The build has not yet been rerun, so the overall frontend build remains unverified.
