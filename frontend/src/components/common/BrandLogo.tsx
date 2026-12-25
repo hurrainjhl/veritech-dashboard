@@ -57,7 +57,7 @@ export function BrandLogo({ size = 'md', lightText = false, className }: BrandLo
         </div>
         <div
           className="text-[10px] tracking-widest uppercase truncate"
-          style={{ color: '#6b7280' }}
+          style={{ color: 'var(--color-muted-foreground)' }}
         >
           Digital Forensics Workspace
         </div>
