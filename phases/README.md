@@ -13,7 +13,7 @@ This directory is the project execution plan. Each phase has its own Markdown sp
 | 4 | Knowledge Graph and Cross-Evidence Correlation | Establish a provenance-aware graph and reliable cross-evidence/cross-case correlation. | Planned |
 | 5 | Analyst Feedback and Controlled Model Evaluation | Turn review feedback into auditable, versioned evaluation data and controlled model improvements. | Planned |
 | 6 | Forensic Reporting and Case Documentation | Produce reproducible reports tied to evidence, hashes, source references, tools and limitations. | Planned |
-| 7 | Authoritative Investigation Workspace | Align frontend workflows, status, findings, graph, timeline and reports with backend-persisted data. | Planned |
+| 7 | Authoritative Investigation Workspace | Align frontend workflows, status, findings, graph, timeline and reports with backend-persisted data. | In progress — UX audit and requirements |
 | 8 | Security, Validation and Operational Readiness | Complete end-to-end validation, access controls, resilience, deployment and operational safeguards. | Planned |
 
 ## Execution rules
