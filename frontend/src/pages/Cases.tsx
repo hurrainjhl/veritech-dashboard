@@ -430,9 +430,9 @@ export function Cases() {
               <div
                 className="px-4 py-3 rounded-lg text-xs flex items-start gap-2"
                 style={{
-                  background: 'rgba(239,68,68,0.1)',
-                  color: '#ef4444',
-                  border: '1px solid rgba(239,68,68,0.25)',
+                  background: 'var(--color-surface-2)',
+                  color: 'var(--color-danger)',
+                  border: '1px solid var(--color-danger)',
                 }}
               >
                 <AlertCircle size={15} className="mt-0.5 flex-shrink-0" />
