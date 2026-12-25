@@ -153,7 +153,7 @@ export function UnifiedTimeline({ events, loading = false }: UnifiedTimelineProp
           <button
             type="button"
             onClick={() => scrollByAmount(280)}
-            className="p-1.5 rounded-lg border border-slate-700 bg-slate-800/80 text-slate-300 hover:text-white hover:border-slate-600 transition cursor-pointer"
+            className="p-1.5 rounded-lg border text-muted-foreground hover:text-foreground transition cursor-pointer" style={{ background: "var(--color-surface)", borderColor: "var(--color-border)" }}
             aria-label="Scroll timeline right"
           >
             <ChevronRight size={14} />
@@ -161,8 +161,7 @@ export function UnifiedTimeline({ events, loading = false }: UnifiedTimelineProp
           <button
             type="button"
             onClick={() => setIsFullscreen((v) => !v)}
-            className="p-1.5 rounded-lg border transition cursor-pointer hover:border-gold" style={{ background: "var(--color-surface)", borderColor: "var(--color-border)" }}
-            style={{ color: "var(--color-gold)" }}
+            className="p-1.5 rounded-lg border transition cursor-pointer hover:border-gold" style={{ background: "var(--color-surface)", borderColor: "var(--color-border)", color: "var(--color-gold)" }}
             title={isFullscreen ? 'Exit Full Screen' : 'Full Screen'}
             aria-label={isFullscreen ? 'Exit Full Screen' : 'Full Screen'}
           >
@@ -181,7 +180,7 @@ export function UnifiedTimeline({ events, loading = false }: UnifiedTimelineProp
             Reconstructing forensic timeline...
           </div>
         ) : events.length === 0 ? (
-          <div className="py-10 text-center text-xs text-slate-400 w-full">
+          <div className="py-10 text-center text-xs text-muted-foreground w-full">
             No timeline events found yet. Upload and analyze evidence to populate the timeline.
           </div>
         ) : (
@@ -224,15 +223,16 @@ export function UnifiedTimeline({ events, loading = false }: UnifiedTimelineProp
 
                   {/* Colored dot on the horizontal line */}
                   <div
-                    className="relative z-10 w-3.5 h-3.5 rounded-full border-2 transition-transform group-hover:scale-125" style={{ borderColor: "var(--color-surface)" }}
+                    className="relative z-10 w-3.5 h-3.5 rounded-full border-2 transition-transform group-hover:scale-125"
                     style={{
+                      borderColor: "var(--color-surface)",
                       backgroundColor: meta.dotColor,
                       boxShadow: `0 0 10px ${meta.dotColor}`,
                     }}
                   />
 
                   {/* Small vertical connector */}
-                  <div className="w-px h-3 bg-slate-700" />
+                  <div className="w-px h-3" style={{ background: "var(--color-border)" }} />
 
                   {/* Event Card under the dot */}
                   <div
