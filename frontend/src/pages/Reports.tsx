@@ -50,7 +50,7 @@ function GraphSnapshot({ nodes, links }: { nodes: GraphNode[]; links: GraphLink[
   }, [nodes]);
 
   return (
-    <svg viewBox="0 0 1000 550" role="img" aria-label="Persisted case graph snapshot" className="h-full w-full">
+    <svg viewBox="0 0 1000 550" role="img" aria-label="Case entity graph" className="h-full w-full">
       {links.map((link, index) => {
         const source = positions.get(link.source);
         const target = positions.get(link.target);
@@ -348,7 +348,7 @@ export function Reports() {
               <FileCheck2 size={13} /> Investigation documentation
             </div>
             <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">Forensic Reports</h1>
-            <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">Compile a reviewable snapshot of persisted case findings, evidence chronology and graph context.</p>
+            <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">Review the findings, evidence chronology and entity relationships recorded for this case.</p>
             <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
               <span className={'rounded-full px-3 py-1 font-medium ' + sourceTone}>{sourceLabel}</span>
               {activeCase && <span className="rounded-full border px-3 py-1 text-muted-foreground" style={{ borderColor: 'var(--color-border)' }}>{activeCase.case_number ?? activeCase.id}</span>}
@@ -370,10 +370,10 @@ export function Reports() {
       ) : (
         <>
           <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <Metric icon={FileText} label="Entities" value={entities.length} detail="Returned by the entity source" />
-            <Metric icon={CalendarClock} label="Timeline events" value={events.length} detail="Parseable persisted timestamps" />
+            <Metric icon={FileText} label="Entities" value={entities.length} detail="Entities recorded for this case" />
+            <Metric icon={CalendarClock} label="Timeline events" value={events.length} detail="Recorded events with valid dates" />
             <Metric icon={Network} label="Graph structure" value={graph.nodes.length + ' / ' + graph.links.length} detail="Nodes / edges returned" />
-            <Metric icon={Activity} label="Summary records" value={summaries.length} detail="Persisted evidence summaries" />
+            <Metric icon={Activity} label="Summary records" value={summaries.length} detail="Summary entries in the case record" />
           </section>
 
           {loadError && (
@@ -406,13 +406,13 @@ export function Reports() {
                 </div>
                 <div className="mt-4 border-t pt-4" style={{ borderColor: 'var(--color-border)' }}>
                   <h3 className="text-sm font-semibold text-foreground">Analysis summary</h3>
-                  <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-muted-foreground">{summary || (loading ? 'Loading persisted case summaries…' : 'No case summary is available.')}</p>
+                  <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-muted-foreground">{summary || (loading ? 'Loading case summary…' : 'No case summary is available.')}</p>
                 </div>
               </section>
 
               <section className="rounded-2xl border p-5 sm:p-6" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
                 <div className="mb-4 flex items-center justify-between gap-3">
-                  <div><h2 className="text-base font-semibold text-foreground">Extracted entities</h2><p className="mt-1 text-xs text-muted-foreground">Backend records only unless the source is explicitly marked as local fallback.</p></div>
+                  <div><h2 className="text-base font-semibold text-foreground">Extracted entities</h2><p className="mt-1 text-xs text-muted-foreground">Entities recorded in the case database.</p></div>
                   <span className="rounded-full px-2.5 py-1 text-xs" style={{ background: 'var(--color-surface-2)', color: 'var(--color-muted-foreground)' }}>{entities.length} records</span>
                 </div>
                 {loading ? <p className="py-8 text-center text-sm text-muted-foreground">Loading entities…</p> : entities.length ? (
@@ -422,12 +422,12 @@ export function Reports() {
                       <tbody>{entities.map((entity) => <tr key={entity.id} className="border-t" style={{ borderColor: 'var(--color-border)' }}><td className="max-w-[240px] break-all px-3 py-3 text-xs font-medium text-foreground">{entity.name}</td><td className="px-3 py-3 text-xs text-muted-foreground">{entity.type}</td><td className="max-w-[180px] break-all px-3 py-3 text-xs text-muted-foreground">{entity.source}</td></tr>)}</tbody>
                     </table>
                   </div>
-                ) : <p className="py-8 text-center text-sm text-muted-foreground">No entities returned by the available source.</p>}
+                ) : <p className="py-8 text-center text-sm text-muted-foreground">No entities are recorded for this case.</p>}
               </section>
 
               <section className="rounded-2xl border p-5 sm:p-6" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
                 <div className="mb-4 flex items-center justify-between gap-3"><div><h2 className="text-base font-semibold text-foreground">Evidence chronology</h2><p className="mt-1 text-xs text-muted-foreground">Dates extracted from evidence, not upload or processing times.</p></div><Clock3 size={18} className="text-muted-foreground" /></div>
-                {events.length ? <ol className="space-y-4">{events.map((event) => <li key={event.id} className="relative border-l pl-4" style={{ borderColor: 'var(--color-border)' }}><span className="absolute -left-[5px] top-1 h-2 w-2 rounded-full" style={{ background: 'var(--color-gold)' }} /><p className="font-mono text-xs text-foreground">{new Date(event.timestamp).toLocaleString()}</p><p className="mt-1 text-sm text-muted-foreground">{event.description}</p><p className="mt-1 text-[10px] uppercase tracking-wider text-muted-foreground">{event.type}{event.source ? ' · ' + event.source : ''}</p></li>)}</ol> : <p className="py-6 text-center text-sm text-muted-foreground">No timeline events returned by the available source.</p>}
+                {events.length ? <ol className="space-y-4">{events.map((event) => <li key={event.id} className="relative border-l pl-4" style={{ borderColor: 'var(--color-border)' }}><span className="absolute -left-[5px] top-1 h-2 w-2 rounded-full" style={{ background: 'var(--color-gold)' }} /><p className="font-mono text-xs text-foreground">{new Date(event.timestamp).toLocaleString()}</p><p className="mt-1 text-sm text-muted-foreground">{event.description}</p><p className="mt-1 text-[10px] uppercase tracking-wider text-muted-foreground">{event.type}{event.source ? ' · ' + event.source : ''}</p></li>)}</ol> : <p className="py-6 text-center text-sm text-muted-foreground">No timeline events are recorded for this case.</p>}
               </section>
             </div>
 
@@ -436,7 +436,7 @@ export function Reports() {
                 <div className="mb-3 flex items-center justify-between"><h2 className="text-base font-semibold text-foreground">Knowledge graph</h2><Network size={17} className="text-muted-foreground" /></div>
                 <p className="mb-3 text-xs text-muted-foreground">{graph.nodes.length} nodes · {graph.links.length} edges</p>
                 <div ref={graphRef} className="h-[300px] overflow-hidden rounded-xl border" style={{ background: 'var(--color-surface-2)', borderColor: 'var(--color-border)' }}>
-                  {graph.nodes.length ? <GraphSnapshot nodes={graph.nodes} links={graph.links} /> : <div className="flex h-full items-center justify-center px-5 text-center text-xs text-muted-foreground">No persisted graph snapshot available.</div>}
+                  {graph.nodes.length ? <GraphSnapshot nodes={graph.nodes} links={graph.links} /> : <div className="flex h-full items-center justify-center px-5 text-center text-xs text-muted-foreground">No graph information is available for this case.</div>}
                 </div>
                 <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">Graph edges describe stored graph relationships or evidence grouping. They are not, by themselves, proof of a real-world relationship.</p>
               </section>
@@ -448,16 +448,16 @@ export function Reports() {
                   <div className="flex items-center justify-between gap-2"><span className="text-muted-foreground">Entity records</span><span className="font-medium text-foreground">{sourceState === 'backend' || sourceState === 'partial' ? 'Case database' : sourceState === 'local-fallback' ? 'Local preview' : 'Unavailable'}</span></div>
                   <div className="flex items-center justify-between gap-2"><span className="text-muted-foreground">Risk assessment</span><span className="font-medium text-muted-foreground">Not inferred by report</span></div>
                 </div>
-                <div className="mt-4 rounded-xl p-3 text-[11px] leading-relaxed" style={{ background: 'var(--color-surface-2)', color: 'var(--color-muted-foreground)' }}>This is a preliminary analytical export. It does not certify authenticity, attribution, proximity, intent, or legal admissibility. Validate original evidence, hashes, parser output and chain-of-custody records.</div>
+                <div className="mt-4 rounded-xl p-3 text-[11px] leading-relaxed" style={{ background: 'var(--color-surface-2)', color: 'var(--color-muted-foreground)' }}>The information in this report has not been independently verified. Check the original evidence, file hashes, extraction results and chain-of-custody records before drawing conclusions.</div>
               </section>
 
               <section className="rounded-2xl border p-5" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
-                <div className="mb-3 flex items-center gap-2"><Users size={17} className="text-muted-foreground" /><h2 className="text-base font-semibold text-foreground">Report checklist</h2></div>
+                <div className="mb-3 flex items-center gap-2"><Users size={17} className="text-muted-foreground" /><h2 className="text-base font-semibold text-foreground">Report contents</h2></div>
                 <ul className="space-y-2 text-xs text-muted-foreground">
-                  <li className="flex items-center gap-2"><CheckCircle2 size={14} style={{ color: isPersisted ? 'var(--color-success)' : 'var(--color-muted-foreground)' }} /> Backend source status displayed</li>
-                  <li className="flex items-center gap-2"><CheckCircle2 size={14} style={{ color: entities.length ? 'var(--color-success)' : 'var(--color-muted-foreground)' }} /> Entity section reflects available records</li>
-                  <li className="flex items-center gap-2"><CheckCircle2 size={14} style={{ color: events.length ? 'var(--color-success)' : 'var(--color-muted-foreground)' }} /> Chronology reflects available events</li>
-                  <li className="flex items-center gap-2"><CheckCircle2 size={14} style={{ color: 'var(--color-success)' }} /> Limitations included in export</li>
+                  <li className="flex items-center gap-2"><CheckCircle2 size={14} style={{ color: isPersisted ? 'var(--color-success)' : 'var(--color-muted-foreground)' }} /> Data source identified</li>
+                  <li className="flex items-center gap-2"><CheckCircle2 size={14} style={{ color: entities.length ? 'var(--color-success)' : 'var(--color-muted-foreground)' }} /> Recorded entities listed</li>
+                  <li className="flex items-center gap-2"><CheckCircle2 size={14} style={{ color: events.length ? 'var(--color-success)' : 'var(--color-muted-foreground)' }} /> Available dates and events listed</li>
+                  <li className="flex items-center gap-2"><CheckCircle2 size={14} style={{ color: 'var(--color-success)' }} /> Review notes included</li>
                 </ul>
               </section>
             </aside>
