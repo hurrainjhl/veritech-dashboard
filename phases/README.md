@@ -52,3 +52,5 @@ The Reports workspace now uses case-scoped persisted entities, timeline, summary
 The Evidence Analysis Dashboard has also received a first layout refresh: a clearer investigation header, explicit browser-preview status and responsive preview metric cards. These are presentation-only changes and still require local build/browser verification. The wider visual refresh continues across the evidence, case and analytical workspaces.
 
 Reports wording has been refined to use straightforward investigator-facing language in the page and PDF. Case names and evidence metadata remain unchanged from their saved records. Local build and PDF review are pending.
+
+The persistent sidebar has been regrouped around investigator workflows: Overview, Investigation, and Analysis & review. Existing routes and theme controls are retained. The navigation refinement is committed but awaits local build and visual verification; see [PHASE_7.md](PHASE_7.md).
