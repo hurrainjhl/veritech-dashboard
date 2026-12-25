@@ -30,6 +30,8 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
   const { user, signOut } = useAuth();
   const { cases, activeCase, setActiveCaseId } = useCases();
 
+  const isLight = theme === 'light';
+
 
   const caseDashboardPath = activeCase ? `/cases/${activeCase.id}` : '/cases';
   const evidencePath     = activeCase ? `/cases/${activeCase.id}/evidence` : '/evidence';
@@ -150,7 +152,7 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
             style={{
               background: 'var(--color-surface-2)',
               border: `1px solid var(--color-border)`,
-              color: '#6b7280',
+              color: 'var(--color-muted-foreground)',
             }}
           >
             <span>No active case · Create one</span>
@@ -299,9 +301,7 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
                 background:
                   theme === t.value
                     ? 'var(--color-gold)'
-                    : isLight
-                      ? '#f3f4f6'
-                      : 'var(--color-surface-2)',
+                    : 'var(--color-surface-2)',
                 color: theme === t.value ? 'var(--color-primary-foreground)' : 'var(--color-muted-foreground)',
                 border: `1px solid ${theme === t.value ? 'var(--color-gold)' : 'var(--color-border)'}`,
               }}
