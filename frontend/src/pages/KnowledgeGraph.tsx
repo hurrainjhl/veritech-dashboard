@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   Background,
@@ -30,6 +30,7 @@ import { useForensics } from '../context/ForensicsContext';
 import { useTheme } from '../context/ThemeContext';
 import { useCases } from '../context/CaseContext';
 import { FullscreenWrapper } from '../components/common/FullscreenWrapper';
+import { api } from '../services/api';
 
 type GraphNodeData = {
   label: string;
@@ -99,6 +100,93 @@ function ForensicsNodeView({ data }: NodeProps<ForensicsNode>) {
 }
 
 const nodeTypes = { forensics: ForensicsNodeView };
+
+type GraphPageResult = {
+  graphNodes: { id: string; label: string; group: string }[];
+  graphLinks: { source: string; target: string; label: string }[];
+  entities: unknown[];
+  riskLevel: 'Unknown';
+};
+
+function entityGroup(rawType: unknown): string {
+  const type = String(rawType ?? '').toLowerCase();
+  if (type.includes('email') || type.includes('mail')) return 'email';
+  if (type.includes('ip')) return 'ip';
+  if (type.includes('phone')) return 'phone';
+  if (type.includes('wallet') || type.includes('crypto')) return 'wallet';
+  if (type.includes('person') || type === 'name') return 'person';
+  if (type.includes('url') || type.includes('domain')) return 'url';
+  if (type.includes('hash')) return 'hash';
+  if (type.includes('date') || type.includes('time')) return 'datetime';
+  if (type.includes('location') || type.includes('gps') || type.includes('coordinate')) return 'location';
+  return 'unknown';
+}
+
+function buildPersistedGraph(graph: Record<string, unknown>, entityResponse: Record<string, unknown>): GraphPageResult {
+  const rawEntities = Array.isArray(entityResponse.entities) ? entityResponse.entities : [];
+  const entities = rawEntities.filter((item): item is Record<string, unknown> =>
+    typeof item === 'object' && item !== null && !Array.isArray(item)
+  );
+  const rawNodes = Array.isArray(graph.nodes) ? graph.nodes : [];
+  const rawEdges = Array.isArray(graph.edges) ? graph.edges : [];
+  const graphNodes = rawNodes.flatMap((raw, index) => {
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return [];
+    const node = raw as Record<string, unknown>;
+    const data = typeof node.data === 'object' && node.data !== null
+      ? node.data as Record<string, unknown>
+      : {};
+    const id = String(node.id ?? `persisted-node-${index}`);
+    return [{
+      id,
+      label: String(data.label ?? node.label ?? id),
+      group: entityGroup(data.entity_type ?? node.type),
+    }];
+  });
+  const graphLinks = rawEdges.flatMap((raw) => {
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return [];
+    const edge = raw as Record<string, unknown>;
+    if (!edge.source || !edge.target) return [];
+    return [{
+      source: String(edge.source),
+      target: String(edge.target),
+      label: String(edge.label ?? 'RELATED_TO'),
+    }];
+  });
+
+  // If Neo4j has no relationship graph yet, visualize persisted entity records
+  // using containment/type grouping only; this does not invent entity-to-entity links.
+  if (graphNodes.length === 0 && entities.length > 0) {
+    graphNodes.push({ id: 'node-case', label: 'Case Evidence', group: 'case' });
+    const groups = new Map<string, Record<string, unknown>[]>();
+    for (const entity of entities) {
+      const group = entityGroup(entity.type);
+      const members = groups.get(group) ?? [];
+      members.push(entity);
+      groups.set(group, members);
+    }
+    for (const [group, members] of groups) {
+      const hubId = `hub-${group}`;
+      graphNodes.push({ id: hubId, label: `${GROUPS[group]?.label ?? 'Other'} (${members.length})`, group });
+      graphLinks.push({ source: 'node-case', target: hubId, label: 'contains' });
+      members.forEach((entity, index) => {
+        const id = String(entity.id ?? `entity-${group}-${index}`);
+        graphNodes.push({
+          id: `node-${id}`,
+          label: String(entity.name ?? 'Unnamed entity'),
+          group,
+        });
+        graphLinks.push({ source: hubId, target: `node-${id}`, label: 'classified as' });
+      });
+    }
+  }
+
+  return {
+    graphNodes,
+    graphLinks,
+    entities: entities.length ? entities : graphNodes.filter((node) => !node.id.startsWith('hub-') && node.id !== 'node-case'),
+    riskLevel: 'Unknown',
+  };
+}
 
 function buildNodes(
   graphNodes: { id: string; label: string; group: string }[],
@@ -214,10 +302,61 @@ export function KnowledgeGraph() {
   const { theme } = useTheme();
   const { results } = useForensics();
   const caseId = id ?? activeCase?.id ?? 'offline-default';
-  const result = results[caseId] ?? null;
+  const localResult = results[caseId] ?? null;
+  const [result, setResult] = useState<GraphPageResult | null>(null);
+  const [dataSource, setDataSource] = useState<'backend' | 'local-fallback' | 'unavailable' | 'none'>('none');
+  const [loading, setLoading] = useState(Boolean(id || activeCase?.id));
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [hoveredNode, setHoveredNode] = useState<string | null>(null);
   const [selectedNode, setSelectedNode] = useState<Node | null>(null);
   const [fitKey, setFitKey] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    if (!id && !activeCase?.id) {
+      setResult(null);
+      setDataSource('none');
+      setLoading(false);
+      return () => { active = false; };
+    }
+    setLoading(true);
+    setLoadError(null);
+    Promise.allSettled([
+      api.getGraph<Record<string, unknown>>(caseId),
+      api.getEntities<Record<string, unknown>>(caseId),
+    ]).then(([graphResult, entitiesResult]) => {
+      if (!active) return;
+      if (graphResult.status === 'rejected' && entitiesResult.status === 'rejected') {
+        throw graphResult.reason;
+      }
+      const graph = graphResult.status === 'fulfilled' ? graphResult.value : {};
+      const entityResponse = entitiesResult.status === 'fulfilled' ? entitiesResult.value : {};
+      const persisted = buildPersistedGraph(graph, entityResponse);
+      setResult(persisted);
+      setDataSource('backend');
+      if (graphResult.status === 'rejected' || entitiesResult.status === 'rejected') {
+        setLoadError('One backend graph source was unavailable; the visualization uses the successfully loaded persisted records only.');
+      } else if (persisted.graphNodes.length === 0) {
+        setLoadError('No persisted graph entities are available for this case yet.');
+      }
+    }).catch((error: unknown) => {
+      if (!active) return;
+      if (localResult) {
+        setResult({
+          graphNodes: localResult.graphNodes,
+          graphLinks: localResult.graphLinks,
+          entities: localResult.entities,
+          riskLevel: 'Unknown',
+        });
+        setDataSource('local-fallback');
+      } else {
+        setResult(null);
+        setDataSource('unavailable');
+      }
+      setLoadError(error instanceof Error ? error.message : 'Unable to load the persisted case graph.');
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [caseId, id, activeCase?.id, localResult]);
 
   const nodes = useMemo(
     () => result ? buildNodes(result.graphNodes, result.graphLinks, hoveredNode) : [],
@@ -276,7 +415,7 @@ export function KnowledgeGraph() {
           <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
             <Network size={14} />
             Evidence entity map · Case #{caseId.slice(0, 8)}
-            {result && <span>· {nodes.length} nodes · {edges.length} edges</span>}
+            {result && <span>· {nodes.length} nodes · {edges.length} edges · {dataSource === 'backend' ? 'Backend-persisted' : 'Browser-local fallback'}</span>}
           </p>
         </div>
         {result && (
@@ -295,7 +434,7 @@ export function KnowledgeGraph() {
         <div className="lg:col-span-3">
           <FullscreenWrapper
             title="Knowledge Graph"
-            subtitle={result ? `${nodes.length} nodes · ${edges.length} evidence groupings · ${result.riskLevel} risk` : 'No data'}
+            subtitle={result ? `${nodes.length} nodes · ${edges.length} evidence groupings` : 'No data'}
             normalHeight={620}
           >
             {({ isFullscreen }) => graphContent(isFullscreen)}
@@ -316,6 +455,12 @@ export function KnowledgeGraph() {
             </div>
           )}
 
+          {loadError && (
+            <div className="rounded-xl border p-3 text-xs text-muted-foreground" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }} role="status">
+              {loadError}{dataSource === 'local-fallback' ? ' Displaying unverified browser-local analysis.' : ''}
+            </div>
+          )}
+
           {result && (
             <div className="space-y-2 rounded-xl border p-4" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
               <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Graph Stats</p>
@@ -331,9 +476,7 @@ export function KnowledgeGraph() {
               ))}
               <div className="flex justify-between border-t pt-2 text-sm" style={{ borderColor: 'var(--color-border)' }}>
                 <span className="text-muted-foreground">Risk</span>
-                <span className="text-xs font-bold" style={{ color: result.riskLevel === 'Critical' || result.riskLevel === 'High' ? '#ef4444' : result.riskLevel === 'Medium' ? '#f59e0b' : '#22c55e' }}>
-                  {result.riskLevel}
-                </span>
+                <span className="text-xs font-semibold text-muted-foreground">Not provided by graph API</span>
               </div>
             </div>
           )}
