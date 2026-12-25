@@ -39,3 +39,6 @@ This directory is the project execution plan. Each phase has its own Markdown sp
 ## Latest Phase 7 work
 
 The case Entities page, AI Analyst Chat, Knowledge Graph and Investigation Timeline are being aligned with backend-persisted case data. The graph/timeline frontend integration is committed but awaits local build and browser/API verification. See [PHASE_7.md](PHASE_7.md) for implementation details and remaining checks.
+
+
+The latest Phase 7 pass also reconciles the embedded Case Dashboard timeline, graph and agent-status sources. The root Dashboard now labels its browser-local preview separately from backend processing and no longer infers backend agent completion from local parsing. These changes are committed but still require a fresh local frontend build and browser/API verification. See [PHASE_7.md](PHASE_7.md).
