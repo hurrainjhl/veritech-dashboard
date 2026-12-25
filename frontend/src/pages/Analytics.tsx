@@ -105,7 +105,7 @@ export function Analytics() {
                       <Cell key={entry.name} fill={ENTITY_COLORS[index % ENTITY_COLORS.length]} />
                     ))}
                   </Pie>
-                  <Tooltip />
+                  <Tooltip contentStyle={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-foreground)' }} />
                   <Legend />
                 </PieChart>
               </ResponsiveContainer>
@@ -122,9 +122,9 @@ export function Analytics() {
           <div className="mt-4 h-72">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={riskData} margin={{ top: 12, right: 12, bottom: 4, left: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
-                <XAxis dataKey="level" tick={{ fill: '#9ca3af', fontSize: 12 }} />
-                <YAxis allowDecimals={false} tick={{ fill: '#9ca3af', fontSize: 12 }} />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
+                <XAxis dataKey="level" tick={{ fill: 'var(--color-muted-foreground)', fontSize: 12 }} />
+                <YAxis allowDecimals={false} tick={{ fill: 'var(--color-muted-foreground)', fontSize: 12 }} />
                 <Tooltip />
                 <Bar dataKey="cases" name="Cases">
                   {riskData.map((entry) => (
