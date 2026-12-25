@@ -213,7 +213,7 @@ export function Cases() {
             color: 'var(--color-primary-foreground)',
           }}
         >
-          <Plus size={15} />
+          {showForm ? <X size={15} /> : <Plus size={15} />}
           {showForm ? 'Cancel' : 'Create case'}
         </button>
       </div>
@@ -505,9 +505,9 @@ export function Cases() {
           <div
             className="mb-4 px-4 py-3 rounded-lg text-xs flex items-start gap-2"
             style={{
-              background: 'rgba(239,68,68,0.1)',
-              color: '#ef4444',
-              border: '1px solid rgba(239,68,68,0.25)',
+              background: 'var(--color-surface-2)',
+              color: 'var(--color-danger)',
+              border: '1px solid var(--color-danger)',
             }}
           >
             <AlertCircle size={15} className="mt-0.5 flex-shrink-0" />
@@ -596,7 +596,7 @@ export function Cases() {
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer"
                           style={{
                             background: 'var(--color-gold)',
-                            color: '#0F172A',
+                            color: 'var(--color-primary-foreground)',
                           }}
                         >
                           Open dashboard
@@ -695,7 +695,7 @@ export function Cases() {
                   style={inputStyle}
                 />
               </label>
-              {editError && <p role="alert" className="text-xs text-red-400">{editError}</p>}
+              {editError && <p role="alert" className="text-xs text-danger">{editError}</p>}
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
@@ -709,11 +709,11 @@ export function Cases() {
                 <button
                   type="submit"
                   disabled={savingAction}
-                  className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-black disabled:opacity-50"
-                  style={{ background: 'var(--color-gold)' }}
+                  className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-50"
+                  style={{ background: 'var(--color-gold)', color: 'var(--color-primary-foreground)' }}
                 >
                   {savingAction ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
-                  Save Changes
+                  Save changes
                 </button>
               </div>
             </form>
@@ -734,7 +734,7 @@ export function Cases() {
             <p className="mt-2 text-sm text-muted-foreground">
               Delete “{deletingCase.case_name}” from the case workspace? This action cannot be undone.
             </p>
-            {deleteError && <p role="alert" className="mt-3 text-xs text-red-400">{deleteError}</p>}
+            {deleteError && <p role="alert" className="mt-3 text-xs text-danger">{deleteError}</p>}
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
@@ -749,10 +749,11 @@ export function Cases() {
                 type="button"
                 disabled={savingAction}
                 onClick={() => void handleDeleteCase()}
-                className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-50"
+                style={{ background: 'var(--color-danger)', color: '#ffffff' }}
               >
                 {savingAction ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
-                Delete Case
+                Delete case
               </button>
             </div>
           </section>
