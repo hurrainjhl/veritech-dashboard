@@ -1,4 +1,5 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import type { LucideIcon } from 'lucide-react';
 import {
   LayoutDashboard,
   FolderOpen,
@@ -21,6 +22,14 @@ import { useAuth } from '../../context/AuthContext';
 import { useCases } from '../../context/CaseContext';
 import { BrandLogo } from '../common/BrandLogo';
 
+interface NavItem {
+  path: string;
+  icon: LucideIcon;
+  label: string;
+  matchPrefix?: string;
+  badge?: number;
+}
+
 interface SidebarProps { mobileOpen?: boolean; onNavigate?: () => void; }
 
 export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
@@ -41,7 +50,7 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
   const graphPath        = activeCase ? `/cases/${activeCase.id}/graphs` : '/graphs';
   const chatPath         = activeCase ? `/cases/${activeCase.id}/chat` : '/cases';
 
-  const overviewNav = [
+  const overviewNav: NavItem[] = [
     { path: '/', icon: LayoutDashboard, label: 'Overview' },
     {
       path: '/cases',
@@ -52,7 +61,7 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
     ...(activeCase ? [{ path: caseDashboardPath, icon: LayoutDashboard, label: 'Case dashboard' }] : []),
   ];
 
-  const investigationNav = [
+  const investigationNav: NavItem[] = [
     { path: evidencePath, matchPrefix: '/evidence', icon: Upload, label: 'Evidence' },
     { path: entitiesPath, icon: Users, label: 'Entities' },
     { path: graphPath, matchPrefix: '/graphs', icon: Network, label: 'Knowledge graphs' },
@@ -60,7 +69,7 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
     { path: eventLogPath, matchPrefix: '/timeline', icon: FileText, label: 'Event log' },
   ];
 
-  const analysisNav = [
+  const analysisNav: NavItem[] = [
     { path: chatPath, icon: MessageSquare, label: 'Ask VERITECH' },
     { path: activeCase ? `/cases/${activeCase.id}/notes` : '/notes', icon: NotebookPen, label: 'Analyst notes' },
     { path: '/reports', icon: FileText, label: 'Reports' },
