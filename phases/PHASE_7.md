@@ -227,7 +227,7 @@ The default dashboard's legacy parsing/data-flow reconciliation remains open. No
 
 ### Analyst-first design system baseline
 
-- `0ced25d` — Added root `DESIGN.md), documenting the existing VERITECH visual identity from the current runtime tokens: navy/slate surfaces, gold brand accent, semantic status colors, restrained shape language and the existing typography direction. The document explicitly preserves the `/logo.png` asset and the Dark, Light and Cyber themes.
+- `0ced25d` — Added root `DESIGN.md`, documenting the existing VERITECH visual identity from the current runtime tokens: navy/slate surfaces, gold brand accent, semantic status colors, restrained shape language and the existing typography direction. The document explicitly preserves the `/logo.png` asset and the Dark, Light and Cyber themes.
 - `9debf8b` — Added root `UX-CONTRACT.md` to establish shared ownership for the application shell, navigation, brand mark, theme, cards, notifications, API access and case state. It records analyst workflows, backend source-of-truth rules, accessible interaction expectations and verification requirements.
 - The selected direction is a calm, professional forensic workstation: keep the interface simple, prioritize case context and the next useful analyst action, use progressive disclosure for advanced controls, and avoid decorative complexity.
 - This is a design/behavior baseline only. It does not claim that the full UI redesign is implemented or verified. Existing logo, theme values, routes, backend behavior and forensic capabilities remain protected constraints.
