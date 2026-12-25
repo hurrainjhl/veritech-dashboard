@@ -216,10 +216,12 @@ async def chat_with_case_ai(
 ):
     """Answers case questions using parsed evidence stored for this case."""
     await require_owned_case(db, case_id, current_user)
-    browser_context = chat_in.evidence_context
     if chat_in.case_id and chat_in.case_id != case_id:
         raise HTTPException(status_code=422, detail="case_id does not match the request path.")
 
+    # Case chat is authoritative: build context only from evidence persisted for
+    # this owned case. Browser-supplied findings must never fill a missing or
+    # empty persisted result because that would make the answer's provenance unclear.
     context: Dict[str, Any] = {"evidence_files": []}
     if chat_in.include_context:
         evidence_result = await db.execute(
@@ -232,15 +234,5 @@ async def chat_with_case_ai(
         context["evidence_files"] = await asyncio.to_thread(
             _read_case_evidence, evidence_files
         )
-        if not context["evidence_files"] and isinstance(browser_context, dict):
-            evidence_files = browser_context.get("evidence_files")
-            if not isinstance(evidence_files, list) or not all(
-                isinstance(item, dict) for item in evidence_files
-            ):
-                raise HTTPException(
-                    status_code=422,
-                    detail="evidence_context must contain an evidence_files array.",
-                )
-            context["evidence_files"] = evidence_files
 
     return await _answer_chat(chat_in.question, case_id, context)
