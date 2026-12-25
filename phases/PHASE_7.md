@@ -177,3 +177,12 @@ The default dashboard's legacy parsing/data-flow reconciliation remains open. No
 - `aa4752a`, `dc9d9d3`, `82d1bc2`, `a3a35ef`, `6b7e35c`, `51f949b` — The root Dashboard's separate local-preview workflow now says files are uploaded to the VERITECH backend, while the browser-local preview remains separate. The UI no longer labels the workflow as offline-only or claims that files are never sent. Its button and success message identify the local preview explicitly; browser-local entity/alert counts are no longer announced as persisted forensic outcomes.
 - The root Dashboard no longer infers that all eight backend agents are processing/completed/failed based on the local preview lifecycle. Its Agent Status panel remains available but clearly directs investigators to the case workspace for actual per-case execution status.
 - Verification status: GitHub source review completed after commits. Local TypeScript/Vite build, browser verification, case-switch race check, empty-response check, and API-failure fallback check remain pending. No successful local build or runtime test is claimed.
+
+
+### Evidence Summary backend-authority correction
+
+- `3f9a54b`, `807bf18`, `b1a6806` — The Evidence Summary page now treats any valid backend response as authoritative, including a successful response with zero evidence summaries. It no longer replaces an empty persisted case with browser-local analysis.
+- Browser-local summary data is used only after the backend request fails and is labelled as a fallback with an explicit warning. Case changes cancel stale summary responses.
+- Empty-state copy now distinguishes a case with no persisted evidence from a backend-unavailable/local-preview state.
+- Remaining report work: the separate Reports page still needs backend-first data sourcing and a clear preliminary-report limitation. This is intentionally not marked complete by the Evidence Summary changes.
+- Verification status: source reviewed after commits; frontend build and browser checks remain pending.
