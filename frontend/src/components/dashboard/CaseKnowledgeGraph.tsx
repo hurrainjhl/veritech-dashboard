@@ -16,6 +16,7 @@ import {
   type NodeProps,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import { useTheme } from '../../context/ThemeContext';
 import {
   User,
   Smartphone,
@@ -55,7 +56,7 @@ function PersonNode({ data, selected }: NodeProps<Node<CustomNodeData>>) {
       >
         <User size={22} className="text-blue-400" />
       </div>
-      <span className="mt-1.5 px-2 py-0.5 rounded bg-slate-900/90 border border-slate-700 text-[11px] font-medium text-slate-100 max-w-[140px] truncate">
+      <span className="mt-1.5 px-2 py-0.5 rounded bg-surface border border-default text-[11px] font-medium text-foreground max-w-[140px] truncate">
         {data.label}
       </span>
       <Handle type="source" position={Position.Bottom} className="!bg-blue-400 !w-2 !h-2" />
@@ -264,6 +265,7 @@ interface CaseKnowledgeGraphProps {
 
 function CaseKnowledgeGraphInner({ initialNodes, initialEdges, loading }: CaseKnowledgeGraphProps) {
   const { zoomIn, zoomOut, fitView } = useReactFlow();
+  const { theme } = useTheme();
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<CustomNodeData>>(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initialEdges);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -278,10 +280,10 @@ function CaseKnowledgeGraphInner({ initialNodes, initialEdges, loading }: CaseKn
     setEdges(
       initialEdges.map((e) => ({
         ...e,
-        style: { stroke: '#64748B', strokeWidth: 1.8 },
-        labelStyle: { fill: '#E2E8F0', fontSize: 10, fontWeight: 600 },
-        labelBgStyle: { fill: '#0F172A', fillOpacity: 0.9 },
-        markerEnd: { type: MarkerType.ArrowClosed, color: '#F5B041' },
+        style: { stroke: 'var(--color-border)', strokeWidth: 1.8 },
+        labelStyle: { fill: 'var(--color-muted-foreground)', fontSize: 10, fontWeight: 600 },
+        labelBgStyle: { fill: 'var(--color-surface)', fillOpacity: 0.96 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--color-gold)' },
       }))
     );
   }, [initialNodes, initialEdges, layoutMode, setNodes, setEdges]);
@@ -318,18 +320,18 @@ function CaseKnowledgeGraphInner({ initialNodes, initialEdges, loading }: CaseKn
   );
 
   const wrapperClass = isFullscreen
-    ? 'fixed inset-0 z-50 flex flex-col bg-[#0F172A]'
-    : 'relative flex flex-col rounded-xl border border-slate-800 bg-[#0F172A] shadow-lg overflow-hidden h-[560px]';
+    ? 'fixed inset-0 z-50 flex flex-col bg-surface'
+    : 'relative flex flex-col rounded-xl border border-default bg-surface shadow-lg overflow-hidden h-[560px]';
 
   return (
     <section className={wrapperClass}>
       {/* Top Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-slate-800 bg-slate-900/80">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-default bg-surface-2">
         <div className="flex items-center gap-2.5">
-          <Network size={17} style={{ color: '#F5B041' }} />
+          <Network size={17} style={{ color: 'var(--color-gold)' }} />
           <div>
-            <h2 className="text-sm font-semibold text-slate-100">Knowledge Graph</h2>
-            <p className="text-[11px] text-slate-400">
+            <h2 className="text-sm font-semibold text-foreground">Knowledge Graph</h2>
+            <p className="text-[11px] text-muted-foreground">
               {nodes.length} entities · {edges.length} relationships
             </p>
           </div>
@@ -340,7 +342,7 @@ function CaseKnowledgeGraphInner({ initialNodes, initialEdges, loading }: CaseKn
           <button
             type="button"
             onClick={() => zoomIn({ duration: 200 })}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs border border-slate-700 bg-slate-800/80 text-slate-200 hover:border-slate-500 cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs border border-default bg-surface text-foreground hover:border-gold cursor-pointer"
             title="Zoom In"
           >
             <ZoomIn size={13} />
@@ -359,7 +361,7 @@ function CaseKnowledgeGraphInner({ initialNodes, initialEdges, loading }: CaseKn
             className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs border transition cursor-pointer ${
               panEnabled
                 ? 'border-[#F5B041]/60 bg-[#F5B041]/15 text-[#F5B041]'
-                : 'border-slate-700 bg-slate-800/80 text-slate-300'
+                : 'border-default bg-surface text-muted-foreground'
             }`}
             title="Toggle Pan Mode"
           >
@@ -372,7 +374,7 @@ function CaseKnowledgeGraphInner({ initialNodes, initialEdges, loading }: CaseKn
             className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs border transition cursor-pointer ${
               layoutMode === 'force'
                 ? 'border-[#F5B041] bg-[#F5B041]/20 text-[#F5B041]'
-                : 'border-slate-700 bg-slate-800/80 text-slate-200'
+                : 'border-default bg-surface text-foreground'
             }`}
             title="Force-Directed Layout"
           >
@@ -395,7 +397,7 @@ function CaseKnowledgeGraphInner({ initialNodes, initialEdges, loading }: CaseKn
           <button
             type="button"
             onClick={() => setIsFullscreen((f) => !f)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#F5B041]/50 bg-slate-800 hover:bg-slate-700 transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-gold/50 bg-surface hover:bg-surface-3 transition cursor-pointer"
             style={{ color: '#F5B041' }}
             title={isFullscreen ? 'Exit Full Screen' : 'Full Screen'}
           >
@@ -406,13 +408,13 @@ function CaseKnowledgeGraphInner({ initialNodes, initialEdges, loading }: CaseKn
       </div>
 
       {/* Canvas */}
-      <div className="relative flex-1 min-h-0 bg-[#0F172A]">
+      <div className="relative flex-1 min-h-0 bg-background">
         {loading ? (
-          <div className="h-full flex items-center justify-center text-xs text-slate-400">
+          <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
             Loading Knowledge Graph...
           </div>
         ) : nodes.length === 0 ? (
-          <div className="h-full flex items-center justify-center text-xs text-slate-400">
+          <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
             No extracted entities are available for this case yet.
           </div>
         ) : (
@@ -426,13 +428,13 @@ function CaseKnowledgeGraphInner({ initialNodes, initialEdges, loading }: CaseKn
             zoomOnScroll
             fitView
             fitViewOptions={{ padding: 0.22 }}
-            colorMode="dark"
-            style={{ background: '#0F172A' }}
+            colorMode={theme === "light" ? "light" : "dark"}
+            style={{ background: 'var(--color-background)' }}
           >
-            <Background color="#1E293B" gap={22} size={1} />
-            <Controls className="!bg-slate-900 !border-slate-700 !text-slate-200" />
+            <Background color="var(--color-border)" gap={22} size={1} />
+            <Controls style={{ background: "var(--color-surface)", border: "1px solid var(--color-border)", color: "var(--color-foreground)" }} />
             <MiniMap
-              className="!bg-slate-900 !border-slate-700"
+              className="!bg-surface !border-default"
               nodeColor={(n) => {
                 if (n.type === 'person') return '#3B82F6';
                 if (n.type === 'device') return '#94A3B8';
@@ -445,9 +447,9 @@ function CaseKnowledgeGraphInner({ initialNodes, initialEdges, loading }: CaseKn
         )}
 
         {/* Legend overlay */}
-        <div className="absolute bottom-3 left-14 z-10 flex flex-wrap items-center gap-3 px-3 py-1.5 rounded-lg bg-slate-900/90 border border-slate-700/80 text-[11px]">
+        <div className="absolute bottom-3 left-14 z-10 flex flex-wrap items-center gap-3 px-3 py-1.5 rounded-lg bg-surface border border-default text-[11px]">
           {legendItems.map(({ label, color, Icon }) => (
-            <span key={label} className="flex items-center gap-1.5 text-slate-300">
+            <span key={label} className="flex items-center gap-1.5 text-muted-foreground">
               <Icon size={12} style={{ color }} />
               {label}
             </span>
