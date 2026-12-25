@@ -224,7 +224,7 @@ export function UnifiedTimeline({ events, loading = false }: UnifiedTimelineProp
                     className="mb-2.5 w-8 h-8 rounded-lg flex items-center justify-center border transition-transform group-hover:scale-110"
                     style={{
                       backgroundColor: meta.bg,
-                      borderColor: `${meta.dotColor}66`,
+                      borderColor: meta.dotColor,
                       color: meta.color,
                     }}
                   >
