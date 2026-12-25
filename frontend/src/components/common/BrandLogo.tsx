@@ -59,7 +59,7 @@ export function BrandLogo({ size = 'md', lightText = false, className }: BrandLo
           className="text-[10px] tracking-widest uppercase truncate"
           style={{ color: '#6b7280' }}
         >
-          AI-Powered Forensics Analyst
+          Digital Forensics Workspace
         </div>
       </div>
     </div>
