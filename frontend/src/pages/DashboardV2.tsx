@@ -549,7 +549,6 @@ export function DashboardV2() {
     saveResult,
     setFiles,
     setPhase,
-    setAgentStatuses,
     notify,
     dismiss,
   ])
