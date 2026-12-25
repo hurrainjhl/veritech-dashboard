@@ -48,3 +48,5 @@ The Evidence Summary page now also treats successful empty backend responses as 
 
 
 The Reports workspace now uses case-scoped persisted entities, timeline, summary and graph sources, with explicit partial-source and local-fallback states. Its interface and preliminary PDF export were refreshed without replacing the existing theme. The local frontend build and browser review remain pending. The wider Phase 7 appearance refresh is still in progress across Dashboard, Evidence, navigation and analytical workspaces; see [PHASE_7.md](PHASE_7.md).
+
+The Evidence Analysis Dashboard has also received a first layout refresh: a clearer investigation header, explicit browser-preview status and responsive preview metric cards. These are presentation-only changes and still require local build/browser verification. The wider visual refresh continues across the evidence, case and analytical workspaces.
