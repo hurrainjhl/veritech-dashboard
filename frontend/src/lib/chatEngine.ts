@@ -23,34 +23,6 @@ interface ChatStatusResponse {
   message: string;
 }
 
-function buildEvidenceContext(result: ParsedResult | null) {
-  if (!result) return null;
-
-  return {
-    evidence_files: [{
-      source_file: result.fileName,
-      summary: {
-        summary: result.summary.slice(0, 2000),
-        risk_level: result.riskLevel,
-        cross_case_alerts: result.crossCaseAlerts.slice(0, 10).map((alert) => ({
-          entity_type: alert.entityType,
-          entity_value: alert.entityValue.slice(0, 150),
-          previous_case_name: alert.previousCaseName.slice(0, 100),
-        })),
-      },
-      entities: result.entities.slice(0, 25).map((entity) => ({
-        type: entity.type,
-        value: entity.value.slice(0, 250),
-        occurrences: entity.occurrences,
-        confidence: entity.confidence,
-      })),
-      timeline: getEvidenceTimeline(result.entities).slice(0, 25).map((event) => ({
-        timestamp: event.timestamp,
-        description: event.description.slice(0, 250),
-      })),
-    }],
-  };
-}
 
 async function readError(response: Response): Promise<string> {
   try {
@@ -151,7 +123,6 @@ export async function askQuestion(
         case_id: caseId,
         question,
         include_context: true,
-        evidence_context: buildEvidenceContext(result),
       }),
     });
   } catch {
