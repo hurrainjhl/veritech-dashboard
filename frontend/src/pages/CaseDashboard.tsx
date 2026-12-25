@@ -13,9 +13,9 @@ import { ActiveLearningFeedback } from '../components/dashboard/ActiveLearningFe
 function formatSourceLabel(source: string): string {
   switch (source) {
     case 'backend-persisted':
-      return 'Saved case records';
+      return 'Saved backend records';
     case 'case-persisted':
-      return 'Saved agent records';
+      return 'Saved agent execution records';
     case 'browser-local fallback':
       return 'Browser preview (not saved)';
     case 'unavailable':
@@ -264,9 +264,19 @@ export function CaseDashboard() {
             >
               Case Workspace
             </span>
-            <span className="text-xs font-mono text-muted-foreground">#{caseId.slice(0, 12)}</span>
+            <span className="text-xs font-mono text-muted-foreground">{activeCase?.id === caseId && activeCase.case_number ? activeCase.case_number : `#${caseId.slice(0, 12)}`}</span>
           </div>
           <h1 className="text-2xl font-bold text-foreground mt-1">{caseTitle}</h1>
+          {activeCase?.id === caseId && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+              <span className="rounded border px-2 py-1" style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface-2)' }}>
+                {activeCase.status}
+              </span>
+              {activeCase.case_type && <span>{activeCase.case_type}</span>}
+              {activeCase.priority && <span>Priority: {activeCase.priority}</span>}
+              {activeCase.classification && <span>Classification: {activeCase.classification}</span>}
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
