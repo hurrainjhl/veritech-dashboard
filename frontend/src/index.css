@@ -137,9 +137,13 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 /* ---- Scrollbar ---- */
-::-webkit-scrollbar { width: 6px; height: 6px; }
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-surface-3) var(--color-surface);
+}
+::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: var(--color-surface); }
-::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 3px; }
+::-webkit-scrollbar-thumb { background: var(--color-surface-3); border: 2px solid var(--color-surface); border-radius: 6px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--color-gold); }
 
 /* ---- Utilities ---- */
