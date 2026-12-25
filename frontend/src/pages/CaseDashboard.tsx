@@ -202,7 +202,7 @@ export function CaseDashboard() {
           </Link>
           <Link
             to={`/cases/${caseId}/entities`}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-900 text-slate-200 hover:border-[#F5B041]"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border text-foreground hover:border-gold transition-colors" style={{ background: "var(--color-surface)", borderColor: "var(--color-border)" }}
           >
             <Users size={13} />
             Entities
