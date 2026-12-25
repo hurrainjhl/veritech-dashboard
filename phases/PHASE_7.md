@@ -96,3 +96,13 @@ Additional bounded app-shell improvements are committed:
 The active `DashboardV2` still contains a separate browser-side parsing/result workflow alongside backend evidence upload. It is deliberately not being removed or redirected in this visual pass: doing so without mapping every dependent view and persistence contract risks losing existing functionality. It remains a priority Phase 7 architecture reconciliation item before the default dashboard can be treated as an authoritative forensic workspace.
 
 No local frontend build or browser theme verification has been reported for these latest commits. The user must pull the branch and run the frontend build before these changes can be considered verified.
+
+
+### Evidence workspace theme alignment
+
+- `caa59d8` — Evidence Upload page panels, upload/drop surfaces, case metadata, file rows, secondary text and controls now use the existing shared theme tokens. Semantic validation/status colors remain distinct so analysts can still recognize warning, failure and success states.
+- `8dc1088` — Removed the now-unused theme-context read after replacing page-specific light/dark branches with shared tokens.
+- Existing single-file and batch upload requests, backend validation, polling, filters, evidence listing, integrity metadata and error recovery were not intentionally changed.
+- The upload page already describes backend-side validation and analysis; this pass did not alter its data flow or claim local-only parsing.
+
+Build and Dark/Light/Cyber browser checks remain pending for this batch.
