@@ -4,7 +4,6 @@ import { Send, Bot, User, Cpu, Zap, AlertTriangle, Info } from 'lucide-react';
 import { useForensics } from '../context/ForensicsContext';
 import { useCases } from '../context/CaseContext';
 import { askQuestion, checkAIStatus, type AIStatus, type AnswerSource } from '../lib/chatEngine';
-import { getEvidenceTimeline } from '../lib/forensics';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -97,9 +96,7 @@ export function Chat() {
     {
       id: 'welcome',
       role: 'assistant',
-      content: result
-        ? `Case loaded. I have context on **${result.entities.length} entities**, ${getEvidenceTimeline(result.entities).length} evidence timestamps, and risk level **${result.riskLevel}**.\n\nAsk me anything about the evidence — IPs, emails, wallets, alerts, or the full summary.`
-        : `No evidence processed yet for this case. Upload a file on the Dashboard first, then come back here to ask questions.`,
+      content: `Case selected. I will retrieve investigation context from evidence persisted for this case. Ask about extracted entities, evidence timestamps, communications, locations, financial activity or case summaries.\n\nIf the backend is unavailable, offline answers may use only the browser-local analysis currently available.`,
       timestamp: new Date().toISOString(),
     },
   ]);
@@ -190,8 +187,6 @@ export function Chat() {
   const formatTime = (iso: string) =>
     new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
 
-  const hasEvidence = !!result && result.entities.length > 0;
-
   return (
     <div
       className="flex flex-col animate-fadein"
@@ -232,15 +227,14 @@ export function Chat() {
       </div>
 
       {/* ── No-evidence notice ── */}
-      {!hasEvidence && (
+      {!result && (
         <div
           className="flex-shrink-0 mb-4 rounded-xl px-4 py-3 flex items-start gap-3 text-sm border"
           style={{ background: 'rgba(232,184,75,0.06)', borderColor: 'rgba(232,184,75,0.25)' }}
         >
           <AlertTriangle size={16} className="flex-shrink-0 mt-0.5" style={{ color: '#e8b84b' }} />
           <span style={{ color: '#e8b84b' }}>
-            No evidence processed yet. Upload a file on the Dashboard and click "Process Evidence"
-            — then the chat will have case context to answer your questions.
+            No browser-local analysis is cached for this case. Chat will still query backend-persisted evidence; if the backend is unavailable, offline answers may be limited.
           </span>
         </div>
       )}
