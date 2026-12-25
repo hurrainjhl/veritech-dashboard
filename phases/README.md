@@ -63,3 +63,6 @@ Phase 7 has moved from design baseline into the first analyst-facing UI implemen
 
 
 The Case Dashboard now uses plain-language source labels and clearer refresh feedback, and search controls have a single explicit clear action. These remain part of the in-progress Phase 7 UX refresh and await local build/browser verification. See [PHASE_7.md](PHASE_7.md).
+
+
+The Evidence Analysis landing screen has also been refined: its layout is more restrained and information-dense, its graph follows the selected theme, folder groups are keyboard-operable, and browser-local preview outputs are explicitly distinguished from saved case findings and backend agent execution. The changes are committed but await local build and browser verification. See [PHASE_7.md](PHASE_7.md).
