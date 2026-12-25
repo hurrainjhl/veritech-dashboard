@@ -55,8 +55,6 @@ export function Header() {
       .slice(0, 8);
   }, [currentEntities, searchQuery]);
 
-  const isLight = theme === 'light';
-
   const themes = [
     { value: 'light' as const, label: 'Light' },
     { value: 'dark' as const, label: 'Dark' },
@@ -132,16 +130,16 @@ export function Header() {
     <header
       className="fixed top-0 left-0 right-0 h-14 z-40 flex items-center pl-14 pr-3 gap-3 sm:px-6 lg:left-64"
       style={{
-        background: isLight ? '#ffffff' : 'var(--color-surface)',
-        borderBottom: `1px solid ${isLight ? '#e5e7eb' : 'var(--color-border-subtle)'}`,
+        background: 'var(--color-surface)',
+        borderBottom: '1px solid var(--color-border-subtle)',
       }}
     >
       {/* Active Case Breadcrumb */}
       <div className="relative flex items-center gap-2 text-xs flex-shrink-0">
-        <span style={{ color: '#6b7280' }}>CASE</span>
+        <span style={{ color: 'var(--color-muted-foreground)' }}>CASE</span>
         <span
           className="font-semibold"
-          style={{ color: isLight ? '#111827' : 'var(--color-foreground)' }}
+          style={{ color: 'var(--color-foreground)' }}
         >
           {activeCase
             ? activeCase.case_number || activeCase.case_name
@@ -192,7 +190,7 @@ export function Header() {
         <Search
           size={14}
           className="absolute left-3 top-1/2 -translate-y-1/2"
-          style={{ color: '#6b7280' }}
+          style={{ color: 'var(--color-muted-foreground)' }}
         />
         <input
           type="text"
@@ -210,16 +208,16 @@ export function Header() {
           aria-controls="header-entity-search-results"
           className="w-full pl-9 pr-10 py-1.5 rounded-lg text-xs outline-none transition"
           style={{
-            background: isLight ? '#f3f4f6' : 'var(--color-surface-2)',
+            background: 'var(--color-surface-2)',
             border: `1px solid var(--color-border)`,
-            color: isLight ? '#374151' : 'var(--color-foreground)',
+            color: 'var(--color-foreground)',
           }}
         />
         <span
           className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] px-1.5 py-0.5 rounded"
           style={{
-            background: isLight ? '#e5e7eb' : 'var(--color-surface-3)',
-            color: '#6b7280',
+            background: 'var(--color-surface-3)',
+            color: 'var(--color-muted-foreground)',
           }}
         >
           ⌘K
@@ -279,7 +277,7 @@ export function Header() {
         <div
           className="flex items-center rounded-lg overflow-hidden p-0.5"
           style={{
-            background: isLight ? '#f3f4f6' : 'var(--color-surface-2)',
+            background: 'var(--color-surface-2)',
             border: `1px solid var(--color-border)`,
           }}
         >
@@ -291,7 +289,7 @@ export function Header() {
               className="px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer"
               style={{
                 background: theme === t.value ? 'var(--color-gold)' : 'transparent',
-                color: theme === t.value ? '#111111' : '#6b7280',
+                color: theme === t.value ? 'var(--color-primary-foreground)' : 'var(--color-muted-foreground)',
               }}
             >
               {t.label}
@@ -303,7 +301,7 @@ export function Header() {
         <button
           type="button"
           className="p-2 rounded-lg transition hover:opacity-80"
-          style={{ color: '#6b7280' }}
+          style={{ color: 'var(--color-muted-foreground)' }}
           aria-label="Notifications"
         >
           <Bell size={16} />
@@ -313,7 +311,7 @@ export function Header() {
         <div
           className="flex items-center gap-2 px-2.5 py-1 rounded-lg"
           style={{
-            background: isLight ? '#f3f4f6' : 'var(--color-surface-2)',
+            background: 'var(--color-surface-2)',
             border: `1px solid var(--color-border)`,
           }}
         >
@@ -326,11 +324,11 @@ export function Header() {
           <div className="hidden sm:block leading-tight">
             <div
               className="text-xs font-medium"
-              style={{ color: isLight ? '#111827' : 'var(--color-foreground)' }}
+              style={{ color: 'var(--color-foreground)' }}
             >
               {user?.fullName || user?.email?.split('@')[0] || 'Investigator'}
             </div>
-            <div className="text-[10px]" style={{ color: '#6b7280' }}>
+            <div className="text-[10px]" style={{ color: 'var(--color-muted-foreground)' }}>
               Lead analyst
             </div>
           </div>
