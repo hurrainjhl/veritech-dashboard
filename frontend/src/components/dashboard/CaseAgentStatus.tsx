@@ -118,36 +118,36 @@ export function CaseAgentStatus({
   const failedCount = rows.filter((r) => r.status === 'failed').length;
 
   return (
-    <section className="rounded-xl border shadow-sm overflow-hidden" style={{ background: "var(--color-surface)", borderColor: "var(--color-border)" }}>
+    <section className="rounded-lg border shadow-sm overflow-hidden" style={{ background: "var(--color-surface)", borderColor: "var(--color-border)" }}>
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b" style={{ borderColor: "var(--color-border)", background: "var(--color-surface-2)" }}>
         <div>
-          <h2 className="text-sm font-semibold text-foreground">Agent Status</h2>
-          <p className="text-[11px] text-muted-foreground">8 AI Forensic Agents</p>
+          <h2 className="text-sm font-semibold text-foreground">Agent status</h2>
+          <p className="text-[11px] text-muted-foreground">Eight registered analysis agents</p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {completedCount > 0 && (
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+            <span className="rounded border px-2 py-0.5 text-[10px] font-semibold" style={{ background: 'var(--color-surface-2)', color: 'var(--color-success)', borderColor: 'var(--color-success)' }}>
               {completedCount}/8 Done
             </span>
           )}
           {readyCount > 0 && (
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">
+            <span className="rounded border px-2 py-0.5 text-[10px] font-semibold" style={{ background: 'var(--color-surface-2)', color: 'var(--color-info)', borderColor: 'var(--color-info)' }}>
               {readyCount} Ready
             </span>
           )}
           {unavailableCount > 0 && (
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+            <span className="rounded border px-2 py-0.5 text-[10px] font-semibold" style={{ background: 'var(--color-surface-2)', color: 'var(--color-warning)', borderColor: 'var(--color-warning)' }}>
               {unavailableCount} Unavailable
             </span>
           )}
           {failedCount > 0 && (
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-rose-500/15 text-rose-400 border border-rose-500/30">
+            <span className="rounded border px-2 py-0.5 text-[10px] font-semibold" style={{ background: 'var(--color-surface-2)', color: 'var(--color-danger)', borderColor: 'var(--color-danger)' }}>
               {failedCount} Failed
             </span>
           )}
           {completedCount === 0 && readyCount === 0 && unavailableCount === 0 && failedCount === 0 && (
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
+            <span className="rounded border px-2 py-0.5 text-[10px] font-semibold" style={{ background: 'var(--color-surface-2)', color: 'var(--color-muted-foreground)', borderColor: 'var(--color-border)' }}>
               0/8 Done
             </span>
           )}
@@ -165,41 +165,21 @@ export function CaseAgentStatus({
           const isUnavailable = agent.status === 'unavailable';
           const isFailed = agent.status === 'failed';
 
-          const accentBg = isCompleted
-            ? 'rgba(16, 185, 129, 0.12)'
-            : isReady
-            ? 'rgba(56, 189, 248, 0.12)'
-            : isRunning || isInitializing
-            ? 'rgba(245, 176, 65, 0.14)'
-            : isUnavailable
-            ? 'rgba(245, 158, 11, 0.12)'
-            : isFailed
-            ? 'rgba(244, 63, 94, 0.12)'
-            : 'rgba(51, 65, 85, 0.35)';
-
-          const accentBorder = isCompleted
-            ? 'rgba(16, 185, 129, 0.3)'
-            : isReady
-            ? 'rgba(56, 189, 248, 0.3)'
-            : isRunning || isInitializing
-            ? 'rgba(245, 176, 65, 0.4)'
-            : isUnavailable
-            ? 'rgba(245, 158, 11, 0.35)'
-            : isFailed
-            ? 'rgba(244, 63, 94, 0.35)'
-            : 'rgba(71, 85, 105, 0.5)';
-
           const accentColor = isCompleted
-            ? '#34D399'
+            ? 'var(--color-success)'
             : isReady
-            ? '#38BDF8'
+            ? 'var(--color-info)'
             : isRunning || isInitializing
-            ? '#F5B041'
+            ? 'var(--color-warning)'
             : isUnavailable
-            ? '#FBBF24'
+            ? 'var(--color-warning)'
             : isFailed
-            ? '#FB7185'
-            : '#94A3B8';
+            ? 'var(--color-danger)'
+            : 'var(--color-muted-foreground)';
+          const accentBg = 'var(--color-surface-2)';
+          const accentBorder = isCompleted || isReady || isRunning || isInitializing || isUnavailable || isFailed
+            ? accentColor
+            : 'var(--color-border)';
 
           return (
             <li
@@ -209,7 +189,7 @@ export function CaseAgentStatus({
               <div className="flex items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div
-                    className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 border"
+                    className="w-7 h-7 rounded-md flex items-center justify-center flex-shrink-0 border"
                     style={{
                       backgroundColor: accentBg,
                       borderColor: accentBorder,
@@ -230,37 +210,37 @@ export function CaseAgentStatus({
 
                 <div className="flex-shrink-0">
                   {isCompleted ? (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-400">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold" style={{ color: 'var(--color-success)' }}>
                       <CheckCircle2 size={12} />
                       COMPLETED
                     </span>
                   ) : isReady ? (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-sky-300">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold" style={{ color: 'var(--color-info)' }}>
                       <CheckCircle2 size={12} />
                       READY
                     </span>
                   ) : isInitializing ? (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#F5B041]">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold" style={{ color: 'var(--color-warning)' }}>
                       <Loader2 size={11} className="animate-spin" />
                       INITIALIZING
                     </span>
                   ) : isRunning ? (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#F5B041]">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold" style={{ color: 'var(--color-warning)' }}>
                       <Loader2 size={11} className="animate-spin" />
                       RUNNING
                     </span>
                   ) : isUnavailable ? (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-300">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold" style={{ color: 'var(--color-warning)' }}>
                       <PowerOff size={11} />
                       UNAVAILABLE
                     </span>
                   ) : isFailed ? (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-400">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold" style={{ color: 'var(--color-danger)' }}>
                       <XCircle size={11} />
                       FAILED
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-[10px] text-slate-400">
+                    <span className="inline-flex items-center gap-1 text-[10px]" style={{ color: 'var(--color-muted-foreground)' }}>
                       <Circle size={9} />
                       PENDING
                     </span>
@@ -274,9 +254,9 @@ export function CaseAgentStatus({
                     <p
                       className={`text-[10px] leading-snug flex items-start gap-1 ${
                         isFailed
-                          ? 'text-rose-300/90'
+                          ? 'text-danger'
                           : isUnavailable
-                          ? 'text-amber-200/90'
+                          ? 'text-warning'
                           : 'text-muted-foreground'
                       }`}
                     >
