@@ -206,7 +206,7 @@ export function Reports() {
       if (!active) return;
       const [entityResult, timelineResult, summaryResult, graphResult] = results;
       const fulfilledCount = results.filter((item) => item.status === 'fulfilled').length;
-      if (fulfilledCount === 0) throw new Error('All persisted report sources are unavailable.');
+      if (fulfilledCount === 0) throw new Error('Could not load case data from the server.');
 
       const nextEntities = entityResult.status === 'fulfilled' ? mapEntities(entityResult.value) : [];
       const nextEvents = timelineResult.status === 'fulfilled' ? mapTimeline(timelineResult.value) : [];
@@ -221,10 +221,10 @@ export function Reports() {
       setGraph(nextGraph);
       setSourceState(fulfilledCount === results.length ? 'backend' : 'partial');
       if (fulfilledCount !== results.length) {
-        setLoadError('Some persisted report sources could not be loaded. Sections below use only the sources that responded successfully; missing sections are not filled from local previews.');
+        setLoadError('Some case information could not be loaded. Sections show only information that was available; missing details have not been filled in.');
       }
       if (fulfilledCount === results.length && nextEntities.length === 0 && nextEvents.length === 0 && nextSummaries.length === 0) {
-        setLoadError('The backend returned successfully, but no persisted findings or timeline events are currently available for this case.');
+        setLoadError('No extracted entities, timeline events or summaries are currently recorded for this case.');
       }
     }).catch((error: unknown) => {
       if (!active) return;
@@ -253,7 +253,7 @@ export function Reports() {
         setGraph({ nodes: [], links: [] });
         setSourceState('unavailable');
       }
-      setLoadError(error instanceof Error ? error.message : 'Unable to load report data.');
+      setLoadError(error instanceof Error ? error.message : 'Could not load the case report.');
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [activeCase?.id, localResult]);
@@ -261,14 +261,14 @@ export function Reports() {
   const summary = summaryText(summaries);
   const isPersisted = sourceState === 'backend' || sourceState === 'partial';
   const generatedAt = useMemo(() => new Date().toLocaleString(), [sourceState, activeCase?.id]);
-  const sourceLabel = sourceState === 'backend' ? 'Backend-persisted records'
-    : sourceState === 'partial' ? 'Partial backend sources'
-      : sourceState === 'local-fallback' ? 'Browser-local fallback'
-        : sourceState === 'loading' ? 'Loading report sources' : 'Unavailable';
+  const sourceLabel = sourceState === 'backend' ? 'Case database records'
+    : sourceState === 'partial' ? 'Some case data unavailable'
+      : sourceState === 'local-fallback' ? 'Browser preview only'
+        : sourceState === 'loading' ? 'Loading case data' : 'Case data unavailable';
 
   const generateReport = async () => {
     if (!activeCase || sourceState === 'loading' || sourceState === 'unavailable') {
-      notify('Wait for report data to load before exporting.', 'error');
+      notify('Wait for the case information to finish loading before exporting.', 'error');
       return;
     }
     setExporting(true);
@@ -291,23 +291,23 @@ export function Reports() {
       };
       const addSection = (title: string) => { y += 3; addText(title, 13, true); y += 1; };
 
-      addText('VERITECH PRELIMINARY FORENSIC REPORT', 17, true);
+      addText('VERITECH FORENSIC CASE REPORT', 17, true);
       addText('Generated: ' + new Date().toLocaleString(), 9);
-      addText('Data source: ' + sourceLabel, 9);
-      addText('This report is an analytical aid, not a court-admissibility determination or a substitute for investigator validation.', 9);
+      addText('Records used: ' + sourceLabel, 9);
+      addText('This report is provided for investigation and review. Confirm the findings against the original evidence before relying on them.', 9);
       addSection('Case Details');
       addText('Case: ' + activeCase.case_name);
       addText('Case number: ' + (activeCase.case_number ?? activeCase.id));
       addText('Investigator: ' + activeCase.investigator);
       addText('Type: ' + activeCase.case_type + ' | Status: ' + activeCase.status);
       addText('Opened: ' + activeCase.date_opened);
-      addSection('Persisted Case Summary');
-      addText(summary || 'No narrative summary was supplied by the persisted summary endpoint.');
+      addSection('Case Summary');
+      addText(summary || 'No case summary is available.');
       addSection('Extracted Entities (' + entities.length + ')');
-      if (!entities.length) addText('No entities were returned by the available source.');
+      if (!entities.length) addText('No entities are recorded for this case.');
       entities.forEach((entity) => addText('[' + entity.type + '] ' + entity.name + ' — source: ' + entity.source));
       addSection('Evidence Timeline (' + events.length + ')');
-      if (!events.length) addText('No timeline events were returned by the available source.');
+      if (!events.length) addText('No timeline events are recorded for this case.');
       events.forEach((event) => addText(new Date(event.timestamp).toLocaleString() + ' — ' + event.description + (event.source ? ' — source: ' + event.source : '')));
       addSection('Knowledge Graph');
       addText('Nodes: ' + graph.nodes.length + ' | Edges: ' + graph.links.length);
@@ -322,13 +322,13 @@ export function Reports() {
         pdf.addImage(image, 'PNG', margin, y, imageWidth, imageHeight);
         y += imageHeight + 4;
       } else {
-        addText('No graph snapshot was returned by the available graph source.');
+        addText('No graph information is available for this case.');
       }
-      addSection('Source and Limitations');
-      addText('This export reflects the report data visible at generation time. It does not independently validate evidence authenticity, attribution, physical proximity, intent, or the correctness of extracted artifacts. Review original evidence, hashes, parser outputs, and chain-of-custody records before relying on findings.');
+      addSection('Report Notes');
+      addText('This report contains information currently recorded in VERITECH. It does not independently verify who created the evidence, whether its contents have been altered, or whether an identified person, device or location is correctly attributed. Check the original files, file hashes, extraction results and chain-of-custody records as part of the investigation.');
       const fileBase = (activeCase.case_number ?? activeCase.id).replace(/[^a-zA-Z0-9_-]/g, '_');
       pdf.save('VERITECH-' + fileBase + '-preliminary-report.pdf');
-      notify('Preliminary report PDF exported. Review the source and limitations section before use.', 'success');
+      notify('Case report PDF exported.', 'success');
     } catch (error: unknown) {
       notify(error instanceof Error ? 'Report export failed: ' + error.message : 'Report export failed.', 'error');
     } finally {
@@ -356,7 +356,7 @@ export function Reports() {
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => void generateReport()} disabled={exporting || loading || !activeCase || sourceState === 'unavailable'} className="inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold shadow-lg disabled:cursor-not-allowed disabled:opacity-50" style={{ background: 'var(--color-gold)', color: 'var(--color-primary-foreground)' }}>
-              <Download size={16} /> {exporting ? 'Preparing PDF…' : 'Export preliminary PDF'}
+              <Download size={16} /> {exporting ? 'Preparing PDF…' : 'Export PDF report'}
             </button>
           </div>
         </div>
@@ -406,7 +406,7 @@ export function Reports() {
                 </div>
                 <div className="mt-4 border-t pt-4" style={{ borderColor: 'var(--color-border)' }}>
                   <h3 className="text-sm font-semibold text-foreground">Analysis summary</h3>
-                  <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-muted-foreground">{summary || (loading ? 'Loading persisted case summaries…' : 'No narrative summary was supplied by the persisted summary endpoint.')}</p>
+                  <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-muted-foreground">{summary || (loading ? 'Loading persisted case summaries…' : 'No case summary is available.')}</p>
                 </div>
               </section>
 
@@ -445,7 +445,7 @@ export function Reports() {
                 <div className="mb-3 flex items-center gap-2"><ShieldCheck size={17} style={{ color: 'var(--color-success)' }} /><h2 className="text-base font-semibold text-foreground">Source integrity</h2></div>
                 <div className="space-y-3 text-xs">
                   <div className="flex items-center justify-between gap-2"><span className="text-muted-foreground">Data source</span><span className="font-medium text-foreground">{sourceLabel}</span></div>
-                  <div className="flex items-center justify-between gap-2"><span className="text-muted-foreground">Entity records</span><span className="font-medium text-foreground">{sourceState === 'backend' || sourceState === 'partial' ? 'Persisted API' : sourceState === 'local-fallback' ? 'Local preview' : 'Unavailable'}</span></div>
+                  <div className="flex items-center justify-between gap-2"><span className="text-muted-foreground">Entity records</span><span className="font-medium text-foreground">{sourceState === 'backend' || sourceState === 'partial' ? 'Case database' : sourceState === 'local-fallback' ? 'Local preview' : 'Unavailable'}</span></div>
                   <div className="flex items-center justify-between gap-2"><span className="text-muted-foreground">Risk assessment</span><span className="font-medium text-muted-foreground">Not inferred by report</span></div>
                 </div>
                 <div className="mt-4 rounded-xl p-3 text-[11px] leading-relaxed" style={{ background: 'var(--color-surface-2)', color: 'var(--color-muted-foreground)' }}>This is a preliminary analytical export. It does not certify authenticity, attribution, proximity, intent, or legal admissibility. Validate original evidence, hashes, parser output and chain-of-custody records.</div>
