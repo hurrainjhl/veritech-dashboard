@@ -165,3 +165,15 @@ The default dashboard's legacy parsing/data-flow reconciliation remains open. No
 - If only one backend graph source is available, the page uses that successful persisted source and shows a partial-source notice. Browser-local graph data is used only if both backend requests fail, and the fallback is labelled as unverified local analysis.
 - Risk is not displayed as a graph-derived fact because the graph API does not provide a case risk assessment.
 - Verification status: source-level implementation reviewed after commits. A fresh local TypeScript/Vite build and browser/API checks are still required; no successful build or runtime integration test is claimed.
+
+
+### Case dashboard backend-authority reconciliation
+
+- `02d7694`, `a0d2335` — The embedded Case Dashboard now treats a successful case timeline response as authoritative, including an empty response. Browser-local timeline data is shown only when the timeline API request fails and is labelled as an unverified fallback.
+- The embedded graph now consumes persisted Neo4j graph nodes/edges and the case entities endpoint. When Neo4j has no nodes but persisted entities exist, it renders those entities as disconnected nodes; it does not create or imply entity-to-entity relationships.
+- Case-scoped agent execution status is now authoritative. Global agent/model health is used only to enrich model metadata and can no longer turn a case-specific pending agent into a ready/completed state. If the case status API fails, the UI reports the status as unavailable instead of substituting global health.
+- Workspace source labels and recovery warnings distinguish backend-persisted data, browser-local fallback and unavailable sources. A request-sequence guard prevents late responses for a previous case from overwriting the currently selected case.
+- `1834ab9` — The embedded Unified Timeline now displays the evidence source filename when the backend supplies it.
+- `aa4752a`, `dc9d9d3`, `82d1bc2`, `a3a35ef`, `6b7e35c`, `51f949b` — The root Dashboard's separate local-preview workflow now says files are uploaded to the VERITECH backend, while the browser-local preview remains separate. The UI no longer labels the workflow as offline-only or claims that files are never sent. Its button and success message identify the local preview explicitly; browser-local entity/alert counts are no longer announced as persisted forensic outcomes.
+- The root Dashboard no longer infers that all eight backend agents are processing/completed/failed based on the local preview lifecycle. Its Agent Status panel remains available but clearly directs investigators to the case workspace for actual per-case execution status.
+- Verification status: GitHub source review completed after commits. Local TypeScript/Vite build, browser verification, case-switch race check, empty-response check, and API-failure fallback check remain pending. No successful local build or runtime test is claimed.
