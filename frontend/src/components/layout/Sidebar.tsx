@@ -110,7 +110,7 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
           className="text-[10px] font-semibold tracking-widest uppercase mb-2"
           style={{ color: 'var(--color-muted-foreground)' }}
         >
-          ACTIVE INVESTIGATION
+          Current case
         </div>
 
         {cases.length > 0 ? (
@@ -284,10 +284,10 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
               className="text-xs font-medium"
               style={{ color: 'var(--color-foreground)' }}
             >
-              Local PostgreSQL Auth
+              Authenticated workspace
             </div>
             <div className="text-[10px]" style={{ color: 'var(--color-muted-foreground)' }}>
-              Accounts stored locally
+              Case access is account-scoped
             </div>
           </div>
         </div>
@@ -317,7 +317,7 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
           className="text-[10px] font-semibold tracking-widest uppercase mt-3 mb-2"
           style={{ color: 'var(--color-muted-foreground)' }}
         >
-          APPEARANCE
+          Appearance
         </div>
         <div className="flex gap-1.5">
           {themes.map((t) => (
@@ -325,6 +325,8 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
               key={t.value}
               type="button"
               onClick={() => setTheme(t.value)}
+              aria-pressed={theme === t.value}
+              title={`Use ${t.label} theme`}
               className="flex-1 py-1 rounded text-[11px] font-medium transition cursor-pointer"
               style={{
                 background:
