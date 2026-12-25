@@ -154,3 +154,14 @@ The default dashboard's legacy parsing/data-flow reconciliation remains open. No
 - User-provided frontend build output confirmed that TypeScript compilation failed in `Chat.tsx`: two remaining UI references still used the removed `hasEvidence` variable after the chat context was changed to backend-persisted evidence.
 - `a3f8bdd` — Removed the stale browser-cache gate from suggested questions and replaced the cache-dependent input placeholder. Chat can now be used for a backend case even when no browser-local analysis is cached.
 - Verification: the reported build failure is confirmed from the user's output. The correction is committed, but a fresh local `npm run build` is still required; no successful build is claimed for this correction yet.
+
+
+### Backend-first Knowledge Graph and Investigation Timeline
+
+- `e233717` — The Investigation Timeline page now requests the case-scoped persisted `/timeline` API. It maps parser/agent-produced events into the existing chronology cards and retains the source filename when the API supplies it.
+- The Timeline page uses browser-local extracted timestamps only when the backend request fails and a local result exists; that fallback is explicitly labelled. A successful empty or `no_evidence` response remains an authoritative empty timeline.
+- `c9ff47e`, `6a9b3cd` — The Knowledge Graph page now loads the case-scoped `/graph` and `/entities` APIs. It maps React Flow graph records and uses persisted entity records to render case/type containment groupings when entity records exist but Neo4j has not yet produced graph nodes.
+- Containment/type groupings are presentation structure only; they are not asserted as verified real-world relationships. Existing hover highlighting, node selection, recentering, fullscreen, React Flow controls, and theme-aware styling remain in place.
+- If only one backend graph source is available, the page uses that successful persisted source and shows a partial-source notice. Browser-local graph data is used only if both backend requests fail, and the fallback is labelled as unverified local analysis.
+- Risk is not displayed as a graph-derived fact because the graph API does not provide a case risk assessment.
+- Verification status: source-level implementation reviewed after commits. A fresh local TypeScript/Vite build and browser/API checks are still required; no successful build or runtime integration test is claimed.
