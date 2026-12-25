@@ -341,7 +341,7 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
           onClick={() => void signOut()}
           className="p-1.5 rounded-md transition cursor-pointer hover:opacity-80"
           style={{
-            color: '#6b7280',
+            color: 'var(--color-muted-foreground)',
             border: `1px solid var(--color-border)`,
           }}
           title="Sign out"
