@@ -761,7 +761,7 @@ export function DashboardV2() {
               {/* Table toolbar */}
               <div
                 className="flex items-center justify-between px-4 py-2 text-[11px] border-b"
-                style={{ background: 'rgba(255,255,255,0.03)', borderColor: 'var(--color-border)' }}
+                style={{ background: 'var(--color-surface-2)', borderColor: 'var(--color-border)' }}
               >
                 <span className="text-muted-foreground">
                   {files.filter((f) => f.status !== 'Skipped').length} file{files.filter((f) => f.status !== 'Skipped').length !== 1 ? 's' : ''}
@@ -784,7 +784,7 @@ export function DashboardV2() {
               </div>
 
               <table className="w-full min-w-[620px] text-left text-sm" aria-label="Files selected for browser preview">
-                <thead className="text-xs text-muted-foreground" style={{ background: 'rgba(255,255,255,0.02)' }}>
+                <thead className="text-xs text-muted-foreground" style={{ background: 'var(--color-surface-2)' }}>
                   <tr>
                     <th className="px-4 py-2.5 font-medium">File / Folder</th>
                     <th className="px-4 py-2.5 font-medium hidden sm:table-cell">Subfolder</th>
@@ -855,7 +855,7 @@ export function DashboardV2() {
             >
               {phase === 'idle' && !result ? (
                 <div className="flex h-full items-center justify-center flex-col gap-2">
-                  <Network size={32} style={{ color: '#374151' }} />
+                  <Network size={32} style={{ color: 'var(--color-muted-foreground)' }} />
                   <p className="text-sm text-muted-foreground">
                     Upload and process evidence to generate the graph
                   </p>
@@ -901,8 +901,8 @@ export function DashboardV2() {
                       <div
                         className="absolute left-0 w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0 border"
                         style={{
-                          background:   ev.severity === 'critical' ? 'rgba(239,68,68,0.1)' : ev.severity === 'warning' ? 'rgba(245,158,11,0.1)' : 'var(--color-surface)',
-                          borderColor:  ev.severity === 'critical' ? 'rgba(239,68,68,0.4)' : ev.severity === 'warning' ? 'rgba(245,158,11,0.4)' : 'var(--color-border)',
+                          background: 'var(--color-surface-2)',
+                          borderColor: ev.severity === 'critical' ? 'var(--color-danger)' : ev.severity === 'warning' ? 'var(--color-warning)' : 'var(--color-border)',
                         }}
                       >
                         <TlIcon type={ev.type} severity={ev.severity} />
@@ -910,8 +910,8 @@ export function DashboardV2() {
                       <div
                         className="flex-1 rounded-lg px-4 py-3 border"
                         style={{
-                          background:  ev.severity === 'critical' ? 'rgba(239,68,68,0.05)' : 'var(--color-surface)',
-                          borderColor: ev.severity === 'critical' ? 'rgba(239,68,68,0.2)'  : 'var(--color-border)',
+                          background: 'var(--color-surface)',
+                          borderColor: ev.severity === 'critical' ? 'var(--color-danger)' : 'var(--color-border)',
                         }}
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -997,8 +997,8 @@ export function DashboardV2() {
                 className="text-[11px] font-bold px-2 py-0.5 rounded"
                 style={
                   (result?.crossCaseAlerts.length ?? 0) > 0
-                    ? { background: 'rgba(239,68,68,0.15)', color: '#ef4444' }
-                    : { background: 'var(--color-surface-2)', color: '#6b7280' }
+                    ? { background: 'var(--color-surface-2)', color: 'var(--color-danger)' }
+                    : { background: 'var(--color-surface-2)', color: 'var(--color-muted-foreground)' }
                 }
               >
                 {result ? String(result.crossCaseAlerts.length).padStart(2, '0') : '—'}
@@ -1074,7 +1074,7 @@ export function DashboardV2() {
                     <span
                       className="text-[10px] font-medium flex-shrink-0"
                       style={{
-                        color: ent.confidence === 'High' ? '#22c55e' : ent.confidence === 'Medium' ? '#f59e0b' : '#6b7280',
+                        color: ent.confidence === 'High' ? 'var(--color-success)' : ent.confidence === 'Medium' ? 'var(--color-warning)' : 'var(--color-muted-foreground)',
                       }}
                     >
                       {ent.confidence}
