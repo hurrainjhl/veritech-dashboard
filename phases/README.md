@@ -77,3 +77,6 @@ A TypeScript issue reported during local build verification was corrected by giv
 ## Latest Phase 6 work
 
 The first FYP-II technical reporting foundation is committed: authenticated case-scoped report generation, PDF/JSON artifacts, evidence SHA-256 rechecks, source-linked parser findings, audit history, version receipts and a backend-only Reports workspace. The D-case-file sample's Type mismatch and Unknown evidence states are preserved rather than presented as analysed. Local tests, backend restart, report download/hash verification and frontend build remain pending. Formal Pakistani courtroom custody workflows and legal templates are deferred to FYP-III. See [PHASE_6.md](PHASE_6.md).
+
+
+Report generation was tightened to require matching case/evidence references and source SHA-256 for parser artifacts, and the UI now warns on evidence-validation and scope limitations. Local test/build verification remains pending. See [PHASE_6.md](PHASE_6.md).
