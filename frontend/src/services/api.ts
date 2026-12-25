@@ -112,6 +112,23 @@ export interface ApiAuditHistoryResponse {
   events: ApiAuditEvent[];
 }
 
+export interface CaseReportListItem {
+  report_id: string;
+  report_version: number;
+  report_type: string;
+  generated_at: string;
+  json_sha256?: string;
+  pdf_sha256?: string;
+  evidence_count: number;
+  pdf_url: string;
+  json_url: string;
+}
+
+export interface CaseReportListResponse {
+  case_id: string;
+  reports: CaseReportListItem[];
+}
+
 export interface CaseReportReceipt {
   report_id: string;
   report_version: number;
@@ -249,6 +266,9 @@ export const api = {
 
   getAuditHistory: (caseId: string) =>
     apiJson<ApiAuditHistoryResponse>(`/api/cases/${encodeURIComponent(caseId)}/audit`),
+
+  getCaseReports: (caseId: string) =>
+    apiJson<CaseReportListResponse>(`/api/cases/${encodeURIComponent(caseId)}/reports`),
 
   generateCaseReport: (caseId: string) =>
     apiJson<CaseReportReceipt>(`/api/cases/${encodeURIComponent(caseId)}/reports`, { method: 'POST' }),
