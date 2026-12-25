@@ -79,6 +79,57 @@ export async function apiJson<T>(path: string, init: RequestInit = {}): Promise<
   return response.json() as Promise<T>;
 }
 
+export interface ApiEvidenceRecord {
+  id: string;
+  case_id: string;
+  original_filename: string;
+  file_size_bytes: number;
+  sha256_hash: string;
+  detected_format?: string | null;
+  file_category?: string | null;
+  validation_status?: string | null;
+  identification_basis?: string | null;
+  validation_details?: string | null;
+  is_read_only: boolean;
+  read_only_warning?: string | null;
+  analysis_status: string;
+  uploaded_at: string;
+  uploaded_by_user_id?: string | null;
+}
+
+export interface ApiAuditEvent {
+  id: string;
+  case_id: string;
+  user_id?: string | null;
+  action: string;
+  details: Record<string, unknown>;
+  timestamp: string;
+}
+
+export interface ApiAuditHistoryResponse {
+  case_id: string;
+  total_events: number;
+  events: ApiAuditEvent[];
+}
+
+export interface CaseReportReceipt {
+  report_id: string;
+  report_version: number;
+  report_type: string;
+  report_status: string;
+  generated_at: string;
+  json_sha256: string;
+  pdf_sha256: string;
+  evidence_count: number;
+  entity_count: number;
+  timeline_event_count: number;
+  audit_event_count: number;
+  integrity: { matched: number; mismatched: number; unavailable: number };
+  limitations: string[];
+  pdf_url: string;
+  json_url: string;
+}
+
 export interface ApiSummaryResponse {
   case_id: string;
   total_files: number;
@@ -192,6 +243,20 @@ export const api = {
       method: 'POST',
       body: formData,
     }),
+
+  getEvidence: (caseId: string) =>
+    apiJson<ApiEvidenceRecord[]>(`/api/cases/${encodeURIComponent(caseId)}/evidence`),
+
+  getAuditHistory: (caseId: string) =>
+    apiJson<ApiAuditHistoryResponse>(`/api/cases/${encodeURIComponent(caseId)}/audit`),
+
+  generateCaseReport: (caseId: string) =>
+    apiJson<CaseReportReceipt>(`/api/cases/${encodeURIComponent(caseId)}/reports`, { method: 'POST' }),
+
+  downloadCaseReportFile: (caseId: string, reportId: string, format: 'pdf' | 'json') =>
+    apiFetch(
+      `/api/cases/${encodeURIComponent(caseId)}/reports/${encodeURIComponent(reportId)}/${format}`,
+    ),
 
   getSummary: <T = ApiSummaryResponse>(caseId: string) =>
     apiJson<T>(`/api/cases/${encodeURIComponent(caseId)}/summary`),
