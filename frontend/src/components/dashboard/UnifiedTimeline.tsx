@@ -263,6 +263,11 @@ export function UnifiedTimeline({ events, loading = false }: UnifiedTimelineProp
                     <p className="text-[11px] text-muted-foreground mt-1 line-clamp-2 leading-relaxed">
                       {ev.description}
                     </p>
+                    {ev.source && (
+                      <p className="mt-2 truncate border-t pt-1.5 text-[10px] text-muted-foreground" style={{ borderColor: 'var(--color-border)' }} title={ev.source}>
+                        Source: {ev.source}
+                      </p>
+                    )}
                   </div>
                 </div>
               );
