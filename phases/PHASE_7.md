@@ -197,3 +197,12 @@ The default dashboard's legacy parsing/data-flow reconciliation remains open. No
 - The PDF includes the currently available case summary, entities, timeline, graph snapshot and limitations. It remains a client-generated export, not a signed or independently validated evidentiary report.
 - Verification status: source implementation committed; local TypeScript/Vite build and browser review are pending. No build or runtime pass is claimed.
 - Broader appearance work remains active: the Reports page is the first substantive page-layout refresh in this cycle. Dashboard, evidence workspace, navigation, analytical pages and responsive interaction consistency still require review and implementation.
+
+
+### Evidence Analysis dashboard — information hierarchy and preview clarity
+
+- `b80e566`, `6ad46d2` — Reworked the DashboardV2 header into a clearer investigation-workspace hero with a case identity block, explicit browser-preview indicator and a focused new-evidence action.
+- Replaced the plain metric strip with responsive preview cards, improved spacing and hover feedback. Metrics now explicitly say preview files, preview processed, preview entities and preview matches; helper text distinguishes browser-local preview counts from persisted case findings.
+- Updated the dashboard introduction to explain that uploads go to the backend while this page separately creates a browser-local preview. The case workspace remains the location for persisted findings and per-case agent execution.
+- No evidence ingestion, parser, task dispatch or local preview processing behavior was intentionally changed.
+- Verification: source update committed; local TypeScript/Vite build and visual browser review remain pending.
