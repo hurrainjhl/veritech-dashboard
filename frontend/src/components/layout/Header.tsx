@@ -1,7 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Bell, ShieldCheck, Plus, MoreVertical, Pencil, Trash2, X, Save, Loader2 } from 'lucide-react';
-import { useTheme } from '../../context/ThemeContext';
+import { Search, Plus, MoreVertical, Pencil, Trash2, X, Save, Loader2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useCases } from '../../context/CaseContext';
 import { useForensics } from '../../context/ForensicsContext';
@@ -21,13 +20,13 @@ interface CaseFormValues {
 
 export function Header() {
   const navigate = useNavigate();
-  const { theme, setTheme } = useTheme();
   const { user } = useAuth();
   const { activeCase, updateCaseDetails, deleteCase } = useCases();
   const { results, resetCase } = useForensics();
   const { notify } = useToast();
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [caseMenuOpen, setCaseMenuOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -54,12 +53,6 @@ export function Header() {
       )
       .slice(0, 8);
   }, [currentEntities, searchQuery]);
-
-  const themes = [
-    { value: 'light' as const, label: 'Light' },
-    { value: 'dark' as const, label: 'Dark' },
-    { value: 'cyber' as const, label: 'Cyber' },
-  ];
 
   const openEntity = (entity: ExtractedEntity) => {
     if (!activeCase) return;
@@ -134,23 +127,27 @@ export function Header() {
         borderBottom: '1px solid var(--color-border-subtle)',
       }}
     >
-      {/* Active Case Breadcrumb */}
-      <div className="relative flex items-center gap-2 text-xs flex-shrink-0">
-        <span style={{ color: 'var(--color-muted-foreground)' }}>CASE</span>
-        <span
-          className="font-semibold"
-          style={{ color: 'var(--color-foreground)' }}
-        >
-          {activeCase
-            ? activeCase.case_number || activeCase.case_name
-            : 'No case selected'}
-        </span>
+      {/* Current case context */}
+      <div className="relative flex min-w-0 max-w-[34vw] items-center gap-2 sm:max-w-[240px]">
+        <div className="min-w-0">
+          <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--color-muted-foreground)' }}>
+            Current case
+          </div>
+          <div className="truncate text-xs font-semibold" style={{ color: 'var(--color-foreground)' }} title={activeCase?.case_name ?? 'No case selected'}>
+            {activeCase?.case_name ?? 'No case selected'}
+          </div>
+          {activeCase?.case_number && (
+            <div className="truncate font-mono text-[10px]" style={{ color: 'var(--color-muted-foreground)' }}>
+              {activeCase.case_number}
+            </div>
+          )}
+        </div>
         {activeCase && (
-          <div className="relative">
+          <div className="relative shrink-0">
             <button
               type="button"
               onClick={() => setCaseMenuOpen((open) => !open)}
-              className="rounded p-1 text-muted-foreground transition hover:bg-surface-2 hover:text-foreground"
+              className="rounded-md p-1.5 text-muted-foreground transition hover:bg-surface-2 hover:text-foreground"
               aria-label="Case actions"
               aria-haspopup="menu"
               aria-expanded={caseMenuOpen}
@@ -169,7 +166,7 @@ export function Header() {
                   onClick={() => { setCaseMenuOpen(false); openCaseEditor(); }}
                   className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs text-foreground hover:bg-surface-2"
                 >
-                  <Pencil size={13} /> Edit Case Details
+                  <Pencil size={13} /> Edit case details
                 </button>
                 <button
                   type="button"
@@ -177,7 +174,7 @@ export function Header() {
                   onClick={() => { setCaseMenuOpen(false); setCaseActionError(null); setDeleteDialogOpen(true); }}
                   className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-xs text-red-400 hover:bg-red-500/10"
                 >
-                  <Trash2 size={13} /> Delete Case
+                  <Trash2 size={13} /> Delete case
                 </button>
               </div>
             )}
@@ -185,16 +182,18 @@ export function Header() {
         )}
       </div>
 
-      {/* Search bar */}
-      <div className="flex-1 max-w-lg mx-auto relative">
+      {/* Search within the current browser preview */}
+      <div className="relative mx-auto hidden min-w-0 max-w-xl flex-1 sm:block">
         <Search
           size={14}
-          className="absolute left-3 top-1/2 -translate-y-1/2"
+          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2"
           style={{ color: 'var(--color-muted-foreground)' }}
         />
         <input
-          type="text"
+          ref={searchInputRef}
+          type="search"
           value={searchQuery}
+          disabled={!activeCase}
           onChange={(event) => setSearchQuery(event.target.value)}
           onFocus={() => setSearchOpen(true)}
           onBlur={() => setSearchOpen(false)}
@@ -202,33 +201,43 @@ export function Header() {
             if (event.key === 'Enter' && searchResults[0]) openEntity(searchResults[0]);
             if (event.key === 'Escape') setSearchOpen(false);
           }}
-          placeholder={activeCase ? 'Search IPs, emails, and names in this case...' : 'Select a case to search entities'}
-          aria-label="Search current case entities"
+          placeholder={activeCase ? 'Search preview entities in this case' : 'Select a case to search'}
+          aria-label="Search entities in the current browser preview"
+          aria-describedby="header-search-hint"
           aria-expanded={searchOpen && searchQuery.trim().length > 0}
           aria-controls="header-entity-search-results"
-          className="w-full pl-9 pr-10 py-1.5 rounded-lg text-xs outline-none transition"
+          className="w-full rounded-md border py-2 pl-9 pr-9 text-xs outline-none transition disabled:cursor-not-allowed disabled:opacity-60"
           style={{
             background: 'var(--color-surface-2)',
-            border: `1px solid var(--color-border)`,
+            borderColor: 'var(--color-border)',
             color: 'var(--color-foreground)',
           }}
         />
-        <span
-          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] px-1.5 py-0.5 rounded"
-          style={{
-            background: 'var(--color-surface-3)',
-            color: 'var(--color-muted-foreground)',
-          }}
-        >
-          ⌘K
+        <span id="header-search-hint" className="sr-only">
+          Searches browser-preview entities only, not the saved case records.
         </span>
+        {searchQuery && (
+          <button
+            type="button"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => { setSearchQuery(''); searchInputRef.current?.focus(); }}
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:bg-surface-3 hover:text-foreground"
+            aria-label="Clear entity search"
+          >
+            <X size={13} />
+          </button>
+        )}
         {searchOpen && searchQuery.trim() && (
           <div
             id="header-entity-search-results"
             className="absolute left-0 right-0 top-full z-[100] mt-1 max-h-80 overflow-y-auto rounded-lg border shadow-xl"
             role="listbox"
+            aria-label="Browser preview entity results"
             style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}
           >
+            <div className="border-b px-3 py-2 text-[10px] font-semibold uppercase tracking-wider" style={{ borderColor: 'var(--color-border)', color: 'var(--color-muted-foreground)' }}>
+              Browser preview · Current case
+            </div>
             {searchResults.length ? searchResults.map((entity) => (
               <button
                 key={`${entity.id}-${entity.type}`}
@@ -237,7 +246,7 @@ export function Header() {
                 aria-selected="false"
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => openEntity(entity)}
-                className="flex w-full items-start justify-between gap-3 px-3 py-2 text-left text-xs hover:bg-surface-2"
+                className="flex w-full items-start justify-between gap-3 px-3 py-2.5 text-left text-xs hover:bg-surface-2"
               >
                 <span className="break-all font-medium text-foreground">{entity.value}</span>
                 <span className="shrink-0 text-muted-foreground">{entity.type}</span>
@@ -245,91 +254,42 @@ export function Header() {
             )) : (
               <p className="px-3 py-3 text-xs text-muted-foreground">
                 {currentEntities.length
-                  ? 'No matching IP, email, or name found.'
-                  : 'No extracted entities are saved for this case yet.'}
+                  ? 'No matching preview entities found.'
+                  : 'No preview entities are available for this case yet.'}
               </p>
             )}
           </div>
         )}
       </div>
 
-      {/* Right section */}
-      <div className="flex items-center gap-3 ml-auto">
+      {/* Workspace actions */}
+      <div className="ml-auto flex shrink-0 items-center gap-2">
         <button
           type="button"
           onClick={() => navigate('/cases?new=1')}
-          className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition hover:opacity-80"
-          style={{ background: 'var(--color-gold)', color: '#111111' }}
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-3 py-2 text-xs font-semibold transition hover:opacity-90"
+          style={{ background: 'var(--color-gold)', color: 'var(--color-primary-foreground)' }}
         >
           <Plus size={14} />
-          New Case
+          <span className="hidden sm:inline">New case</span>
         </button>
 
         <div
-          className="hidden md:flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-md"
-          style={{ color: 'var(--color-success)' }}
-        >
-          <ShieldCheck size={13} />
-          <span>Secure session</span>
-        </div>
-
-        {/* Theme toggle */}
-        <div
-          className="flex items-center rounded-lg overflow-hidden p-0.5"
-          style={{
-            background: 'var(--color-surface-2)',
-            border: `1px solid var(--color-border)`,
-          }}
-        >
-          {themes.map((t) => (
-            <button
-              key={t.value}
-              type="button"
-              onClick={() => setTheme(t.value)}
-              className="px-2.5 py-1 rounded-md text-xs font-medium transition-all cursor-pointer"
-              style={{
-                background: theme === t.value ? 'var(--color-gold)' : 'transparent',
-                color: theme === t.value ? 'var(--color-primary-foreground)' : 'var(--color-muted-foreground)',
-              }}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-
-        {/* Notifications */}
-        <button
-          type="button"
-          className="p-2 rounded-lg transition hover:opacity-80"
-          style={{ color: 'var(--color-muted-foreground)' }}
-          aria-label="Notifications"
-        >
-          <Bell size={16} />
-        </button>
-
-        {/* User badge */}
-        <div
-          className="flex items-center gap-2 px-2.5 py-1 rounded-lg"
-          style={{
-            background: 'var(--color-surface-2)',
-            border: `1px solid var(--color-border)`,
-          }}
+          className="hidden items-center gap-2 rounded-md border px-2 py-1.5 md:flex"
+          style={{ background: 'var(--color-surface-2)', borderColor: 'var(--color-border)' }}
         >
           <div
-            className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold"
-            style={{ background: 'var(--color-gold)', color: '#111111' }}
+            className="flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold"
+            style={{ background: 'var(--color-gold)', color: 'var(--color-primary-foreground)' }}
           >
             {(user?.fullName ?? user?.email ?? 'U').charAt(0).toUpperCase()}
           </div>
-          <div className="hidden sm:block leading-tight">
-            <div
-              className="text-xs font-medium"
-              style={{ color: 'var(--color-foreground)' }}
-            >
+          <div className="max-w-36 min-w-0 leading-tight">
+            <div className="truncate text-xs font-medium" style={{ color: 'var(--color-foreground)' }}>
               {user?.fullName || user?.email?.split('@')[0] || 'Investigator'}
             </div>
-            <div className="text-[10px]" style={{ color: 'var(--color-muted-foreground)' }}>
-              Lead analyst
+            <div className="truncate text-[10px]" style={{ color: 'var(--color-muted-foreground)' }}>
+              {user?.email ?? ''}
             </div>
           </div>
         </div>
@@ -347,7 +307,7 @@ export function Header() {
             <div className="mb-4 flex items-center justify-between">
               <div>
                 <h2 id="edit-case-title" className="text-lg font-semibold text-foreground">Edit Case Details</h2>
-                <p className="mt-1 text-xs text-muted-foreground">Updates are stored in this browser.</p>
+                <p className="mt-1 text-xs text-muted-foreground">Changes are saved to the case record.</p>
               </div>
               <button type="button" onClick={() => setEditDialogOpen(false)} className="rounded p-2 text-muted-foreground hover:bg-surface-2" aria-label="Close edit case dialog">
                 <X size={16} />
@@ -413,7 +373,7 @@ export function Header() {
           >
             <h2 id="delete-case-title" className="text-lg font-semibold text-foreground">Delete this case?</h2>
             <p className="mt-2 text-sm text-muted-foreground">
-              “{activeCase.case_name}” and its local evidence records and analysis will be permanently removed from this browser.
+              “{activeCase.case_name}” will be permanently deleted from the case workspace. This action cannot be undone.
             </p>
             {caseActionError && <p role="alert" className="mt-3 text-xs text-red-400">{caseActionError}</p>}
             <div className="mt-5 flex justify-end gap-2">
