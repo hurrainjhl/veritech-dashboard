@@ -1,18 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Activity, AlertCircle, AlertTriangle, CalendarClock, CheckCircle2, Clock3,
+  AlertCircle, AlertTriangle, CalendarClock, CheckCircle2, Clock3,
   Database, Download, FileCheck2, FileText, HardDrive, History, Network,
   RefreshCw, ShieldCheck,
 } from 'lucide-react';
 import { useCases } from '../context/CaseContext';
 import { useToast } from '../context/ToastContext';
-import {
-  api,
-  ApiAuditEvent,
-  ApiEvidenceRecord,
-  CaseReportListItem,
-  CaseReportReceipt,
-} from '../services/api';
+import { api } from '../services/api';
+import type { ApiAuditEvent, ApiEvidenceRecord, CaseReportListItem, CaseReportReceipt } from '../services/api';
 
 type ReportEntity = {
   id: string;
@@ -35,6 +30,9 @@ type SourceState = 'loading' | 'backend' | 'partial' | 'unavailable';
 
 function safeText(value: unknown, fallback = ''): string {
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (value !== null && typeof value === 'object') {
+    try { return JSON.stringify(value); } catch { return fallback; }
+  }
   return fallback;
 }
 
@@ -65,7 +63,7 @@ function mapEntities(response: Record<string, unknown>): ReportEntity[] {
       name: safeText(entity.name, 'Unknown entity'),
       type: normalizeEntityType(entity.type),
       source: safeText(entity.source_file ?? properties.source_file, 'Source not supplied'),
-      evidenceId: safeText(entity.evidence_id, 'Evidence reference not supplied'),
+      evidenceId: safeText(entity.evidence_id, safeText(entity.id).split('_')[0] || 'Evidence reference not supplied'),
     }];
   });
 }
@@ -132,7 +130,7 @@ function formatDate(value?: string | null): string {
 
 function statusTone(status?: string | null): React.CSSProperties {
   const value = (status || 'unknown').toLowerCase();
-  const color = value === 'identified' || value === 'parsed' || value === 'completed' || value === 'match'
+  const color = value === 'identified' || value === 'parsed' || value === 'completed' || value === 'match' || value === 'applied'
     ? 'var(--color-success)'
     : value === 'type_mismatch' || value === 'corrupt' || value === 'failed' || value === 'mismatch'
       ? 'var(--color-danger)'
@@ -242,6 +240,7 @@ export function Reports() {
     }
 
     setLoading(true);
+    setLatestReceipt(null);
     setSourceState('loading');
     setLoadError(null);
     Promise.allSettled([
