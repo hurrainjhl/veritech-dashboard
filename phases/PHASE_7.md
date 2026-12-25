@@ -147,3 +147,10 @@ The default dashboard's legacy parsing/data-flow reconciliation remains open. No
 - Browser-local keyword answering remains available when the backend request itself is unavailable; it is labelled as offline/local and is not sent as authoritative backend evidence.
 - The separate `/api/chat` endpoint remains present for its existing browser-context workflow; the case workspace now uses the persisted case-scoped route.
 - Verification: source reviewed after commits. Backend route tests, frontend build and live chat checks remain pending; no successful runtime verification is claimed.
+
+
+### Chat build regression correction
+
+- User-provided frontend build output confirmed that TypeScript compilation failed in `Chat.tsx`: two remaining UI references still used the removed `hasEvidence` variable after the chat context was changed to backend-persisted evidence.
+- `a3f8bdd` — Removed the stale browser-cache gate from suggested questions and replaced the cache-dependent input placeholder. Chat can now be used for a backend case even when no browser-local analysis is cached.
+- Verification: the reported build failure is confirmed from the user's output. The correction is committed, but a fresh local `npm run build` is still required; no successful build is claimed for this correction yet.
