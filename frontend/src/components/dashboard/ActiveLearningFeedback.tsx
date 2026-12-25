@@ -65,7 +65,7 @@ export function ActiveLearningFeedback({ caseId }: ActiveLearningFeedbackProps) 
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b" style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface-2)' }}>
         <div className="flex items-center gap-2">
-          <Sparkles size={14} style={{ color: 'var(--color-gold)' }} />
+          <MessageSquareText size={14} style={{ color: 'var(--color-gold)' }} />
           <div>
             <h2 className="text-sm font-semibold text-foreground">Analyst feedback</h2>
             <p className="text-[11px] text-muted-foreground">Review an extracted entity for this case</p>
