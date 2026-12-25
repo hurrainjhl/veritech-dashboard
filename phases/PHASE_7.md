@@ -272,3 +272,15 @@ The following UI refinements are committed on the feature branch. They preserve 
 - No parser, upload API, agent execution, case record, backend finding or forensic correlation logic was changed intentionally.
 
 **Verification status:** Source changes are committed. The user's local frontend build and browser verification have not yet been run. Check React Flow in all three themes, folder expansion with keyboard, drag/drop and file/folder browsing, preview processing, and that the Case Workspace link opens the selected case. No build/test success is claimed.
+
+
+### Case Workspace components and investigator feedback
+
+- `5ada212`, `20d8108`, `37a7a88` — Restyled the case-specific agent execution panel with semantic theme tokens, simpler labels and clearer descriptions of the eight registered analysis agents. Per-case statuses remain sourced from the existing case-scoped API response.
+- `affd22b`, `f0c2e31`, `a5483fe` — Restyled the analyst feedback panel for Dark, Light and Cyber themes, added accessible status/error announcements, replaced promotional wording with plain analyst language, and clarified the extracted/corrected value fields. The existing feedback API request and actions are unchanged.
+- `39915c6`, `c8a1b5b`, `bd37cff` — Refined the case timeline with theme-aware category/status colors, removed glow effects, improved empty/loading copy and added keyboard operation to event selection.
+- `f5b3b11`, `5ebfb30` — Simplified knowledge graph nodes and controls, removed neon/glow styling, applied theme semantic tokens, made active pan/layout states programmatic with `aria-pressed`, and improved zoom control accessible names.
+- `be1902a` — Added saved case number, status, type, priority and classification to the Case Workspace header when those fields are present on the selected case record. Source labels now say saved backend records or saved agent execution records.
+- These are presentation, wording and accessibility changes. They do not alter agent algorithms, graph relationships, timeline records, case metadata, feedback API semantics or forensic conclusions.
+
+**Verification status:** Remote source changes are committed. Build and runtime checks are still outstanding in the user's local checkout. Verify all three themes, graph pan/zoom/layout/fullscreen, timeline selection by mouse and keyboard, agent state rendering, feedback confirmation/correction, and case switching. Do not mark Phase 7 complete until these checks pass.
