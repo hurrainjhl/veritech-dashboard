@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckCircle2, AlertCircle, Sparkles, Loader2 } from 'lucide-react';
+import { CheckCircle2, AlertCircle, MessageSquareText, Loader2 } from 'lucide-react';
 import { api } from '../../services/api';
 
 interface ActiveLearningFeedbackProps {
