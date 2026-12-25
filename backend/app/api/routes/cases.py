@@ -771,6 +771,7 @@ async def generate_case_report(
     entities = []
     timeline_events = []
     summaries = []
+    agent_findings = []
     limitations = []
 
     parsed_dir = Path(settings.EVIDENCE_STORAGE_DIR).resolve() / "parsed"
@@ -854,6 +855,16 @@ async def generate_case_report(
 
                 analysis = parsed_record.get("agent_analysis") or {}
                 if isinstance(analysis, dict):
+                    for agent_key, agent_output in analysis.items():
+                        if isinstance(agent_output, dict):
+                            agent_findings.append({
+                                "evidence_id": evidence.id,
+                                "original_filename": evidence.original_filename,
+                                "agent": agent_key,
+                                "status": agent_output.get("status"),
+                                "summary": agent_output.get("summary") or agent_output.get("message"),
+                                "findings": agent_output.get("findings") or {},
+                            })
                     entity_result = analysis.get("entity") or {}
                     entity_findings = entity_result.get("findings") or {} if isinstance(entity_result, dict) else {}
                     for item in entity_findings.get("entity_records", []) if isinstance(entity_findings, dict) else []:
@@ -906,6 +917,26 @@ async def generate_case_report(
                 f"Evidence '{evidence.original_filename}' is marked processed but its parsed artifact is unavailable."
             )
 
+    # Mirror the case Entities API: use persisted graph entities only when no
+    # parser-backed entity records were recovered from the evidence artifacts.
+    if not entities:
+        try:
+            graph_entities = neo4j_service.get_entities(case_id)
+            if getattr(graph_entities, "status", "unavailable") != "unavailable":
+                for item in getattr(graph_entities, "entities", []):
+                    properties = item.properties if isinstance(item.properties, dict) else {}
+                    entities.append({
+                        "evidence_id": properties.get("evidence_id"),
+                        "original_filename": None,
+                        "name": item.name,
+                        "type": item.type,
+                        "source_file": item.source_file,
+                        "attributes": properties,
+                    })
+        except Exception:
+            logger.exception("Could not include persisted graph entities in report for case %s", case_id)
+            limitations.append("Neo4j entity records could not be retrieved for this report.")
+
     graph_data = neo4j_service.get_react_flow_graph(case_id)
     graph_payload = graph_data.model_dump() if hasattr(graph_data, "model_dump") else graph_data
     if not isinstance(graph_payload, dict):
@@ -917,8 +948,9 @@ async def generate_case_report(
         limitations.append("No evidence records are attached to this case.")
     if not any(item["validation_status"] == "identified" for item in evidence_inventory):
         limitations.append("No evidence item currently has an identified validation status.")
-    if not any(item.get("tool_version") for item in evidence_inventory):
-        limitations.append("Parser and forensic-tool version identifiers are not yet persisted with evidence records.")
+    if not agent_findings:
+        limitations.append("No structured per-evidence agent findings are available in saved parser artifacts.")
+    limitations.append("Parser and forensic-tool version identifiers are not yet persisted with evidence records.")
     limitations.append(
         "The current system does not record parcel seals, physical recovery memo details, "
         "device acquisition write-blocker records, or a complete examiner-to-examiner transfer register."
@@ -954,6 +986,7 @@ async def generate_case_report(
             "entities": entities,
             "timeline_events": timeline_events,
             "summaries": summaries,
+            "agent_findings": agent_findings,
             "graph": graph_payload,
         },
         "agent_execution": [
