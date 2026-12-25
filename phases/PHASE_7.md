@@ -141,7 +141,7 @@ The default dashboard's legacy parsing/data-flow reconciliation remains open. No
 
 ### Backend-authoritative AI Analyst Chat
 
-- `ff33648` — The frontend case chat now calls the case-scoped `/api/cases/{case_id}/chat` endpoint and no longer sends browser-local entity/summary/timeline data as backend evidence context.
+- `ff33648`, `05ce6d4` — The frontend chat request no longer sends browser-local entity/summary/timeline data as backend evidence context; it now calls the case-scoped `/api/cases/{case_id}/chat` endpoint.
 - `b9c2ed0` — The case-scoped backend chat endpoint now builds context only from parsed evidence files associated with the owned PostgreSQL case. It no longer substitutes browser-supplied findings when persisted parsed files are missing or empty.
 - `7ca4c50` — Chat welcome and empty-cache messaging now distinguish the absence of browser-local analysis from the availability of backend-persisted case evidence.
 - Browser-local keyword answering remains available when the backend request itself is unavailable; it is labelled as offline/local and is not sent as authoritative backend evidence.
