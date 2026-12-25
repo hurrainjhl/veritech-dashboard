@@ -237,12 +237,18 @@ function buildNodes(
     });
   });
 
-  return graphNodes.map((node) => {
+  return graphNodes.map((node, index) => {
     const isRoot = node.id === 'node-case';
     const isHub = node.id.startsWith('hub-');
+    const fallbackPosition = hubs.length === 0 && !root
+      ? {
+          x: Math.round(360 + Math.max(220, graphNodes.length * 24) * Math.cos((2 * Math.PI * index) / Math.max(graphNodes.length, 1))),
+          y: Math.round(260 + Math.max(180, graphNodes.length * 20) * Math.sin((2 * Math.PI * index) / Math.max(graphNodes.length, 1))),
+        }
+      : { x: 0, y: 390 };
     const position = isRoot
       ? { x: 0, y: -40 }
-      : hubPositions.get(node.id) ?? memberPositions.get(node.id) ?? { x: 0, y: 390 };
+      : hubPositions.get(node.id) ?? memberPositions.get(node.id) ?? fallbackPosition;
     const focused = hoveredId === node.id || visibleNeighbors.has(node.id);
 
     return {
@@ -321,6 +327,8 @@ export function KnowledgeGraph() {
     }
     setLoading(true);
     setLoadError(null);
+    setSelectedNode(null);
+    setHoveredNode(null);
     Promise.allSettled([
       api.getGraph<Record<string, unknown>>(caseId),
       api.getEntities<Record<string, unknown>>(caseId),
@@ -369,7 +377,9 @@ export function KnowledgeGraph() {
 
   const graphContent = (isFullscreen: boolean) => (
     <div className="h-full w-full" style={{ background: 'var(--color-background)' }}>
-      {nodes.length === 0 ? (
+      {loading ? (
+        <div className="flex h-full items-center justify-center text-sm text-muted-foreground">Loading persisted case graph…</div>
+      ) : nodes.length === 0 ? (
         <div className="flex h-full flex-col items-center justify-center gap-4">
           <Network size={40} style={{ color: 'var(--color-muted-foreground)' }} />
           <p className="text-sm text-muted-foreground">No graph data yet.</p>
