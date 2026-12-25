@@ -54,3 +54,6 @@ The Evidence Analysis Dashboard has also received a first layout refresh: a clea
 Reports wording has been refined to use straightforward investigator-facing language in the page and PDF. Case names and evidence metadata remain unchanged from their saved records. Local build and PDF review are pending.
 
 The persistent sidebar has been regrouped around investigator workflows: Overview, Investigation, and Analysis & review. Existing routes and theme controls are retained. The navigation refinement is committed but awaits local build and visual verification; see [PHASE_7.md](PHASE_7.md).
+
+
+The Phase 7 design baseline is now documented in the root `DESIGN.md` and `UX-CONTRACT.md`. It preserves the current VERITECH logo, navy/slate and gold identity, and Dark/Light/Cyber themes while setting an analyst-first direction: simpler navigation, clearer case context, readable evidence review and progressive disclosure. This documentation does not mark the redesign complete; implementation and local visual/build verification remain outstanding. See [PHASE_7.md](PHASE_7.md).
