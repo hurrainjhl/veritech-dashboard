@@ -853,6 +853,12 @@ async def generate_case_report(
                         f"Parsed artifact for '{evidence.original_filename}' failed case/evidence reference checks and was excluded."
                     )
                     continue
+                parsed_source_hash = parsed_record.get("sha256_hash")
+                if not isinstance(parsed_source_hash, str) or parsed_source_hash.lower() != evidence.sha256_hash.lower():
+                    limitations.append(
+                        f"Parsed artifact for '{evidence.original_filename}' does not contain a matching source SHA-256 and was excluded."
+                    )
+                    continue
 
                 analysis = parsed_record.get("agent_analysis") or {}
                 if isinstance(analysis, dict):
@@ -861,6 +867,7 @@ async def generate_case_report(
                             agent_findings.append({
                                 "evidence_id": evidence.id,
                                 "original_filename": evidence.original_filename,
+                                "source_sha256": evidence.sha256_hash,
                                 "agent": agent_key,
                                 "status": agent_output.get("status"),
                                 "summary": agent_output.get("summary") or agent_output.get("message"),
@@ -873,6 +880,7 @@ async def generate_case_report(
                             entities.append({
                                 "evidence_id": evidence.id,
                                 "original_filename": evidence.original_filename,
+                                "source_sha256": evidence.sha256_hash,
                                 "name": item.get("name"),
                                 "type": item.get("type"),
                                 "source_file": item.get("source_file") or parsed_record.get("original_file"),
@@ -886,6 +894,7 @@ async def generate_case_report(
                             timeline_events.append({
                                 "evidence_id": evidence.id,
                                 "original_filename": evidence.original_filename,
+                                "source_sha256": evidence.sha256_hash,
                                 "timestamp": item.get("timestamp"),
                                 "event_type": item.get("event_type") or "Event",
                                 "description": item.get("content") or item.get("description"),
