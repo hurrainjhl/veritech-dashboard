@@ -43,23 +43,23 @@ type CustomNodeData = {
 function PersonNode({ data, selected }: NodeProps<Node<CustomNodeData>>) {
   return (
     <div className="flex flex-col items-center group">
-      <Handle type="target" position={Position.Top} className="!bg-blue-400 !w-2 !h-2" />
+      <Handle type="target" position={Position.Top} className="!w-2 !h-2" style={{ background: 'var(--color-info)' }} />
       <div
         className={`w-14 h-14 rounded-full flex items-center justify-center border-2 transition-all ${
           selected ? 'ring-2 ring-gold scale-105' : ''
         }`}
         style={{
-          backgroundColor: 'rgba(37, 99, 235, 0.22)',
-          borderColor: '#3B82F6',
-          boxShadow: '0 0 16px rgba(59, 130, 246, 0.35)',
+          backgroundColor: 'var(--color-surface-2)',
+          borderColor: 'var(--color-info)',
+          boxShadow: 'none',
         }}
       >
-        <User size={22} className="text-blue-400" />
+        <User size={22} style={{ color: 'var(--color-info)' }} />
       </div>
       <span className="mt-1.5 px-2 py-0.5 rounded bg-surface border border-default text-[11px] font-medium text-foreground max-w-[140px] truncate">
         {data.label}
       </span>
-      <Handle type="source" position={Position.Bottom} className="!bg-blue-400 !w-2 !h-2" />
+      <Handle type="source" position={Position.Bottom} className="!w-2 !h-2" style={{ background: 'var(--color-info)' }} />
     </div>
   );
 }
@@ -67,23 +67,23 @@ function PersonNode({ data, selected }: NodeProps<Node<CustomNodeData>>) {
 function DeviceNode({ data, selected }: NodeProps<Node<CustomNodeData>>) {
   return (
     <div className="flex flex-col items-center group">
-      <Handle type="target" position={Position.Top} className="!bg-slate-400 !w-2 !h-2" />
+      <Handle type="target" position={Position.Top} className="!w-2 !h-2" style={{ background: 'var(--color-muted-foreground)' }} />
       <div
         className={`w-14 h-14 rounded-lg flex items-center justify-center border-2 transition-all ${
           selected ? 'ring-2 ring-gold scale-105' : ''
         }`}
         style={{
-          backgroundColor: 'rgba(71, 85, 105, 0.35)',
-          borderColor: '#94A3B8',
-          boxShadow: '0 0 14px rgba(148, 163, 184, 0.25)',
+          backgroundColor: 'var(--color-surface-2)',
+          borderColor: 'var(--color-muted-foreground)',
+          boxShadow: 'none',
         }}
       >
-        <Smartphone size={22} className="text-slate-200" />
+        <Smartphone size={22} style={{ color: 'var(--color-muted-foreground)' }} />
       </div>
       <span className="mt-1.5 px-2 py-0.5 rounded bg-surface border border-default text-[11px] font-medium text-foreground max-w-[140px] truncate">
         {data.label}
       </span>
-      <Handle type="source" position={Position.Bottom} className="!bg-slate-400 !w-2 !h-2" />
+      <Handle type="source" position={Position.Bottom} className="!w-2 !h-2" style={{ background: 'var(--color-muted-foreground)' }} />
     </div>
   );
 }
@@ -91,27 +91,27 @@ function DeviceNode({ data, selected }: NodeProps<Node<CustomNodeData>>) {
 function TransactionNode({ data, selected }: NodeProps<Node<CustomNodeData>>) {
   return (
     <div className="flex flex-col items-center group">
-      <Handle type="target" position={Position.Top} className="!bg-orange-400 !w-2 !h-2" />
+      <Handle type="target" position={Position.Top} className="!w-2 !h-2" style={{ background: 'var(--color-warning)' }} />
       <div
         className={`relative w-16 h-14 flex items-center justify-center transition-all ${
           selected ? 'scale-110' : ''
         }`}
       >
         {/* Orange Hexagon */}
-        <svg viewBox="0 0 100 88" className="w-full h-full drop-shadow-[0_0_12px_rgba(249,115,22,0.4)]">
+        <svg viewBox="0 0 100 88" className="h-full w-full">
           <polygon
             points="25,3 75,3 97,44 75,85 25,85 3,44"
-            fill="rgba(234, 88, 12, 0.25)"
-            stroke={selected ? '#F5B041' : '#F97316'}
+            fill="var(--color-surface-2)"
+            stroke={selected ? 'var(--color-gold)' : 'var(--color-warning)'}
             strokeWidth="4"
           />
         </svg>
-        <DollarSign size={20} className="absolute text-orange-400" />
+        <DollarSign size={20} className="absolute" style={{ color: 'var(--color-warning)' }} />
       </div>
       <span className="mt-1 px-2 py-0.5 rounded bg-surface border border-default text-[11px] font-medium text-foreground max-w-[140px] truncate">
         {data.label}
       </span>
-      <Handle type="source" position={Position.Bottom} className="!bg-orange-400 !w-2 !h-2" />
+      <Handle type="source" position={Position.Bottom} className="!w-2 !h-2" style={{ background: 'var(--color-warning)' }} />
     </div>
   );
 }
@@ -119,7 +119,7 @@ function TransactionNode({ data, selected }: NodeProps<Node<CustomNodeData>>) {
 function LocationNode({ data, selected }: NodeProps<Node<CustomNodeData>>) {
   return (
     <div className="flex flex-col items-center group">
-      <Handle type="target" position={Position.Top} className="!bg-emerald-400 !w-2 !h-2" />
+      <Handle type="target" position={Position.Top} className="!w-2 !h-2" style={{ background: 'var(--color-success)' }} />
       <div
         className={`w-13 h-13 rounded-full rounded-bl-none -rotate-45 flex items-center justify-center border-2 transition-all ${
           selected ? 'ring-2 ring-gold scale-105' : ''
@@ -127,17 +127,17 @@ function LocationNode({ data, selected }: NodeProps<Node<CustomNodeData>>) {
         style={{
           width: 50,
           height: 50,
-          backgroundColor: 'rgba(16, 185, 129, 0.24)',
-          borderColor: '#10B981',
-          boxShadow: '0 0 16px rgba(16, 185, 129, 0.35)',
+          backgroundColor: 'var(--color-surface-2)',
+          borderColor: 'var(--color-success)',
+          boxShadow: 'none',
         }}
       >
-        <MapPin size={20} className="rotate-45 text-emerald-400" />
+        <MapPin size={20} className="rotate-45" style={{ color: 'var(--color-success)' }} />
       </div>
       <span className="mt-2 px-2 py-0.5 rounded bg-surface border border-default text-[11px] font-medium text-foreground max-w-[140px] truncate">
         {data.label}
       </span>
-      <Handle type="source" position={Position.Bottom} className="!bg-emerald-400 !w-2 !h-2" />
+      <Handle type="source" position={Position.Bottom} className="!w-2 !h-2" style={{ background: 'var(--color-success)' }} />
     </div>
   );
 }
@@ -311,17 +311,17 @@ function CaseKnowledgeGraphInner({ initialNodes, initialEdges, loading }: CaseKn
 
   const legendItems = useMemo(
     () => [
-      { label: 'Person', color: '#3B82F6', Icon: User },
-      { label: 'Device', color: '#94A3B8', Icon: Smartphone },
-      { label: 'Transaction', color: '#F97316', Icon: DollarSign },
-      { label: 'Location', color: '#10B981', Icon: MapPin },
+      { label: 'Person', color: 'var(--color-info)', Icon: User },
+      { label: 'Device', color: 'var(--color-muted-foreground)', Icon: Smartphone },
+      { label: 'Transaction', color: 'var(--color-warning)', Icon: DollarSign },
+      { label: 'Location', color: 'var(--color-success)', Icon: MapPin },
     ],
     []
   );
 
   const wrapperClass = isFullscreen
     ? 'fixed inset-0 z-50 flex flex-col bg-surface'
-    : 'relative flex flex-col rounded-xl border border-default bg-surface shadow-lg overflow-hidden h-[560px]';
+    : 'relative flex flex-col rounded-lg border border-default bg-surface shadow-sm overflow-hidden h-[560px]';
 
   return (
     <section className={wrapperClass}>
@@ -358,11 +358,9 @@ function CaseKnowledgeGraphInner({ initialNodes, initialEdges, loading }: CaseKn
           <button
             type="button"
             onClick={() => setPanEnabled((p) => !p)}
-            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs border transition cursor-pointer ${
-              panEnabled
-                ? 'border-[#F5B041]/60 bg-[#F5B041]/15 text-[#F5B041]'
-                : 'border-default bg-surface text-muted-foreground'
-            }`}
+            className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs transition cursor-pointer"
+            style={panEnabled ? { borderColor: 'var(--color-gold)', background: 'var(--color-gold-dim)', color: 'var(--color-gold)' } : { borderColor: 'var(--color-border)', background: 'var(--color-surface)', color: 'var(--color-muted-foreground)' }}
+            aria-pressed={panEnabled}
             title="Toggle Pan Mode"
           >
             <Move size={13} />
@@ -371,11 +369,9 @@ function CaseKnowledgeGraphInner({ initialNodes, initialEdges, loading }: CaseKn
           <button
             type="button"
             onClick={handleApplyForceLayout}
-            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs border transition cursor-pointer ${
-              layoutMode === 'force'
-                ? 'border-[#F5B041] bg-[#F5B041]/20 text-[#F5B041]'
-                : 'border-default bg-surface text-foreground'
-            }`}
+            className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs transition cursor-pointer"
+            style={layoutMode === 'force' ? { borderColor: 'var(--color-gold)', background: 'var(--color-gold-dim)', color: 'var(--color-gold)' } : { borderColor: 'var(--color-border)', background: 'var(--color-surface)', color: 'var(--color-foreground)' }}
+            aria-pressed={layoutMode === 'force'}
             title="Force-Directed Layout"
           >
             <GitFork size={13} />
@@ -384,11 +380,9 @@ function CaseKnowledgeGraphInner({ initialNodes, initialEdges, loading }: CaseKn
           <button
             type="button"
             onClick={handleApplyRadialLayout}
-            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs border transition cursor-pointer ${
-              layoutMode === 'radial'
-                ? 'border-[#F5B041] bg-[#F5B041]/20 text-[#F5B041]'
-                : 'border-default bg-surface text-foreground'
-            }`}
+            className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs transition cursor-pointer"
+            style={layoutMode === 'radial' ? { borderColor: 'var(--color-gold)', background: 'var(--color-gold-dim)', color: 'var(--color-gold)' } : { borderColor: 'var(--color-border)', background: 'var(--color-surface)', color: 'var(--color-foreground)' }}
+            aria-pressed={layoutMode === 'radial'}
             title="Radial Layout"
           >
             <Compass size={13} />
@@ -397,8 +391,8 @@ function CaseKnowledgeGraphInner({ initialNodes, initialEdges, loading }: CaseKn
           <button
             type="button"
             onClick={() => setIsFullscreen((f) => !f)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-gold/50 bg-surface hover:bg-surface-3 transition cursor-pointer"
-            style={{ color: 'var(--color-gold)' }}
+            className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition cursor-pointer hover:bg-surface-2"
+            style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface)', color: 'var(--color-gold)' }}
             title={isFullscreen ? 'Exit Full Screen' : 'Full Screen'}
           >
             {isFullscreen ? <Minimize2 size={14} /> : <Maximize size={14} />}
@@ -436,11 +430,11 @@ function CaseKnowledgeGraphInner({ initialNodes, initialEdges, loading }: CaseKn
             <MiniMap
               className="!bg-surface !border-default"
               nodeColor={(n) => {
-                if (n.type === 'person') return '#3B82F6';
-                if (n.type === 'device') return '#94A3B8';
-                if (n.type === 'transaction') return '#F97316';
-                if (n.type === 'location') return '#10B981';
-                return '#F5B041';
+                if (n.type === 'person') return 'var(--color-info)';
+                if (n.type === 'device') return 'var(--color-muted-foreground)';
+                if (n.type === 'transaction') return 'var(--color-warning)';
+                if (n.type === 'location') return 'var(--color-success)';
+                return 'var(--color-gold)';
               }}
             />
           </ReactFlow>
