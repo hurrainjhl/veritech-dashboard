@@ -227,6 +227,7 @@ export function CaseDashboard() {
 
   useEffect(() => {
     void loadDashboardData();
+    return () => { requestSequence.current += 1; };
   }, [caseId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const caseTitle = useMemo(() => {
