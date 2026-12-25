@@ -18,10 +18,23 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCases } from '../context/CaseContext';
-import { useTheme } from '../context/ThemeContext';
 import { useForensics } from '../context/ForensicsContext';
 import { useToast } from '../context/ToastContext';
 import { createCase, type CaseRow } from '../lib/db';
+
+function getCaseStatusStyle(status: string): React.CSSProperties {
+  const normalized = status.trim().toLowerCase();
+  if (normalized === 'closed' || normalized === 'completed') {
+    return { background: 'var(--color-surface-2)', color: 'var(--color-muted-foreground)' };
+  }
+  if (normalized === 'in progress' || normalized === 'processing') {
+    return { background: 'rgba(59, 130, 246, 0.12)', color: 'var(--color-info)' };
+  }
+  if (normalized === 'open') {
+    return { background: 'var(--color-gold-dim)', color: 'var(--color-gold)' };
+  }
+  return { background: 'var(--color-surface-2)', color: 'var(--color-muted-foreground)' };
+}
 
 const CASE_TYPES = [
   { value: 'Financial Fraud', label: 'Financial Fraud' },
@@ -36,7 +49,6 @@ export function Cases() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
-  const { theme } = useTheme();
   const {
     cases,
     activeCase,
@@ -50,8 +62,7 @@ export function Cases() {
   const { resetCase } = useForensics();
   const { notify } = useToast();
 
-  const isLight = theme === 'light';
-  const [showForm, setShowForm] = useState(true);
+  const [showForm, setShowForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [editingCase, setEditingCase] = useState<CaseRow | null>(null);
@@ -167,14 +178,14 @@ export function Cases() {
   };
 
   const cardStyle = {
-    background: isLight ? '#ffffff' : 'var(--color-surface)',
+    background: 'var(--color-surface)',
     border: `1px solid var(--color-border)`,
   };
 
   const inputStyle = {
-    background: isLight ? '#f9fafb' : 'var(--color-surface-2)',
+    background: 'var(--color-surface-2)',
     border: `1px solid var(--color-border)`,
-    color: isLight ? '#111827' : 'var(--color-foreground)',
+    color: 'var(--color-foreground)',
   };
 
   return (
@@ -184,12 +195,12 @@ export function Cases() {
         <div>
           <h1
             className="text-2xl font-bold tracking-tight"
-            style={{ color: isLight ? '#111827' : 'var(--color-foreground)' }}
+            style={{ color: 'var(--color-foreground)' }}
           >
             Investigation cases
           </h1>
-          <p className="text-xs mt-1" style={{ color: '#6b7280' }}>
-            Create a local case workspace to organize evidence and analysis.
+          <p className="text-xs mt-1" style={{ color: 'var(--color-muted-foreground)' }}>
+            Create and manage investigation cases. Each case keeps its evidence and analysis organized.
           </p>
         </div>
 
@@ -199,11 +210,11 @@ export function Cases() {
           className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer"
           style={{
             background: 'var(--color-gold)',
-            color: '#111111',
+            color: 'var(--color-primary-foreground)',
           }}
         >
           <Plus size={15} />
-          {showForm ? 'Hide Create Form' : 'Create New Case'}
+          {showForm ? 'Cancel' : 'Create case'}
         </button>
       </div>
 
@@ -221,12 +232,12 @@ export function Cases() {
               <div>
                 <h2
                   className="text-sm font-semibold"
-                  style={{ color: isLight ? '#111827' : 'var(--color-foreground)' }}
+                  style={{ color: 'var(--color-foreground)' }}
                 >
                   Create New Case
                 </h2>
-                <p className="text-xs" style={{ color: '#6b7280' }}>
-                  Creates a browser-local investigation record and opens its Evidence Workspace.
+                <p className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
+                  Creates a case record and opens its Evidence Workspace.
                 </p>
               </div>
             </div>
@@ -239,7 +250,7 @@ export function Cases() {
                 <label
                   htmlFor="case_name"
                   className="block text-xs font-semibold mb-1.5"
-                  style={{ color: isLight ? '#374151' : '#d1d5db' }}
+                  style={{ color: 'var(--color-muted-foreground)' }}
                 >
                   Case Name *
                 </label>
@@ -247,7 +258,7 @@ export function Cases() {
                   <FileText
                     size={15}
                     className="absolute left-3 top-1/2 -translate-y-1/2"
-                    style={{ color: '#6b7280' }}
+                    style={{ color: 'var(--color-muted-foreground)' }}
                   />
                   <input
                     id="case_name"
@@ -268,7 +279,7 @@ export function Cases() {
                 <label
                   htmlFor="investigator"
                   className="block text-xs font-semibold mb-1.5"
-                  style={{ color: isLight ? '#374151' : '#d1d5db' }}
+                  style={{ color: 'var(--color-muted-foreground)' }}
                 >
                   Lead Investigator *
                 </label>
@@ -276,7 +287,7 @@ export function Cases() {
                   <User
                     size={15}
                     className="absolute left-3 top-1/2 -translate-y-1/2"
-                    style={{ color: '#6b7280' }}
+                    style={{ color: 'var(--color-muted-foreground)' }}
                   />
                   <input
                     id="investigator"
@@ -297,7 +308,7 @@ export function Cases() {
                 <label
                   htmlFor="case_type"
                   className="block text-xs font-semibold mb-1.5"
-                  style={{ color: isLight ? '#374151' : '#d1d5db' }}
+                  style={{ color: 'var(--color-muted-foreground)' }}
                 >
                   Investigation Type *
                 </label>
@@ -323,7 +334,7 @@ export function Cases() {
                   <label
                     htmlFor="priority"
                     className="block text-xs font-semibold mb-1.5"
-                    style={{ color: isLight ? '#374151' : '#d1d5db' }}
+                    style={{ color: 'var(--color-muted-foreground)' }}
                   >
                     Priority
                   </label>
@@ -346,7 +357,7 @@ export function Cases() {
                   <label
                     htmlFor="status"
                     className="block text-xs font-semibold mb-1.5"
-                    style={{ color: isLight ? '#374151' : '#d1d5db' }}
+                    style={{ color: 'var(--color-muted-foreground)' }}
                   >
                     Status
                   </label>
@@ -372,7 +383,7 @@ export function Cases() {
                 <label
                   htmlFor="classification"
                   className="block text-xs font-semibold mb-1.5"
-                  style={{ color: isLight ? '#374151' : '#d1d5db' }}
+                  style={{ color: 'var(--color-muted-foreground)' }}
                 >
                   Classification
                 </label>
@@ -380,7 +391,7 @@ export function Cases() {
                   <Shield
                     size={15}
                     className="absolute left-3 top-1/2 -translate-y-1/2"
-                    style={{ color: '#6b7280' }}
+                    style={{ color: 'var(--color-muted-foreground)' }}
                   />
                   <input
                     id="classification"
@@ -398,7 +409,7 @@ export function Cases() {
                 <label
                   htmlFor="description"
                   className="block text-xs font-semibold mb-1.5"
-                  style={{ color: isLight ? '#374151' : '#d1d5db' }}
+                  style={{ color: 'var(--color-muted-foreground)' }}
                 >
                   Case Summary (optional)
                 </label>
@@ -438,7 +449,7 @@ export function Cases() {
                   style={{
                     background: 'transparent',
                     border: `1px solid var(--color-border)`,
-                    color: '#6b7280',
+                    color: 'var(--color-muted-foreground)',
                   }}
                 >
                   Cancel
@@ -450,7 +461,7 @@ export function Cases() {
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-60"
                 style={{
                   background: 'var(--color-gold)',
-                  color: '#111111',
+                  color: 'var(--color-primary-foreground)',
                 }}
               >
                 {submitting ? (
@@ -471,19 +482,19 @@ export function Cases() {
         </div>
       )}
 
-      {/* Existing local cases */}
+      {/* Saved case records */}
       <div className="rounded-xl p-6" style={cardStyle}>
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
             <h2
               className="text-sm font-semibold"
-              style={{ color: isLight ? '#111827' : 'var(--color-foreground)' }}
+              style={{ color: 'var(--color-foreground)' }}
             >
-              Your cases
+              Case records
             </h2>
             <span
               className="text-[11px] font-medium px-2 py-0.5 rounded"
-              style={{ background: 'var(--color-surface-2)', color: '#6b7280' }}
+              style={{ background: 'var(--color-surface-2)', color: 'var(--color-muted-foreground)' }}
             >
               {cases.length} total
             </span>
@@ -505,33 +516,33 @@ export function Cases() {
         )}
 
         {listLoading ? (
-          <div className="py-12 flex items-center justify-center gap-2 text-xs" style={{ color: '#6b7280' }}>
+          <div className="py-12 flex items-center justify-center gap-2 text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
             <Loader2 size={16} className="animate-spin" />
-            <span>Loading local cases...</span>
+            <span>Loading cases…</span>
           </div>
         ) : cases.length === 0 ? (
           <div className="py-12 text-center">
-            <FolderOpen size={32} className="mx-auto mb-3 opacity-40" style={{ color: '#6b7280' }} />
+            <FolderOpen size={32} className="mx-auto mb-3 opacity-40" style={{ color: 'var(--color-muted-foreground)' }} />
             <div
               className="text-sm font-medium"
-              style={{ color: isLight ? '#111827' : 'var(--color-foreground)' }}
+              style={{ color: 'var(--color-foreground)' }}
             >
               No cases yet
             </div>
-            <p className="text-xs mt-1 max-w-md mx-auto" style={{ color: '#6b7280' }}>
+            <p className="text-xs mt-1 max-w-md mx-auto" style={{ color: 'var(--color-muted-foreground)' }}>
               Your workspace starts empty. Create your first investigation case above to start uploading evidence.
             </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[900px] text-left text-xs" aria-label="Investigation cases">
               <thead>
-                <tr className="border-b border-border text-[10px] uppercase tracking-wider" style={{ color: '#6b7280' }}>
-                  <th className="py-2.5 pr-4 font-semibold">Case Name</th>
-                  <th className="py-2.5 pr-4 font-semibold">Case ID</th>
+                <tr className="border-b border-border text-[10px] uppercase tracking-wider" style={{ color: 'var(--color-muted-foreground)' }}>
+                  <th className="py-2.5 pr-4 font-semibold">Case name</th>
+                  <th className="py-2.5 pr-4 font-semibold">Case reference</th>
                   <th className="py-2.5 pr-4 font-semibold">Type</th>
-                  <th className="py-2.5 pr-4 font-semibold">Lead Analyst</th>
-                  <th className="py-2.5 pr-4 font-semibold">Date Created</th>
+                  <th className="py-2.5 pr-4 font-semibold">Investigator</th>
+                  <th className="py-2.5 pr-4 font-semibold">Date created</th>
                   <th className="py-2.5 pr-4 font-semibold">Status</th>
                   <th className="py-2.5 text-right font-semibold">Actions</th>
                 </tr>
@@ -542,24 +553,24 @@ export function Cases() {
                     <td className="py-3 pr-4">
                       <div
                         className="font-semibold text-sm"
-                        style={{ color: isLight ? '#111827' : 'var(--color-foreground)' }}
+                        style={{ color: 'var(--color-foreground)' }}
                       >
                         {c.case_name}
                       </div>
                     </td>
                     <td className="py-3 pr-4">
-                      <div className="font-mono text-[11px]" style={{ color: '#9ca3af' }}>{c.id}</div>
+                      <div className="font-mono text-[11px]" style={{ color: 'var(--color-muted-foreground)' }}>{c.id}</div>
                       {c.case_number && (
-                        <div className="font-mono text-[10px]" style={{ color: '#6b7280' }}>{c.case_number}</div>
+                        <div className="font-mono text-[10px]" style={{ color: 'var(--color-muted-foreground)' }}>{c.case_number}</div>
                       )}
                     </td>
-                    <td className="py-3 pr-4" style={{ color: '#9ca3af' }}>
+                    <td className="py-3 pr-4" style={{ color: 'var(--color-muted-foreground)' }}>
                       {c.case_type}
                     </td>
-                    <td className="py-3 pr-4" style={{ color: '#9ca3af' }}>
+                    <td className="py-3 pr-4" style={{ color: 'var(--color-muted-foreground)' }}>
                       {c.investigator}
                     </td>
-                    <td className="py-3 pr-4" style={{ color: '#9ca3af' }}>
+                    <td className="py-3 pr-4" style={{ color: 'var(--color-muted-foreground)' }}>
                       <span className="inline-flex items-center gap-1">
                         <Calendar size={12} />
                         {new Date(c.created_at).toLocaleDateString()}
@@ -568,7 +579,7 @@ export function Cases() {
                     <td className="py-3 pr-4">
                       <span
                         className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium"
-                        style={{ background: 'var(--color-gold-dim)', color: 'var(--color-gold)' }}
+                        style={getCaseStatusStyle(c.status)}
                       >
                         <span className="w-1.5 h-1.5 rounded-full bg-current" />
                         {c.status}
@@ -588,7 +599,7 @@ export function Cases() {
                             color: '#0F172A',
                           }}
                         >
-                          Dashboard
+                          Open dashboard
                         </button>
                         <button
                           type="button"
@@ -598,12 +609,12 @@ export function Cases() {
                           }}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer"
                           style={{
-                            background: isLight ? '#f3f4f6' : 'var(--color-surface-2)',
+                            background: 'var(--color-surface-2)',
                             border: `1px solid var(--color-border)`,
-                            color: isLight ? '#111827' : 'var(--color-foreground)',
+                            color: 'var(--color-foreground)',
                           }}
                         >
-                          Open evidence
+                          Evidence workspace
                           <ArrowRight size={12} />
                         </button>
                         <button
@@ -651,7 +662,7 @@ export function Cases() {
             <div className="mb-4 flex items-center justify-between">
               <div>
                 <h2 id="edit-case-title" className="text-lg font-semibold text-foreground">Edit Case</h2>
-                <p className="mt-1 text-xs text-muted-foreground">Changes are saved in this browser.</p>
+                <p className="mt-1 text-xs text-muted-foreground">Changes are saved to the case record.</p>
               </div>
               <button
                 type="button"
@@ -721,7 +732,7 @@ export function Cases() {
           >
             <h2 id="delete-case-title" className="text-lg font-semibold text-foreground">Delete case?</h2>
             <p className="mt-2 text-sm text-muted-foreground">
-              Are you sure you want to delete {deletingCase.case_name}? This action cannot be undone.
+              Delete “{deletingCase.case_name}” from the case workspace? This action cannot be undone.
             </p>
             {deleteError && <p role="alert" className="mt-3 text-xs text-red-400">{deleteError}</p>}
             <div className="mt-5 flex justify-end gap-2">
