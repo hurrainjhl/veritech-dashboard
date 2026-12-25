@@ -491,7 +491,7 @@ Add files to this case. VERITECH checks file content and records integrity detai
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--color-muted-foreground)' }} />
               <input
                 ref={evidenceSearchRef}
-                type="search"
+                type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search by filename or hash"
