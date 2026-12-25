@@ -252,13 +252,8 @@ export function CaseAgentStatus({
                 <div className="mt-1 pl-9 space-y-0.5">
                   {agent.details && (
                     <p
-                      className={`text-[10px] leading-snug flex items-start gap-1 ${
-                        isFailed
-                          ? 'text-danger'
-                          : isUnavailable
-                          ? 'text-warning'
-                          : 'text-muted-foreground'
-                      }`}
+                      className="flex items-start gap-1 text-[10px] leading-snug"
+                      style={{ color: isFailed ? 'var(--color-danger)' : isUnavailable ? 'var(--color-warning)' : 'var(--color-muted-foreground)' }}
                     >
                       {(isFailed || isUnavailable) && (
                         <AlertTriangle size={10} className="flex-shrink-0 mt-0.5" />
