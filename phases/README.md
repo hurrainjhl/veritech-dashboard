@@ -12,7 +12,7 @@ This directory is the project execution plan. Each phase has its own Markdown sp
 | 3 | Eight-Agent Forensic Orchestration | Improve evidence-aware routing, execution, aggregation and finding provenance while preserving all eight agents. | Planned |
 | 4 | Knowledge Graph and Cross-Evidence Correlation | Establish a provenance-aware graph and reliable cross-evidence/cross-case correlation. | Planned |
 | 5 | Analyst Feedback and Controlled Model Evaluation | Turn review feedback into auditable, versioned evaluation data and controlled model improvements. | Planned |
-| 6 | Forensic Reporting and Case Documentation | Produce reproducible reports tied to evidence, hashes, source references, tools and limitations. | Planned |
+| 6 | Forensic Reporting and Case Documentation | Produce reproducible reports tied to evidence, hashes, source references, tools and limitations. | In progress — backend report snapshots, PDF/JSON manifests and audit versioning committed; verification pending |
 | 7 | Authoritative Investigation Workspace | Align frontend workflows, status, findings, graph, timeline and reports with backend-persisted data. | In progress — UX refresh and data-source reconciliation |
 | 8 | Security, Validation and Operational Readiness | Complete end-to-end validation, access controls, resilience, deployment and operational safeguards. | Planned |
 
@@ -72,3 +72,8 @@ The Case Workspace's graph, timeline, agent status and analyst feedback panels n
 
 
 A TypeScript issue reported during local build verification was corrected by giving all sidebar navigation groups a shared optional-property item type. The fix is committed; a fresh local build is still required to confirm it and reveal any further errors.
+
+
+## Latest Phase 6 work
+
+The first FYP-II technical reporting foundation is committed: authenticated case-scoped report generation, PDF/JSON artifacts, evidence SHA-256 rechecks, source-linked parser findings, audit history, version receipts and a backend-only Reports workspace. The D-case-file sample's Type mismatch and Unknown evidence states are preserved rather than presented as analysed. Local tests, backend restart, report download/hash verification and frontend build remain pending. Formal Pakistani courtroom custody workflows and legal templates are deferred to FYP-III. See [PHASE_6.md](PHASE_6.md).
