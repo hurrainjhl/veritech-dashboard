@@ -41,28 +41,31 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
   const graphPath        = activeCase ? `/cases/${activeCase.id}/graphs` : '/graphs';
   const chatPath         = activeCase ? `/cases/${activeCase.id}/chat` : '/cases';
 
-  const workspaceNav = [
-    { path: '/', icon: LayoutDashboard, label: 'Dashboard' },
+  const overviewNav = [
+    { path: '/', icon: LayoutDashboard, label: 'Overview' },
     {
       path: '/cases',
       icon: FolderOpen,
       label: 'Cases',
       badge: cases.length > 0 ? cases.length : undefined,
     },
-    ...(activeCase ? [{ path: caseDashboardPath, icon: LayoutDashboard, label: 'Case Dashboard' }] : []),
-    { path: evidencePath, matchPrefix: '/evidence', icon: Upload, label: 'Evidence' },
-    { path: entitiesPath, icon: Users, label: 'Entities' },
-    { path: graphPath, matchPrefix: '/graphs', icon: Network, label: 'Graphs' },
-    { path: '/reports', icon: FileText, label: 'Reports' },
-    { path: '/analytics', icon: BarChart3, label: 'Analytics' },
-    { path: '/cross-case-intelligence', icon: GitBranch, label: 'Cross-Case Intelligence' },
+    ...(activeCase ? [{ path: caseDashboardPath, icon: LayoutDashboard, label: 'Case dashboard' }] : []),
   ];
 
-  const caseToolsNav = [
-    { path: timelinePath, matchPrefix: 'case-timeline', icon: Clock, label: 'Case Timeline' },
-    { path: eventLogPath, matchPrefix: '/timeline',     icon: FileText, label: 'Event Log' },
-    { path: chatPath,     icon: MessageSquare,           label: 'Ask VERITECH' },
-    { path: activeCase ? `/cases/${activeCase.id}/notes` : '/notes', icon: NotebookPen, label: 'Analyst Notes' },
+  const investigationNav = [
+    { path: evidencePath, matchPrefix: '/evidence', icon: Upload, label: 'Evidence' },
+    { path: entitiesPath, icon: Users, label: 'Entities' },
+    { path: graphPath, matchPrefix: '/graphs', icon: Network, label: 'Knowledge graphs' },
+    { path: timelinePath, matchPrefix: 'case-timeline', icon: Clock, label: 'Case timeline' },
+    { path: eventLogPath, matchPrefix: '/timeline', icon: FileText, label: 'Event log' },
+  ];
+
+  const analysisNav = [
+    { path: chatPath, icon: MessageSquare, label: 'Ask VERITECH' },
+    { path: activeCase ? `/cases/${activeCase.id}/notes` : '/notes', icon: NotebookPen, label: 'Analyst notes' },
+    { path: '/reports', icon: FileText, label: 'Reports' },
+    { path: '/analytics', icon: BarChart3, label: 'Analytics' },
+    { path: '/cross-case-intelligence', icon: GitBranch, label: 'Cross-case intelligence' },
   ];
 
   const themes = [
@@ -107,7 +110,7 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
           className="text-[10px] font-semibold tracking-widest uppercase mb-2"
           style={{ color: 'var(--color-muted-foreground)' }}
         >
-          FORENSIC WORKSPACE
+          ACTIVE INVESTIGATION
         </div>
 
         {cases.length > 0 ? (
@@ -161,16 +164,13 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
         )}
       </div>
 
-      {/* Workspace Nav */}
+      {/* Overview navigation */}
       <div className="px-3 py-3">
-        <div
-          className="text-[10px] font-semibold tracking-widest uppercase mb-2 px-1"
-          style={{ color: 'var(--color-muted-foreground)' }}
-        >
-          WORKSPACE
+        <div className="px-2 mb-2 text-[10px] font-semibold tracking-[0.14em] uppercase" style={{ color: 'var(--color-muted-foreground)' }}>
+          Overview
         </div>
-        <nav aria-label="Workspace navigation" className="space-y-0.5">
-          {workspaceNav.map((item) => {
+        <nav aria-label="Overview navigation" className="space-y-1">
+          {overviewNav.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.path, item.matchPrefix);
             return (
@@ -207,16 +207,43 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
         </nav>
       </div>
 
-      {/* Case Tools */}
-      <div className="px-3 py-2">
-        <div
-          className="text-[10px] font-semibold tracking-widest uppercase mb-2 px-1"
-          style={{ color: 'var(--color-muted-foreground)' }}
-        >
-          CASE TOOLS
+      {/* Investigation navigation */}
+      <div className="px-3 pt-2 pb-1">
+        <div className="px-2 mb-2 text-[10px] font-semibold tracking-[0.14em] uppercase" style={{ color: 'var(--color-muted-foreground)' }}>
+          Investigation
         </div>
-        <nav aria-label="Case tools navigation" className="space-y-0.5">
-          {caseToolsNav.map((item) => {
+        <nav aria-label="Investigation navigation" className="space-y-1">
+          {investigationNav.map((item) => {
+            const Icon = item.icon;
+            const active = isActive(item.path, item.matchPrefix);
+            return (
+              <Link
+                key={item.label}
+                to={item.path}
+                onClick={onNavigate}
+                aria-current={active ? 'page' : undefined}
+                className="group flex items-center gap-3 rounded-md border-l-2 px-3 py-2 text-[13px] transition-colors"
+                style={{
+                  background: active ? 'var(--color-gold-dim)' : 'transparent',
+                  color: active ? 'var(--color-gold)' : 'var(--color-muted-foreground)',
+                  borderLeftColor: active ? 'var(--color-gold)' : 'transparent',
+                }}
+              >
+                <Icon size={15} strokeWidth={active ? 2.2 : 1.8} />
+                <span className="font-medium">{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* Analysis and review navigation */}
+      <div className="px-3 pt-3 pb-2">
+        <div className="px-2 mb-2 text-[10px] font-semibold tracking-[0.14em] uppercase" style={{ color: 'var(--color-muted-foreground)' }}>
+          Analysis &amp; review
+        </div>
+        <nav aria-label="Analysis and review navigation" className="space-y-1">
+          {analysisNav.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.path);
             return (
@@ -224,13 +251,15 @@ export function Sidebar({ mobileOpen = false, onNavigate }: SidebarProps) {
                 key={item.label}
                 to={item.path}
                 onClick={onNavigate}
-                className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-all"
+                aria-current={active ? 'page' : undefined}
+                className="group flex items-center gap-3 rounded-md border-l-2 px-3 py-2 text-[13px] transition-colors"
                 style={{
                   background: active ? 'var(--color-gold-dim)' : 'transparent',
                   color: active ? 'var(--color-gold)' : 'var(--color-muted-foreground)',
+                  borderLeftColor: active ? 'var(--color-gold)' : 'transparent',
                 }}
               >
-                <Icon size={15} />
+                <Icon size={15} strokeWidth={active ? 2.2 : 1.8} />
                 <span className="font-medium">{item.label}</span>
               </Link>
             );
