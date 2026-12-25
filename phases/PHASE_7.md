@@ -250,3 +250,11 @@ The following UI refinements are committed on the feature branch. They preserve 
 **Scope boundary:** This is the first bounded implementation pass, not a completed redesign. No backend, parser, evidence upload API, task orchestration or forensic finding logic was intentionally changed. Existing functionality and routes were retained.
 
 **Verification status:** GitHub source updates are committed. The user's Windows checkout has not been built or visually inspected in this turn. TypeScript/Vite build, browser interaction, mobile navigation, evidence upload regression, and Dark/Light/Cyber theme checks remain pending. No successful test/build is claimed.
+
+
+### Case dashboard language and source transparency
+
+- `cab06d6` — Replaced internal data-source labels with analyst-readable descriptions (saved case records, saved agent records, browser preview not saved, unavailable/loading). Warnings now explain what the analyst is seeing without exposing API implementation language. The refresh control is disabled and shows progress while the case data is reloading.
+- `f76247c`, `45f017e` — Standardized the header and evidence search clear controls so each search field has one explicit clear action rather than competing native and custom clear buttons.
+- No case data, evidence, API routes, agent execution state or forensic findings were changed.
+- Verification remains pending: local TypeScript/Vite build, browser review, keyboard/focus checks, responsive layout and Dark/Light/Cyber theme checks. No runtime pass is claimed.
