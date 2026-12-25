@@ -35,13 +35,13 @@ Make the active React workspace a reliable, efficient and accessible presentatio
 
 ## Initial code-audit findings
 
-These are review findings from the current feature branch; they are not yet fixes:
+These are review findings from the current feature branch. Initial theme-related fixes are recorded in the implementation log; backend-authority and route-discovery items remain open:
 
 1. The application root route currently renders `DashboardV2`. Its source still imports browser-side `parseEvidence`/`parseFolderEvidence` and has a separate local processing/upload flow. This needs reconciliation with the backend-authoritative `EvidenceUpload` workflow so the default analyst entry point cannot create competing findings.
-2. `CaseDashboard` contains hard-coded dark background/text and border colors. These can conflict with the shared Dark/Light/Cyber theme tokens and should be normalized without changing the brand palette.
+2. `CaseDashboard` contained hard-coded dark background/text and border colors. Its page shell, case header, action controls and column proportions now use shared theme tokens; additional nested widgets still need review.
 3. Navigation exposes the primary dashboard, cases, evidence, entities, graphs, reports, analytics, cross-case intelligence and case tools, but the complete route inventory must be compared against the sidebar so every existing capability is discoverable and context-aware.
 4. The report page currently consumes the client `ForensicsContext` result and labels its source as saved local analysis. Its data contract must be reconciled with the backend report/persisted findings before it is treated as an authoritative forensic report.
-5. Existing theme tokens are defined in `frontend/src/index.css`; Dark is the default, with Light and Cyber variants. New and updated UI should consume these tokens rather than adding another theme.
+5. Existing theme tokens are defined in `frontend/src/index.css`; Dark is the default, with Light and Cyber variants. Initial global focus, form-control, reduced-motion and selection polish now uses those tokens rather than adding another theme.
 
 ## Acceptance criteria
 
@@ -68,3 +68,16 @@ Initial code review identified the findings above. No application-code changes a
 ## Completion rule
 
 Phase 7 is complete only when the active workspace consistently presents backend-persisted investigation data, every supported capability remains available, the accepted analyst workflows pass verification, and the visual identity/theme requirements are met. A visual-only redesign or documentation update does not count as completion.
+
+
+## First visual-refresh implementation
+
+The following bounded UI updates have been committed on the feature branch:
+
+- `d14ccd7` — Case Dashboard shell, header and action controls use shared theme tokens; dashboard columns use a safer responsive split.
+- `5eda564` — Forensic Agent Status panel uses shared surfaces, borders and text tokens.
+- `33aae3d`, `c901190`, `15f0504` — Unified Timeline controls, event cards, borders and text use shared theme tokens; fullscreen remains available.
+- `ff50318` — Global focus visibility, form-control focus states, selection styling and reduced-motion support use the existing design tokens.
+- `23b4811` — Case Dashboard entity action also uses shared theme tokens.
+
+This is an initial visual refresh, not a complete redesign or Phase 7 completion. No forensic processing, evidence lifecycle or agent execution behavior was intentionally changed. Build and browser verification are still required. The next implementation sequence will cover the app shell/navigation, primary dashboard, evidence workspace, analytical views and reports while preserving all existing capabilities.
