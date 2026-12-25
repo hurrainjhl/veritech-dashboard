@@ -34,3 +34,8 @@ This directory is the project execution plan. Each phase has its own Markdown sp
 - Phase 0 baseline: [PHASE_0_AUDIT.md](../PHASE_0_AUDIT.md)
 - Phase specifications: the files in this directory.
 - The current implementation is the code on the active feature branch; phase documents do not themselves prove implementation.
+
+
+## Latest Phase 7 work
+
+The case Entities page, AI Analyst Chat, Knowledge Graph and Investigation Timeline are being aligned with backend-persisted case data. The graph/timeline frontend integration is committed but awaits local build and browser/API verification. See [PHASE_7.md](PHASE_7.md) for implementation details and remaining checks.
