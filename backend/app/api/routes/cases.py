@@ -2,8 +2,12 @@ import os
 import json
 import logging
 import uuid
+import asyncio
+from pathlib import Path
+from datetime import datetime, timezone
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, status
+from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
@@ -26,6 +30,7 @@ from app.models.schemas import (
 )
 from app.core.config import settings
 from app.services.file_service import file_service
+from app.services.report_service import report_service
 from app.services.neo4j_service import neo4j_service, Neo4jWriteError
 from app.services.parsers import FileDetector
 from app.worker.tasks import run_evidence_analysis, process_evidence
@@ -524,6 +529,42 @@ async def list_case_evidence(
     return result.scalars().all()
 
 
+
+@router.get("/{case_id}/audit")
+async def get_case_audit_history(
+    case_id: str,
+    limit: int = 500,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Return persisted audit events for this case, newest first."""
+    await require_owned_case(db, case_id, current_user)
+    if limit < 1 or limit > 2000:
+        raise HTTPException(status_code=422, detail="Audit limit must be between 1 and 2000")
+    result = await db.execute(
+        select(AuditLog)
+        .where(AuditLog.case_id == case_id)
+        .order_by(AuditLog.timestamp.desc())
+        .limit(limit)
+    )
+    records = result.scalars().all()
+    return {
+        "case_id": case_id,
+        "total_events": len(records),
+        "events": [
+            {
+                "id": item.id,
+                "case_id": item.case_id,
+                "user_id": item.user_id,
+                "action": item.action,
+                "details": item.details or {},
+                "timestamp": item.timestamp,
+            }
+            for item in records
+        ],
+    }
+
+
 @router.get("/{case_id}/evidence/{evidence_id}/status")
 async def get_evidence_processing_status(
     case_id: str,
@@ -634,6 +675,423 @@ async def get_case_summary(
     except (OSError, json.JSONDecodeError, ValueError) as exc:
         logger.exception("Could not load summary data for case %s", case_id)
         raise HTTPException(status_code=500, detail="Unable to load case summary data") from exc
+
+
+
+@router.post("/{case_id}/reports")
+async def generate_case_report(
+    case_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Generate a versioned report snapshot from persisted case records only."""
+    await require_owned_case(db, case_id, current_user)
+
+    # Serialize report version assignment for a case without changing evidence.
+    locked_case_result = await db.execute(
+        select(Case).where(Case.id == case_id).with_for_update()
+    )
+    case = locked_case_result.scalar_one_or_none()
+    if case is None:
+        raise HTTPException(status_code=404, detail="Case not found")
+
+    evidence_result = await db.execute(
+        select(EvidenceFile)
+        .where(EvidenceFile.case_id == case_id)
+        .order_by(EvidenceFile.uploaded_at.asc())
+    )
+    evidence_files = evidence_result.scalars().all()
+
+    audit_result = await db.execute(
+        select(AuditLog)
+        .where(AuditLog.case_id == case_id)
+        .order_by(AuditLog.timestamp.asc())
+    )
+    audit_records = audit_result.scalars().all()
+    previous_reports = [
+        item for item in audit_records
+        if item.action == "report_generated"
+    ]
+    report_version = len(previous_reports) + 1
+
+    agent_result = await db.execute(
+        select(AgentStatus)
+        .where(AgentStatus.case_id == case_id)
+        .order_by(AgentStatus.agent_name.asc())
+    )
+    agent_records = agent_result.scalars().all()
+
+    notes_result = await db.execute(
+        select(CaseNote)
+        .where(CaseNote.case_id == case_id)
+        .order_by(CaseNote.created_at.asc())
+    )
+    note_records = notes_result.scalars().all()
+
+    generated_at = datetime.now(timezone.utc)
+    report_id = str(uuid.uuid4())
+    evidence_inventory = []
+    entities = []
+    timeline_events = []
+    summaries = []
+    limitations = []
+
+    parsed_dir = Path(settings.EVIDENCE_STORAGE_DIR).resolve() / "parsed"
+    for evidence in evidence_files:
+        try:
+            if os.path.isfile(evidence.file_path):
+                integrity_match = await asyncio.to_thread(
+                    file_service.verify_file_integrity,
+                    evidence.file_path,
+                    evidence.sha256_hash,
+                )
+                integrity_status = "match" if integrity_match else "mismatch"
+            else:
+                integrity_status = "unavailable"
+        except Exception:
+            logger.exception("Could not recheck evidence integrity for %s", evidence.id)
+            integrity_status = "unavailable"
+
+        evidence_inventory.append({
+            "evidence_id": evidence.id,
+            "original_filename": evidence.original_filename,
+            "stored_filename": evidence.filename,
+            "file_size_bytes": evidence.file_size_bytes,
+            "sha256_hash": evidence.sha256_hash,
+            "detected_mime_type": evidence.mime_type,
+            "detected_format": evidence.detected_format,
+            "file_category": evidence.file_category,
+            "validation_status": evidence.validation_status or "legacy_unverified",
+            "identification_basis": evidence.identification_basis,
+            "validation_details": evidence.validation_details,
+            "analysis_status": evidence.analysis_status,
+            "uploaded_at": evidence.uploaded_at,
+            "uploaded_by_user_id": evidence.uploaded_by_user_id,
+            "read_only_applied": bool(evidence.is_read_only),
+            "read_only_warning": evidence.read_only_warning,
+            "integrity_verification": {
+                "status": integrity_status,
+                "checked_at": generated_at.isoformat(),
+                "method": "SHA-256 recomputation of the stored evidence file",
+                "expected_sha256": evidence.sha256_hash,
+            },
+        })
+
+        if integrity_status == "mismatch":
+            limitations.append(
+                f"Stored evidence '{evidence.original_filename}' does not match its ingestion SHA-256. "
+                "Do not rely on its analysis until the discrepancy is investigated."
+            )
+        elif integrity_status == "unavailable":
+            limitations.append(
+                f"Integrity could not be rechecked for '{evidence.original_filename}' because its stored file was unavailable."
+            )
+        if evidence.validation_status != "identified":
+            limitations.append(
+                f"Evidence '{evidence.original_filename}' has validation status "
+                f"'{evidence.validation_status or 'legacy_unverified'}'; it is not represented as parser-validated evidence."
+            )
+        if evidence.analysis_status not in ("parsed", "completed"):
+            limitations.append(
+                f"Evidence '{evidence.original_filename}' has analysis status '{evidence.analysis_status}'."
+            )
+        if not evidence.is_read_only:
+            limitations.append(
+                f"Read-only filesystem permissions were not confirmed for '{evidence.original_filename}'."
+            )
+
+        parsed_path = parsed_dir / f"{evidence.id}_parsed.json"
+        if parsed_path.is_file():
+            try:
+                with parsed_path.open("r", encoding="utf-8") as handle:
+                    parsed_record = json.load(handle)
+                if (
+                    not isinstance(parsed_record, dict)
+                    or parsed_record.get("case_id") != case_id
+                    or parsed_record.get("evidence_id") != evidence.id
+                ):
+                    limitations.append(
+                        f"Parsed artifact for '{evidence.original_filename}' failed case/evidence reference checks and was excluded."
+                    )
+                    continue
+
+                analysis = parsed_record.get("agent_analysis") or {}
+                if isinstance(analysis, dict):
+                    entity_result = analysis.get("entity") or {}
+                    entity_findings = entity_result.get("findings") or {} if isinstance(entity_result, dict) else {}
+                    for item in entity_findings.get("entity_records", []) if isinstance(entity_findings, dict) else []:
+                        if isinstance(item, dict):
+                            entities.append({
+                                "evidence_id": evidence.id,
+                                "original_filename": evidence.original_filename,
+                                "name": item.get("name"),
+                                "type": item.get("type"),
+                                "source_file": item.get("source_file") or parsed_record.get("original_file"),
+                                "attributes": item.get("attributes") or {},
+                            })
+
+                    timeline_result = analysis.get("timeline") or {}
+                    timeline_findings = timeline_result.get("findings") or {} if isinstance(timeline_result, dict) else {}
+                    for item in timeline_findings.get("timeline_events", []) if isinstance(timeline_findings, dict) else []:
+                        if isinstance(item, dict):
+                            timeline_events.append({
+                                "evidence_id": evidence.id,
+                                "original_filename": evidence.original_filename,
+                                "timestamp": item.get("timestamp"),
+                                "event_type": item.get("event_type") or "Event",
+                                "description": item.get("content") or item.get("description"),
+                                "source_file": item.get("source") or parsed_record.get("original_file"),
+                                "evidence_quote": item.get("evidence_quote"),
+                            })
+
+                summary_path = parsed_dir / f"{evidence.id}_summary.json"
+                if summary_path.is_file():
+                    with summary_path.open("r", encoding="utf-8") as handle:
+                        summary_record = json.load(handle)
+                    if isinstance(summary_record, dict):
+                        summaries.append({
+                            "evidence_id": evidence.id,
+                            "original_filename": evidence.original_filename,
+                            "summary": summary_record.get("summary"),
+                            "executive_summary": summary_record.get("executive_summary"),
+                            "analysis_status": evidence.analysis_status,
+                            "files_processed": summary_record.get("files_processed"),
+                            "files_parsed": summary_record.get("files_parsed"),
+                            "parsed_at": summary_record.get("parsed_at"),
+                        })
+            except (OSError, json.JSONDecodeError, ValueError):
+                logger.exception("Could not read parsed report data for evidence %s", evidence.id)
+                limitations.append(
+                    f"Parsed artifacts for '{evidence.original_filename}' could not be read and were excluded."
+                )
+        elif evidence.analysis_status in ("parsed", "completed"):
+            limitations.append(
+                f"Evidence '{evidence.original_filename}' is marked processed but its parsed artifact is unavailable."
+            )
+
+    graph_data = neo4j_service.get_react_flow_graph(case_id)
+    graph_payload = graph_data.model_dump() if hasattr(graph_data, "model_dump") else graph_data
+    if not isinstance(graph_payload, dict):
+        graph_payload = {"status": "unavailable", "nodes": [], "edges": []}
+    if graph_payload.get("status") == "unavailable":
+        limitations.append("Knowledge graph records were unavailable when this report was generated.")
+
+    if not evidence_files:
+        limitations.append("No evidence records are attached to this case.")
+    if not any(item.get("parser_supported") for item in []):
+        # Parser support is represented by validation and format fields in the inventory.
+        pass
+    if not any(item["validation_status"] == "identified" for item in evidence_inventory):
+        limitations.append("No evidence item currently has an identified validation status.")
+    if not any(item.get("tool_version") for item in evidence_inventory):
+        limitations.append("Parser and forensic-tool version identifiers are not yet persisted with evidence records.")
+    limitations.append(
+        "The current system does not record parcel seals, physical recovery memo details, "
+        "device acquisition write-blocker records, or a complete examiner-to-examiner transfer register."
+    )
+    limitations.append(
+        "This generated technical report is not a legal admissibility determination, expert certification, "
+        "or signed examiner opinion."
+    )
+
+    report_payload = {
+        "report_id": report_id,
+        "report_version": report_version,
+        "report_type": "technical_forensic_report",
+        "report_status": "preliminary_technical_snapshot",
+        "generated_at": generated_at.isoformat(),
+        "generated_timezone": "UTC",
+        "case": {
+            "id": case.id,
+            "case_name": case.case_name,
+            "case_number": case.case_number,
+            "investigator": case.investigator,
+            "case_type": case.case_type,
+            "status": case.status,
+            "priority": case.priority,
+            "classification": case.classification,
+            "description": case.description,
+            "created_at": case.created_at,
+            "updated_at": case.updated_at,
+        },
+        "scope": "Snapshot of case records persisted in VERITECH at report-generation time.",
+        "evidence_inventory": evidence_inventory,
+        "findings": {
+            "entities": entities,
+            "timeline_events": timeline_events,
+            "summaries": summaries,
+            "graph": graph_payload,
+        },
+        "agent_execution": [
+            {
+                "agent_name": item.agent_name,
+                "status": item.status,
+                "details": item.details,
+                "updated_at": item.updated_at,
+            }
+            for item in agent_records
+        ],
+        "audit_history": [
+            {
+                "id": item.id,
+                "user_id": item.user_id,
+                "action": item.action,
+                "details": item.details or {},
+                "timestamp": item.timestamp,
+            }
+            for item in audit_records
+        ],
+        "analyst_notes": [
+            {
+                "id": item.id,
+                "author": item.author,
+                "content": item.content,
+                "created_at": item.created_at,
+            }
+            for item in note_records
+        ],
+        "examination_environment": {
+            "application": "VERITECH",
+            "report_generator": "ReportLab",
+            "parser_versions": "Not currently recorded per evidence item",
+            "analysis_model_versions": "Not currently recorded per agent execution record",
+            "timestamp_policy": (
+                "Report generation time is UTC. Evidence timestamps are retained as recorded; "
+                "timezone-naive source timestamps are not assumed to be PKT or UTC."
+            ),
+        },
+        "limitations": list(dict.fromkeys(limitations)),
+    }
+
+    try:
+        artifacts = report_service.generate_report_files(
+            report_payload,
+            settings.REPORTS_STORAGE_DIR,
+        )
+        db.add(AuditLog(
+            case_id=case_id,
+            user_id=current_user.id,
+            action="report_generated",
+            details={
+                "report_id": report_id,
+                "report_version": report_version,
+                "report_type": report_payload["report_type"],
+                "json_sha256": artifacts["json_sha256"],
+                "pdf_sha256": artifacts["pdf_sha256"],
+                "json_size_bytes": artifacts["json_size_bytes"],
+                "pdf_size_bytes": artifacts["pdf_size_bytes"],
+                "evidence_count": len(evidence_inventory),
+                "integrity_match_count": sum(
+                    1 for item in evidence_inventory
+                    if item["integrity_verification"]["status"] == "match"
+                ),
+                "integrity_mismatch_count": sum(
+                    1 for item in evidence_inventory
+                    if item["integrity_verification"]["status"] == "mismatch"
+                ),
+                "generated_at": generated_at.isoformat(),
+            },
+        ))
+        await db.commit()
+    except Exception as exc:
+        await db.rollback()
+        for key in ("json_path", "pdf_path"):
+            path = locals().get("artifacts", {}).get(key)
+            if path:
+                try:
+                    os.remove(path)
+                except OSError:
+                    logger.exception("Could not remove unregistered report artifact %s", path)
+        logger.exception("Could not generate report for case %s", case_id)
+        raise HTTPException(status_code=500, detail="Could not generate and register the case report") from exc
+
+    return {
+        "report_id": report_id,
+        "report_version": report_version,
+        "report_type": report_payload["report_type"],
+        "report_status": report_payload["report_status"],
+        "generated_at": generated_at.isoformat(),
+        "json_sha256": artifacts["json_sha256"],
+        "pdf_sha256": artifacts["pdf_sha256"],
+        "evidence_count": len(evidence_inventory),
+        "entity_count": len(entities),
+        "timeline_event_count": len(timeline_events),
+        "audit_event_count": len(audit_records),
+        "integrity": {
+            "matched": sum(1 for item in evidence_inventory if item["integrity_verification"]["status"] == "match"),
+            "mismatched": sum(1 for item in evidence_inventory if item["integrity_verification"]["status"] == "mismatch"),
+            "unavailable": sum(1 for item in evidence_inventory if item["integrity_verification"]["status"] == "unavailable"),
+        },
+        "limitations": report_payload["limitations"],
+        "pdf_url": f"/api/cases/{case_id}/reports/{report_id}/pdf",
+        "json_url": f"/api/cases/{case_id}/reports/{report_id}/json",
+    }
+
+
+async def _get_registered_report_path(
+    case_id: str,
+    report_id: str,
+    extension: str,
+    db: AsyncSession,
+    current_user: User,
+) -> Path:
+    await require_owned_case(db, case_id, current_user)
+    try:
+        normalized_report_id = str(uuid.UUID(report_id))
+    except (ValueError, AttributeError):
+        raise HTTPException(status_code=404, detail="Report not found")
+
+    result = await db.execute(
+        select(AuditLog).where(
+            AuditLog.case_id == case_id,
+            AuditLog.action == "report_generated",
+        )
+    )
+    registered = any(
+        isinstance(item.details, dict)
+        and item.details.get("report_id") == normalized_report_id
+        for item in result.scalars().all()
+    )
+    if not registered:
+        raise HTTPException(status_code=404, detail="Report not found")
+
+    safe_case_id = os.path.basename(case_id)
+    path = Path(settings.REPORTS_STORAGE_DIR).resolve() / safe_case_id / f"report_{normalized_report_id}.{extension}"
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Report artifact is unavailable")
+    return path
+
+
+@router.get("/{case_id}/reports/{report_id}/pdf")
+async def download_case_report_pdf(
+    case_id: str,
+    report_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    path = await _get_registered_report_path(case_id, report_id, "pdf", db, current_user)
+    return FileResponse(
+        path=str(path),
+        media_type="application/pdf",
+        filename=f"VERITECH-{report_id}.pdf",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get("/{case_id}/reports/{report_id}/json")
+async def download_case_report_json(
+    case_id: str,
+    report_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    path = await _get_registered_report_path(case_id, report_id, "json", db, current_user)
+    return FileResponse(
+        path=str(path),
+        media_type="application/json",
+        filename=f"VERITECH-{report_id}.json",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.post("/{case_id}/feedback", response_model=FeedbackResponse)
