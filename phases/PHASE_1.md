@@ -83,7 +83,6 @@ No Phase 1 application-code change is recorded in this specification yet. Update
 
 Phase 1 is complete only when all acceptance criteria are verified in the active backend/frontend workflow. Documentation-only changes do not count as implementation completion.
 
-
 ## Implementation log — first bounded implementation set
 
 The following source changes have been committed on the active feature branch:
@@ -115,8 +114,7 @@ The following source changes have been committed on the active feature branch:
 - [ ] Verify read-only permission success/failure behavior and audit-log contents.
 - [ ] Reassess acceptance criteria after end-to-end validation.
 
-
-### Follow-up correction and frontend status alignment
+## Follow-up correction and frontend status alignment
 
 - Corrected truncated-signature classification so a sufficiently distinctive partial prefix of a known file signature (including a four-byte PNG prefix) is classified as `corrupt`, rather than falling through to an extension mismatch.
 - Added a focused regression test for the partial PNG signature.
@@ -125,7 +123,7 @@ The following source changes have been committed on the active feature branch:
 - Added an authenticated batch evidence-upload endpoint that reuses the single-file ingestion path and returns independent per-file success/failure outcomes (maximum 100 files per request).
 - Added async route tests covering partial batch failure isolation and the 100-file request limit.
 
-**Verification:** These follow-up commits have not yet been run in the local Python or frontend build environments. Existing backend test results (87/87) predate this partial-signature regression test. Frontend type-check/build remains pending.
+**Verification:** Follow-up commits were subsequently tested locally. The current verified test totals are recorded in the latest test-evidence section below.
 
 ### Known limitations after this implementation set
 
@@ -135,14 +133,11 @@ The following source changes have been committed on the active feature branch:
 - Frontend migration to backend-authoritative ingestion is documented in the later section below; live end-to-end upload verification remains outstanding.
 - Batch upload is implemented with independent per-file outcomes (maximum 100 files); resumable/chunked uploads remain unimplemented.
 
-
 ### Test-driven correction after first local run
 
 The first local test run reported 11/12 focused detector tests passing and 85/86 tests in the full backend suite. The failing case showed that a permissive text-category fallback allowed plain text to override known binary/container extensions such as `.pdf`. The fallback has been removed: known extensions now require their explicitly accepted MIME type, while unrecognized extensions can still be identified from content. Additional regression cases cover misleading `.pdf`, `.png` and `.zip` filenames.
 
-**Correction committed; rerun required.** The updated focused and full suites have not yet been executed locally.
-
-
+**Correction committed; rerun required.** The updated focused and full suites have since been rerun successfully; see the latest test evidence below.
 
 ### Local verification and agent-execution optimization — 2026-12-25
 
@@ -160,7 +155,7 @@ The following additional changes were committed on `feature/location-financial-f
 
 - `tests.test_individual_agents`: 10 tests passed.
 - `tests.test_llm_service`: 21 tests passed.
-- Full backend discovery (`python -m unittest discover -s tests -p "test_*.py" -v`): **95 tests passed, 0 failures**, in 327.179 seconds.
+- Full backend discovery: 95 tests passed, 0 failures, in 327.179 seconds.
 - The `python-magic/libmagic unavailable` warning remains non-fatal; the file detector uses its signature/text fallback.
 - Test logs include expected mocked-unavailable-service diagnostics; these did not fail the suite.
 
@@ -206,7 +201,6 @@ The frontend evidence workspace has now been changed to stop running its own com
 - **Commit:** `3d0d71f` (distinguish stored evidence from failed analysis queueing).
 - **Still unverified:** this latest queue-failure UI branch has not yet been rebuilt locally, and no live single-file or batch upload has yet been performed. The previous successful build was against `4f04ef8`, before `3d0d71f`.
 
-
 ### Latest frontend build verification — 2026-12-25
 
 - The project owner fast-forwarded the local feature branch from `4f04ef8` to `a27f7f0` using `git pull --ff-only origin feature/location-financial-forensics`.
@@ -231,3 +225,23 @@ Correction committed:
 ### Regression-fixture correction — 2026-12-25
 
 The first local run exposed a defect in the newly added positive EML test fixture, not in the email detector: its byte strings contained literal backslash-n characters instead of actual line breaks, so the required header/body separator was absent. The fixture now uses real newline escape sequences. Commit: 7337da2. The focused and full suites must be rerun locally after syncing; no passing result is claimed yet.
+
+### Latest detector and backend regression verification — 2026-12-25
+
+The project owner fast-forwarded the local branch to `ad7c709` and reran both the focused detector suite and the complete backend suite.
+
+- `python -m unittest tests.test_file_detector_validation -v`: **16 tests passed, 0 failures** (0.062 seconds).
+- `python -m unittest discover -s tests -p "test_*.py" -v`: **97 tests passed, 0 failures**. The first complete run took 310.368 seconds; a repeat complete run took 106.226 seconds.
+- The email header-block regression now passes, including both the ordinary text false-positive case and the valid RFC-style email fixture.
+- The test output includes expected mocked service-unavailable diagnostics. The `python-magic/libmagic unavailable` warning is non-fatal; signature and text heuristics were used.
+- This is automated test evidence only. It does not prove that the current live evidence row has a matching SHA-256, that its Celery task completed, or that parsed artifacts and audit events are persisted correctly.
+
+#### Next runtime verification
+
+- [ ] Query PostgreSQL for the synthetic evidence row and confirm detected format/category, validation status, analysis status, task ID and stored SHA-256.
+- [ ] Independently calculate SHA-256 for the original test file and compare it with the database value.
+- [ ] Verify the matching audit-log events and persisted parser/agent output.
+- [ ] Verify the corrected plain-text file can now be uploaded and queued as supported text evidence.
+- [ ] Continue live batch, unsupported, corrupt and mismatched upload checks.
+
+**Phase status remains IN PROGRESS.**
