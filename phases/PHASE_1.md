@@ -227,3 +227,7 @@ Correction committed:
 **Commits:** b3cf2dc (detector correction), 54edd28 (regression tests).
 
 **Verification status:** The correction and tests are committed remotely but have not yet been executed in the local Python environment. The live evidence record f20c5a58-d2ec-4173-b600-ba0e56c0cdbc remains stored with its original type_mismatch result; no existing evidence record was modified. After syncing, run the focused detector tests before performing a new positive upload test.
+
+### Regression-fixture correction — 2026-12-25
+
+The first local run exposed a defect in the newly added positive EML test fixture, not in the email detector: its byte strings contained literal backslash-n characters instead of actual line breaks, so the required header/body separator was absent. The fixture now uses real newline escape sequences. Commit: 7337da2. The focused and full suites must be rerun locally after syncing; no passing result is claimed yet.
