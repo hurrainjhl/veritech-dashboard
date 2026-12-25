@@ -24,9 +24,84 @@ export function Entities() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterType, setFilterType] = useState<string>('all');
+  const [dataSource, setDataSource] = useState<'backend' | 'local-fallback' | 'none'>('none');
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
-    void fetchEntities();
+    let active = true;
+
+    const loadEntities = async () => {
+      setLoading(true);
+      setLoadError(null);
+      setDataSource('none');
+
+      if (!id) {
+        setEntities([]);
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const backendData = await api.getEntities(id);
+        if (!active) return;
+
+        const rows = Array.isArray(backendData?.entities) ? backendData.entities : [];
+        const mappedBackend: Entity[] = rows.map((raw, index) => {
+          const entity = raw as Record<string, any>;
+          const properties = entity.properties && typeof entity.properties === 'object'
+            ? entity.properties as Record<string, unknown>
+            : {};
+          const attributes: Record<string, string> = {};
+          for (const [key, value] of Object.entries(properties)) {
+            if (key !== 'source_file' && value !== undefined && value !== null) {
+              attributes[key] = String(value);
+            }
+          }
+          const roleValue = String(properties.role ?? '').toLowerCase();
+          return {
+            id: String(entity.id ?? index),
+            name: String(entity.name ?? 'Unknown'),
+            type: normalizeEntityType(String(entity.type ?? 'person')),
+            role: (['suspect', 'victim', 'witness', 'neutral'].includes(roleValue)
+              ? roleValue
+              : 'neutral') as Entity['role'],
+            source_file: String(entity.source_file ?? properties.source_file ?? 'evidence_bundle'),
+            attributes,
+          };
+        });
+
+        // A successful empty response is authoritative; do not replace it with local findings.
+        setEntities(mappedBackend);
+        setDataSource('backend');
+      } catch (error) {
+        if (!active) return;
+        // Preserve the browser-local workflow only as an explicit fallback when the API is unavailable.
+        if (localResult?.entities?.length) {
+          setEntities(localResult.entities.map((entity) => ({
+            id: entity.id,
+            name: entity.value,
+            type: normalizeEntityType(entity.type),
+            role: 'neutral',
+            source_file: entity.sourceFile || localResult.fileName || 'local evidence',
+            attributes: {
+              type: entity.type,
+              occurrences: String(entity.occurrences),
+              confidence: entity.confidence,
+            },
+          })));
+          setDataSource('local-fallback');
+          setLoadError(error instanceof Error ? error.message : 'Backend unavailable; showing browser-local results.');
+        } else {
+          setEntities([]);
+          setLoadError(error instanceof Error ? error.message : 'Unable to load entities from the backend.');
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    void loadEntities();
+    return () => { active = false; };
   }, [id, localResult]);
 
   useEffect(() => {
@@ -40,65 +115,6 @@ export function Entities() {
     if (t.includes('location') || t.includes('gps')) return 'location';
     if (t.includes('org')) return 'organization';
     return 'account';
-  };
-
-  const fetchEntities = async () => {
-    setLoading(true);
-    try {
-      if (!id) return;
-
-      // Prefer the active browser-local result so existing saved cases stay in sync.
-      if (localResult?.entities?.length) {
-        setEntities(localResult.entities.map((entity) => ({
-          id: entity.id,
-          name: entity.value,
-          type: normalizeEntityType(entity.type),
-          role: 'neutral',
-          source_file: entity.sourceFile || localResult.fileName || 'local evidence',
-          attributes: {
-            type: entity.type,
-            occurrences: String(entity.occurrences),
-            confidence: entity.confidence,
-          },
-        })));
-        return;
-      }
-
-      // Use backend data only when no browser-local analysis is saved.
-      try {
-        const backendData = await api.getEntities(id);
-        if (backendData?.entities && Array.isArray(backendData.entities) && backendData.entities.length > 0) {
-          const mappedBackend: Entity[] = backendData.entities.map((e: any, i: number) => {
-            const props: Record<string, string> = {};
-            if (e.properties && typeof e.properties === 'object') {
-              for (const [k, v] of Object.entries(e.properties)) {
-                if (k !== 'source_file' && v !== undefined && v !== null) {
-                  props[k] = String(v);
-                }
-              }
-            }
-            return {
-              id: String(e.id ?? i),
-              name: String(e.name ?? 'Unknown'),
-              type: normalizeEntityType(String(e.type ?? 'person')),
-              role: (['suspect', 'victim', 'witness', 'neutral'].includes(String(e.properties?.role).toLowerCase())
-                ? String(e.properties.role).toLowerCase()
-                : 'neutral') as Entity['role'],
-              source_file: String(e.source_file || e.properties?.source_file || 'evidence_bundle'),
-              attributes: props,
-            };
-          });
-          setEntities(mappedBackend);
-          return;
-        }
-      } catch {
-        // The local workspace remains usable while the optional backend is unavailable.
-      }
-
-      setEntities([]);
-    } finally {
-      setLoading(false);
-    }
   };
 
   const filteredEntities = entities.filter((entity) => {
@@ -138,6 +154,17 @@ export function Entities() {
         <p className="text-[var(--text-secondary)] mt-1">
           Extracted entities from Case #{id}
         </p>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+          <span className="rounded-full border px-2.5 py-1" style={{ borderColor: 'var(--color-border)', color: 'var(--color-muted-foreground)' }}>
+            {dataSource === 'backend' ? 'Source: backend-persisted records' : dataSource === 'local-fallback' ? 'Source: browser-local fallback' : 'Source: not loaded'}
+          </span>
+          {dataSource === 'local-fallback' && (
+            <span style={{ color: 'var(--color-muted-foreground)' }}>These results are not confirmed as backend-persisted findings.</span>
+          )}
+        </div>
+        {loadError && dataSource !== 'local-fallback' && (
+          <p className="mt-2 text-xs" style={{ color: 'var(--color-danger, #ef4444)' }} role="status">{loadError}</p>
+        )}
       </div>
 
       {/* Filters */}
@@ -189,7 +216,10 @@ export function Entities() {
         {loading ? (
           <p className="text-[var(--text-secondary)] text-center py-8">Loading entities...</p>
         ) : filteredEntities.length === 0 ? (
-          <p className="text-[var(--text-secondary)] text-center py-8">No entities found</p>
+          <div className="text-center py-8">
+            <p className="text-[var(--text-secondary)]">{dataSource === 'backend' ? 'No entities are currently persisted for this case.' : 'No entities found.'}</p>
+            {dataSource === 'backend' && <p className="mt-1 text-xs text-muted-foreground">This is an empty backend result, not a browser-local estimate.</p>}
+          </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
