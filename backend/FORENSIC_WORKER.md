@@ -15,10 +15,10 @@ The Windows FastAPI process may continue to run from the project's backend virtu
 
 1. Start Docker Desktop and make sure the existing `veritech-postgres`, `veritech-redis` and `veritech-neo4j` containers are healthy. The worker overlay deliberately has no `depends_on` entries, so starting it will not start or recreate those existing database containers.
 2. Stop any Windows Celery worker with Ctrl+C. Do not run two workers against the same queue during this recovery.
-3. From the repository root, build and start only the optional worker:
+3. From the backend directory, merge the optional worker overlay with the existing backend Compose project. This intentionally leaves the user's existing `backend/docker-compose.yml` untouched:
 
 ```powershell
-cd E:\\veritech-dashboard
+cd E:\\veritech-dashboard\\backend
 
 docker compose -f docker-compose.yml -f docker-compose.worker.yml up -d --build forensic-worker
 ```
@@ -28,6 +28,8 @@ The first build installs the backend requirements and native EWF/filesystem libr
 ## Verify the runtime
 
 ```powershell
+cd E:\\veritech-dashboard\\backend
+
 docker exec veritech-forensic-worker python -c "import pyewf, pytsk3; print('pyewf OK'); print('pytsk3 OK')"
 
 docker compose -f docker-compose.yml -f docker-compose.worker.yml logs -f forensic-worker
@@ -58,6 +60,8 @@ If `EVIDENCE_STORAGE_DIR` has been customized away from the repository's default
 ## Stop the worker
 
 ```powershell
+cd E:\\veritech-dashboard\\backend
+
 docker compose -f docker-compose.yml -f docker-compose.worker.yml stop forensic-worker
 ```
 
