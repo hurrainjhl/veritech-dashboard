@@ -85,3 +85,5 @@ Report generation was tightened to require matching case/evidence references and
 ## Latest Phase 3 work
 
 The worker now validates queued tasks against persisted evidence/case rows, uses the evidence row's stored path and hash, avoids orphan agent-status writes, reports unrun agents as skipped, and relies on Celery's standard exception serialization. An optional Linux Docker worker provides native EWF/Sleuth Kit dependencies while sharing the existing evidence storage. Local tests, image build and E01 processing remain unverified. See [PHASE_3.md](PHASE_3.md) and [backend/FORENSIC_WORKER.md](../backend/FORENSIC_WORKER.md).
+
+The 26-Dec-2026 Phase 3 verification identified two environment-specific issues: the worker Docker image's Python 3.11 base was incompatible with the project's scikit-learn 1.10 requirement (now corrected to Python 3.12), and a Windows test compared equivalent long/8.3 short path strings instead of file identity (now corrected with `Path.samefile()`). The focused and full suites must be rerun after pulling these fixes; the failed image build did not create a worker container. See [PHASE_3.md](PHASE_3.md) for exact results and next checks.
