@@ -99,7 +99,7 @@ class FileDetectorValidationTests(unittest.TestCase):
     def test_e01_is_not_queued_when_native_dependencies_are_missing(self):
         with patch.object(FileDetector, "_missing_e01_dependencies", return_value=["pyewf", "pytsk3"]):
             result = self.detector.detect_from_bytes(
-                b"EVF\\x09\\x0d\\x0a\\xff\\x00" + b"\\x00" * 64,
+                b"EVF\x09\x0d\x0a\xff\x00" + b"\x00" * 64,
                 "disk.E01",
             )
         self.assertEqual(result["detected_format"], "e01")
@@ -110,7 +110,7 @@ class FileDetectorValidationTests(unittest.TestCase):
     def test_e01_is_identified_when_native_dependencies_are_available(self):
         with patch.object(FileDetector, "_missing_e01_dependencies", return_value=[]):
             result = self.detector.detect_from_bytes(
-                b"EVF\\x09\\x0d\\x0a\\xff\\x00" + b"\\x00" * 64,
+                b"EVF\x09\x0d\x0a\xff\x00" + b"\x00" * 64,
                 "disk.E01",
             )
         self.assertEqual(result["detected_format"], "e01")
