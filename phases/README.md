@@ -101,3 +101,6 @@ Latest Phase 3 check: the user verified actual Ollama generation from inside the
 
 
 Additional pipeline correction: manual re-analysis now uses the same canonical worker task as uploads and persists lifecycle state before queueing to avoid stale-status races. New tests cover malformed JSON, nested timeline timestamps, empty/partial archive parsing and manual task dispatch. See [PHASE_2.md](PHASE_2.md) and [PHASE_3.md](PHASE_3.md).
+
+
+26-Dec-2026 verification: the user reports 117/117 backend tests passing, and the forensic-worker image rebuilt successfully. Existing case results show three separate JSON evidence uploads parsed, but two agent failures were recorded before the rebuild due to Ollama host restriction. Live re-analysis against the rebuilt worker remains pending. See PHASE_2.md and PHASE_3.md.
