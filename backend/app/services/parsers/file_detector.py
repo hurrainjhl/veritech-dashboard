@@ -73,7 +73,10 @@ class FileDetector:
         (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "application/x-ole-storage", "ole", "container"),
     )
 
-    def __init__(self):
+    def __init__(self, check_runtime_dependencies: bool = False):
+        # API upload validation can run on a different host from the Celery worker.
+        # Runtime dependency checks therefore belong to the worker's parser pass.
+        self.check_runtime_dependencies = check_runtime_dependencies
         self.magic = None
         if MAGIC_AVAILABLE:
             try:
@@ -166,7 +169,7 @@ class FileDetector:
         elif magic_mime and not mime_matches:
             status = "type_mismatch"
             detail = f"libmagic MIME {magic_mime} conflicts with content signature {detected_mime}."
-        elif detected_format in ("e01", "ex01") and self._missing_e01_dependencies():
+        elif detected_format in ("e01", "ex01") and self.check_runtime_dependencies and self._missing_e01_dependencies():
             missing = ", ".join(self._missing_e01_dependencies())
             status = "unsupported"
             detail = (
