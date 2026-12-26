@@ -59,6 +59,8 @@ class Settings(BaseSettings):
 
     # Local-only Ollama inference
     OLLAMA_BASE_URL: str = "http://localhost:11434"
+    # Explicit opt-in for the isolated Docker worker to reach host Ollama.
+    OLLAMA_ALLOW_DOCKER_HOST: bool = False
     OLLAMA_MODEL: str = "llama3.1:8b"
     OLLAMA_AUTO_PULL: bool = False
     OLLAMA_PULL_TIMEOUT_SECONDS: float = 1800.0
