@@ -86,8 +86,20 @@ class LLMService:
             except ValueError:
                 is_loopback = False
 
-        if not is_loopback:
-            raise LLMServiceError("Ollama is restricted to localhost or a loopback IP.")
+        # A container cannot use its own loopback interface to reach Ollama on
+        # the Windows host. Permit only Docker Desktop's well-known host alias,
+        # on Ollama's default port, and only when the worker overlay explicitly
+        # opts in. Arbitrary hostnames, IPs and ports remain rejected.
+        is_docker_host = (
+            hostname == "host.docker.internal"
+            and parsed.port == 11434
+            and settings.OLLAMA_ALLOW_DOCKER_HOST
+        )
+        if not is_loopback and not is_docker_host:
+            raise LLMServiceError(
+                "Ollama is restricted to localhost/loopback; Docker host access "
+                "requires the explicit worker opt-in."
+            )
 
         return base_url
 
