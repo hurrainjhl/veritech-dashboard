@@ -81,6 +81,109 @@ def _require_parsed_evidence(
     )
 
 
+def _agent_result_is_applicable(result: Dict[str, Any]) -> bool:
+    findings = result.get("findings")
+    return not (isinstance(findings, dict) and findings.get("applicable") is False)
+
+
+def _should_replace_agent_result(current: Any, candidate: Any) -> bool:
+    """Prefer a successful, applicable result over a skip or failed result."""
+    if not isinstance(current, dict):
+        return True
+    if not isinstance(candidate, dict) or not candidate.get("success"):
+        return False
+    if not current.get("success"):
+        return True
+    return not _agent_result_is_applicable(current) and _agent_result_is_applicable(candidate)
+
+
+def _merge_agent_result_aggregates(
+    agent_results: Dict[str, Any],
+    per_file_results: Dict[str, List[Dict[str, Any]]],
+    aggregates: Dict[str, Any],
+) -> None:
+    """Attach every per-file execution and merge supported case-upload findings."""
+    for agent_key, file_results in per_file_results.items():
+        result = agent_results.get(agent_key)
+        if isinstance(result, dict):
+            result["per_file_results"] = file_results
+            result["files_analyzed"] = len(file_results)
+
+    def findings_for(agent_key: str):
+        result = agent_results.get(agent_key)
+        if not isinstance(result, dict) or not result.get("success"):
+            return None
+        findings = result.get("findings")
+        if not isinstance(findings, dict):
+            findings = {}
+            result["findings"] = findings
+        return findings
+
+    entity_findings = findings_for("entity")
+    if entity_findings is not None and aggregates.get("entity_records"):
+        entity_findings["entities"] = aggregates.get("entities", {})
+        entity_findings["entity_records"] = aggregates["entity_records"]
+        entity_findings["total_entities"] = len(aggregates["entity_records"])
+
+    timeline_findings = findings_for("timeline")
+    if timeline_findings is not None:
+        events = aggregates.get("timeline_events", [])
+        timeline_findings["timeline_events"] = events
+        timeline_findings["total_events"] = len(events)
+        if events:
+            timeline_findings["applicable"] = True
+            timeline_findings["message"] = None
+
+    communication_findings = findings_for("communication")
+    if communication_findings is not None:
+        indicators = aggregates.get("communication_indicators", [])
+        quotes = aggregates.get("suspicious_text", [])
+        categories = list(dict.fromkeys(
+            item.get("category") for item in indicators
+            if isinstance(item, dict) and isinstance(item.get("category"), str)
+        ))
+        communication_findings["threat_indicators"] = indicators
+        communication_findings["suspicious_text"] = quotes
+        communication_findings["keywords_found"] = categories
+        communication_findings["behavioral_indicators"] = categories
+        communication_findings["threat_assessment_status"] = (
+            "review_required" if indicators
+            else "no_configured_indicators" if aggregates.get("communication_assessed")
+            else "not_assessed"
+        )
+
+    location_findings = findings_for("location")
+    if location_findings is not None:
+        location_findings["locations_found"] = aggregates.get("agent_locations", [])
+        location_findings["case_upload_geospatial_analysis"] = aggregates.get("location_analysis", {})
+        location_findings["gps_records_in_upload"] = len(aggregates.get("location_records", []))
+
+    financial_findings = findings_for("financial")
+    if financial_findings is not None:
+        transactions = aggregates.get("financial_transactions", [])
+        anomalies = aggregates.get("financial_anomalies", [])
+        financial_findings["transactions"] = transactions
+        financial_findings["transactions_found"] = len(transactions)
+        financial_findings["anomalies"] = anomalies
+        financial_findings["anomalies_detected"] = len(anomalies)
+        financial_findings["case_upload_transaction_analysis"] = aggregates.get("financial_analysis", {})
+        financial_findings["transactions_across_upload"] = len(transactions)
+
+    steganography_findings = findings_for("steganography")
+    if steganography_findings is not None:
+        indicators = aggregates.get("steganography_indicators", [])
+        steganography_findings["indicators"] = indicators
+        steganography_findings["indicator_count"] = len(indicators)
+        steganography_findings["has_indicators"] = bool(indicators)
+        steganography_findings["observations"] = aggregates.get("steganography_observations", [])
+
+    vault_findings = findings_for("vault_app")
+    if vault_findings is not None:
+        indicators = aggregates.get("vault_indicators", [])
+        vault_findings["indicators"] = indicators
+        vault_findings["app_data_found"] = bool(indicators)
+
+
 def _get_task_evidence(db, case_id: str, evidence_id: str):
     """Resolve a queued task against authoritative case/evidence rows.
 
@@ -750,6 +853,7 @@ def process_evidence(
             _update_agent_status_sync(db, case_id, display_name, "running", "Analyzing parsed evidence")
         
         agent_results: Dict[str, Any] = {}
+        agent_file_results: Dict[str, List[Dict[str, Any]]] = {}
         agent_performance: Dict[str, Dict[str, Any]] = {
             name: {"calls": 0, "failures": 0, "total_seconds": 0.0, "max_seconds": 0.0}
             for name in agents
@@ -767,8 +871,13 @@ def process_evidence(
         aggregated_timeline_events: List[Dict[str, Any]] = []
         communication_indicators: List[Dict[str, Any]] = []
         communication_assessed = False
+        aggregated_agent_locations: List[Dict[str, Any]] = []
         aggregated_location_records: List[Dict[str, Any]] = []
         aggregated_financial_transactions: List[Dict[str, Any]] = []
+        aggregated_financial_anomalies: List[Dict[str, Any]] = []
+        aggregated_steganography_indicators: List[Dict[str, Any]] = []
+        aggregated_steganography_observations: List[Dict[str, Any]] = []
+        aggregated_vault_indicators: List[Dict[str, Any]] = []
 
         for parsed_item in all_parsed_data:
             item_data = parsed_item["parsed_data"]
@@ -779,7 +888,18 @@ def process_evidence(
                 agent_started = time.perf_counter()
                 try:
                     res = agent.analyze(item_data, item_category)
-                    if agent_name not in agent_results or (res.get("success") and not agent_results[agent_name].get("success")):
+                    if not isinstance(res, dict):
+                        raise TypeError(f"{agent_name} returned a non-dictionary result.")
+                    raw_findings = res.get("findings")
+                    agent_file_results.setdefault(agent_name, []).append({
+                        "source_file": item_source,
+                        "file_category": item_category,
+                        "success": bool(res.get("success")),
+                        "confidence": res.get("confidence"),
+                        "findings": raw_findings if isinstance(raw_findings, dict) else {},
+                        "error": str(res.get("error")) if res.get("error") else None,
+                    })
+                    if _should_replace_agent_result(agent_results.get(agent_name), res):
                         agent_results[agent_name] = res
 
                     if res.get("success") and isinstance(res.get("findings"), dict):
@@ -801,7 +921,9 @@ def process_evidence(
                             for loc in findings.get("locations_found", []):
                                 loc_copy = dict(loc)
                                 loc_copy.setdefault("source", item_source)
+                                loc_copy.setdefault("source_file", item_source)
                                 all_locations_found.append(loc_copy)
+                                aggregated_agent_locations.append(loc_copy)
                                 if (
                                     loc_copy.get("type") == "gps_exif"
                                     and loc_copy.get("latitude") is not None
@@ -846,6 +968,11 @@ def process_evidence(
                                     transaction_copy.setdefault("source_file", item_source)
                                     transaction_copy.setdefault("evidence_id", str(evidence_id))
                                     aggregated_financial_transactions.append(transaction_copy)
+                            for anomaly in findings.get("anomalies", []):
+                                if isinstance(anomaly, dict):
+                                    anomaly_copy = dict(anomaly)
+                                    anomaly_copy.setdefault("source_file", item_source)
+                                    aggregated_financial_anomalies.append(anomaly_copy)
 
                         elif agent_name == "communication":
                             assessment_status = findings.get("threat_assessment_status")
@@ -855,23 +982,54 @@ def process_evidence(
                             }:
                                 communication_assessed = True
                             for indicator in findings.get("threat_indicators", []):
-                                if (
-                                    isinstance(indicator, dict)
-                                    and indicator not in communication_indicators
-                                ):
-                                    communication_indicators.append(indicator)
-                                    quote = indicator.get("evidence_quote")
+                                if isinstance(indicator, dict):
+                                    indicator_copy = dict(indicator)
+                                    indicator_copy.setdefault("source_file", item_source)
+                                else:
+                                    continue
+                                if indicator_copy not in communication_indicators:
+                                    communication_indicators.append(indicator_copy)
+                                    quote = indicator_copy.get("evidence_quote")
                                     if isinstance(quote, str) and quote not in suspicious_texts:
                                         suspicious_texts.append(quote)
 
                         elif agent_name == "timeline":
                             for ev in findings.get("timeline_events", []):
+                                if not isinstance(ev, dict):
+                                    continue
                                 ev_copy = dict(ev)
                                 ev_copy.setdefault("source_file", item_source)
                                 aggregated_timeline_events.append(ev_copy)
+
+                        elif agent_name == "steganography":
+                            for item in findings.get("indicators", []):
+                                if isinstance(item, dict):
+                                    item_copy = dict(item)
+                                    item_copy.setdefault("source_file", item_source)
+                                    aggregated_steganography_indicators.append(item_copy)
+                            for item in findings.get("observations", []):
+                                if isinstance(item, dict):
+                                    item_copy = dict(item)
+                                    item_copy.setdefault("source_file", item_source)
+                                    aggregated_steganography_observations.append(item_copy)
+
+                        elif agent_name == "vault_app":
+                            for item in findings.get("indicators", []):
+                                if isinstance(item, dict):
+                                    item_copy = dict(item)
+                                    item_copy.setdefault("source_file", item_source)
+                                    aggregated_vault_indicators.append(item_copy)
                 except Exception as e:
                     logger.error(f"[{agent_name}] Error on {item_source}: {e}")
                     agent_performance[agent_name]["failures"] += 1
+                    agent_file_results.setdefault(agent_name, []).append({
+                        "source_file": item_source,
+                        "file_category": item_category,
+                        "success": False,
+                        "confidence": None,
+                        "findings": {},
+                        "error": str(e),
+                    })
                     if agent_name not in agent_results:
                         agent_results[agent_name] = {"success": False, "error": str(e)}
                 finally:
@@ -910,33 +1068,27 @@ def process_evidence(
             aggregated_financial_transactions
         )
 
-        location_result = agent_results.get("location")
-        if isinstance(location_result, dict) and location_result.get("success"):
-            location_findings = location_result.setdefault("findings", {})
-            if isinstance(location_findings, dict):
-                location_findings["case_upload_geospatial_analysis"] = location_track_analysis
-                location_findings["gps_records_in_upload"] = len(aggregated_location_records)
-
-        financial_result = agent_results.get("financial")
-        if isinstance(financial_result, dict) and financial_result.get("success"):
-            financial_findings = financial_result.setdefault("findings", {})
-            if isinstance(financial_findings, dict):
-                financial_findings["case_upload_transaction_analysis"] = financial_case_analysis
-                financial_findings["transactions_across_upload"] = len(aggregated_financial_transactions)
-
-        # Ensure aggregated entity findings are reflected on agent_results['entity']
-        if all_entity_records:
-            agent_results["entity"] = {
-                "agent": "EntityAgent",
-                "success": True,
-                "confidence": 0.9,
-                "findings": {
-                    "entities": aggregated_entities,
-                    "entity_records": all_entity_records,
-                    "total_entities": len(all_entity_records),
-                },
-                "error": None,
-            }
+        _merge_agent_result_aggregates(
+            agent_results,
+            agent_file_results,
+            {
+                "entities": aggregated_entities,
+                "entity_records": all_entity_records,
+                "timeline_events": aggregated_timeline_events,
+                "communication_indicators": communication_indicators,
+                "suspicious_text": suspicious_texts,
+                "communication_assessed": communication_assessed,
+                "agent_locations": aggregated_agent_locations,
+                "location_records": aggregated_location_records,
+                "location_analysis": location_track_analysis,
+                "financial_transactions": aggregated_financial_transactions,
+                "financial_anomalies": aggregated_financial_anomalies,
+                "financial_analysis": financial_case_analysis,
+                "steganography_indicators": aggregated_steganography_indicators,
+                "steganography_observations": aggregated_steganography_observations,
+                "vault_indicators": aggregated_vault_indicators,
+            },
+        )
 
         # Sync entities into Neo4j knowledge graph with source_file.
         graph_writer = _Neo4jWriteTracker(neo4j_service)
