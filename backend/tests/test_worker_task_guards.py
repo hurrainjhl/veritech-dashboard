@@ -98,7 +98,7 @@ class WorkerTaskGuardTests(unittest.TestCase):
             )
             with patch.object(settings, "EVIDENCE_STORAGE_DIR", str(root)):
                 resolved = _resolve_evidence_path(evidence)
-            self.assertEqual(Path(resolved), expected)
+            self.assertTrue(Path(resolved).samefile(expected))
 
 
 if __name__ == "__main__":
