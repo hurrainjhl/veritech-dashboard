@@ -7,7 +7,6 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from app.models.sql_models import EvidenceFile
-from app.services.file_service import file_service
 from app.worker.tasks import (
     _get_task_evidence,
     _resolve_evidence_path,
