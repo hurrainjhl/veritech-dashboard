@@ -893,6 +893,33 @@ async def generate_case_report(
                                 "findings": agent_output.get("findings") or {},
                                 "error": agent_output.get("error"),
                             })
+                    for agent_key, finding_key, label in (
+                        ("financial", "case_upload_transaction_analysis", "financial_case_analysis"),
+                        ("location", "case_upload_geospatial_analysis", "location_case_analysis"),
+                    ):
+                        aggregate_result = analysis.get(agent_key)
+                        aggregate_findings = (
+                            aggregate_result.get("findings")
+                            if isinstance(aggregate_result, dict)
+                            else None
+                        )
+                        case_analysis = (
+                            aggregate_findings.get(finding_key)
+                            if isinstance(aggregate_findings, dict)
+                            else None
+                        )
+                        if isinstance(case_analysis, dict):
+                            agent_findings.append({
+                                "evidence_id": evidence.id,
+                                "original_filename": evidence.original_filename,
+                                "source_sha256": evidence.sha256_hash,
+                                "agent": label,
+                                "source_file": None,
+                                "status": "completed",
+                                "summary": "Deterministic case-upload analysis; review candidates are not criminal conclusions.",
+                                "findings": case_analysis,
+                            })
+
                     entity_result = analysis.get("entity")
                     entity_findings = (
                         entity_result.get("findings") or {}
