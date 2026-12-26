@@ -301,7 +301,13 @@ class ReportService:
                     small,
                 ))
                 if item.get("findings"):
-                    story.append(_paragraph("Structured findings: " + _safe_text(item.get("findings")), small))
+                    findings_text = _safe_text(item.get("findings"))
+                    story.append(_paragraph("Structured findings: " + findings_text[:4000], small))
+                    if len(findings_text) > 4000:
+                        story.append(_paragraph(
+                            "Structured findings were shortened in this PDF section; the complete per-file findings remain in the JSON report.",
+                            small,
+                        ))
         else:
             story.append(_paragraph("No structured per-evidence agent findings are available.", body))
 
