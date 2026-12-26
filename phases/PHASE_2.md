@@ -32,3 +32,14 @@ Turn validated evidence into structured, durable, source-linked artifacts throug
 Agent redesign, graph correlation, model training and final report redesign belong to later phases.
 
 - `633a8be` and `31e6213` — manual case re-analysis now dispatches the same ZIP/E01-aware `process_evidence` task as normal uploads. It persists the `analyzing` state before dispatch and only writes the new task ID afterward, preventing a fast worker completion from being overwritten by a stale API status update. Queue failures now mark the evidence failed and return an explicit 503. Regression tests cover dispatch selection and commit ordering.
+
+
+### User verification — 26-Dec-2026
+
+- Focused processing/manual-dispatch regressions: **7 tests passed**.
+- Full backend suite: **117 tests passed, 0 failures** (319.754 seconds).
+- Docker forensic-worker image rebuilt successfully and container started; Celery connected to Redis and registered both `process_evidence` and legacy `run_evidence_analysis` tasks.
+- The user's database query shows three separate evidence rows (`manifest.json`, `ground_truth.json`, `case.json`), each parsed successfully. The records are separate uploads, not one ZIP archive.
+- The associated agent statuses/audit events were timestamped 09:45 UTC, before the new worker started at 10:35 UTC. At that earlier run, Entity Extraction and Timeline Reconstruction failed because the worker rejected its Ollama host URL; other applicable agents completed and non-applicable agents were skipped. Therefore this output does not yet verify the rebuilt worker's Docker-host opt-in.
+- The runtime case must be re-analyzed after verifying the worker's effective Ollama environment and connectivity. Do not interpret the historical 09:45 UTC agent statuses as the result of the rebuilt worker.
+- Non-fatal local test warning: python-magic/libmagic unavailable in the Windows venv; signature and text heuristics were used.
