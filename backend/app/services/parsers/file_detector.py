@@ -6,6 +6,7 @@ unsupported by the current parser set, and high entropy is never treated as proo
 of encryption.
 """
 
+import importlib.util
 import json
 import logging
 import mimetypes
@@ -165,6 +166,14 @@ class FileDetector:
         elif magic_mime and not mime_matches:
             status = "type_mismatch"
             detail = f"libmagic MIME {magic_mime} conflicts with content signature {detected_mime}."
+        elif detected_format in ("e01", "ex01") and self._missing_e01_dependencies():
+            missing = ", ".join(self._missing_e01_dependencies())
+            status = "unsupported"
+            detail = (
+                "E01/EWF content was identified, but this worker runtime is missing "
+                f"required forensic dependencies: {missing}. Configure the E01-capable "
+                "Linux worker before scheduling disk-image extraction."
+            )
         elif category not in self.PARSER_SUPPORTED_CATEGORIES:
             status = "unsupported"
             detail = f"Format {detected_format} is identified but no compatible parser is currently registered."
@@ -190,6 +199,18 @@ class FileDetector:
             "file_name": file_name,
             "file_size": file_size,
         }
+
+    @staticmethod
+    def _missing_e01_dependencies() -> list:
+        """Return missing native EWF/filesystem bindings for this worker runtime."""
+        missing = []
+        for module_name in ("pyewf", "pytsk3"):
+            try:
+                if importlib.util.find_spec(module_name) is None:
+                    missing.append(module_name)
+            except (ImportError, ValueError):
+                missing.append(module_name)
+        return missing
 
     @classmethod
     def _is_truncated_signature(cls, data: bytes) -> bool:
