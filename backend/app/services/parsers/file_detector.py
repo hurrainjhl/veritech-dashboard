@@ -163,14 +163,19 @@ class FileDetector:
         extension_matches = self._extension_matches(extension, detected_mime, detected_format, category)
         mime_matches = self._mime_compatible(magic_mime, detected_mime, category)
 
+        missing_e01_dependencies = (
+            self._missing_e01_dependencies()
+            if detected_format in ("e01", "ex01") and self.check_runtime_dependencies
+            else []
+        )
         if extension and not extension_matches:
             status = "type_mismatch"
             detail = f"Filename extension .{extension} conflicts with detected {detected_format} content."
         elif magic_mime and not mime_matches:
             status = "type_mismatch"
             detail = f"libmagic MIME {magic_mime} conflicts with content signature {detected_mime}."
-        elif detected_format in ("e01", "ex01") and self.check_runtime_dependencies and self._missing_e01_dependencies():
-            missing = ", ".join(self._missing_e01_dependencies())
+        elif missing_e01_dependencies:
+            missing = ", ".join(missing_e01_dependencies)
             status = "unsupported"
             detail = (
                 "E01/EWF content was identified, but this worker runtime is missing "
