@@ -72,3 +72,8 @@ The following bounded changes are committed on the active feature branch:
 The 26-Dec-2026 worker log showed a stale task referring to a case/evidence path absent from the current database, a foreign-key failure while writing agent status, and a second Celery crash caused by malformed failure metadata. The current case has two E01 records with the same SHA-256; these remain separate evidence records and are not automatically deleted or merged. The Windows environment reported neither `pyewf` nor `pytsk3`; the optional Linux worker is the supported runtime path for E01 extraction.
 
 The current evidence rows must not be re-uploaded to test this fix. The worker should first consume the existing queue safely. No local tests, Docker image build or successful E01 extraction have yet been verified in this development session.
+
+
+- `5f21d9a` — The worker Compose overlay now optionally reads `backend/.env` for model and runtime settings while explicitly overriding container-local database, Redis, Neo4j and storage addresses.
+- `7b84923` — E01 upload identification now explains that native extraction dependencies are checked by the assigned worker, rather than implying the Windows API host itself performs extraction.
+- The non-fatal Windows `python-magic/libmagic` warning remains a fallback-only warning; the Linux worker image installs `libmagic1` and uses signature checks regardless.
