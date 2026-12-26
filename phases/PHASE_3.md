@@ -151,3 +151,6 @@ The Compose warning about the obsolete `version` key is non-fatal and comes from
 - [ ] Existing local backend/docker-compose.yml reports the Compose v2 obsolete version warning. It is a local user modification and has not been changed.
 
 The earlier forensic-system-prompt smoke test returned a safety refusal; the neutral arithmetic test with a dedicated harmless system prompt returned 4. This confirms the Ollama model can generate text from inside the worker; it does not indicate a forensic-agent defect.
+
+
+- `633a8be`, `4b4f5dc` — manual case analysis now uses the canonical `process_evidence` worker task instead of the legacy `run_evidence_analysis` path. The API commits `analyzing` before queue dispatch to prevent a stale status write racing with a fast worker, then persists the new task ID. Queue failures are marked failed and returned as an explicit 503. Tests were added; local execution is pending.
