@@ -20,6 +20,17 @@ from app.services.report_service import report_service
 
 logger = logging.getLogger(__name__)
 
+REGISTERED_AGENT_NAMES = (
+    "Entity Extraction",
+    "Timeline Reconstruction",
+    "Communication Analysis",
+    "Location Analysis",
+    "Financial Analysis",
+    "Steganography Analysis",
+    "Encrypted File Analysis",
+    "Vault App Analysis",
+)
+
 # Import parsers from Module 1
 from app.services.parsers import (
     FileDetector,
@@ -98,6 +109,26 @@ def _resolve_evidence_path(evidence: EvidenceFile) -> str:
         "Persisted evidence file is missing. Checked the database file_path and "
         f"case-scoped storage location for evidence {evidence.id}."
     )
+
+
+def _mark_unfinished_agents(
+    db,
+    case_id: str,
+    details: str,
+    failed_agent: str = None,
+):
+    """Give every registered agent a truthful terminal state after a pipeline stop."""
+    for agent_name in REGISTERED_AGENT_NAMES:
+        existing = (
+            db.query(AgentStatus)
+            .filter(AgentStatus.case_id == case_id, AgentStatus.agent_name == agent_name)
+            .first()
+        )
+        # A previous evidence item may already have completed this case-level agent.
+        if existing and existing.status == "completed":
+            continue
+        status = "failed" if agent_name == failed_agent else "skipped"
+        _update_agent_status_sync(db, case_id, agent_name, status, details)
 
 
 def _record_evidence_audit_event(db, case_id: str, evidence_id: str, action: str, details: Dict[str, Any] = None):
@@ -342,9 +373,15 @@ def run_evidence_analysis(
                 db, case_id, evidence_id, "evidence_processing_failed",
                 {"error": str(exc)[:1000]},
             )
-            _update_agent_status_sync(db, case_id, "Entity Extraction", "failed", str(exc))
+            _mark_unfinished_agents(
+                db,
+                case_id,
+                f"Not run because evidence processing failed: {str(exc)[:500]}",
+                failed_agent="Entity Extraction",
+            )
         except Exception:
-            pass
+            db.rollback()
+            logger.exception("Could not persist failure state for task %s", task_id)
 
         # Let Celery serialize the original exception into its standard result envelope.
         raise
@@ -476,10 +513,11 @@ def process_evidence(
                 evidence.identification_basis = file_info.get("identification_basis")
                 evidence.validation_details = file_info.get("validation_details")
                 db.commit()
-            _update_agent_status_sync(
-                db, case_id, "Entity Extraction", "skipped",
-                f"Evidence was not parsed: {validation_status}",
+            skip_reason = (
+                f"Not run because evidence validation is {validation_status}: "
+                f"{file_info.get('validation_details') or 'parser unavailable'}"
             )
+            _mark_unfinished_agents(db, case_id, skip_reason)
             _record_evidence_audit_event(
                 db, case_id, evidence_id, "evidence_processing_not_started",
                 {"reason": validation_status, "parser_supported": False},
@@ -1205,12 +1243,19 @@ def process_evidence(
             if ev:
                 ev.analysis_status = "failed"
                 db.commit()
-            _update_agent_status_sync(
-                db, case_id, "Entity Extraction", "failed", 
-                f"Parser error: {str(exc)}"
+            _record_evidence_audit_event(
+                db, case_id, evidence_id, "evidence_processing_failed",
+                {"error": str(exc)[:1000]},
+            )
+            _mark_unfinished_agents(
+                db,
+                case_id,
+                f"Not run because evidence processing failed: {str(exc)[:500]}",
+                failed_agent="Entity Extraction",
             )
         except Exception:
-            pass
+            db.rollback()
+            logger.exception("Could not persist parser failure state for task %s", task_id)
         
         # Let Celery serialize the original exception into its standard result envelope.
         raise
