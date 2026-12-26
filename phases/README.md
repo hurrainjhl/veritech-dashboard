@@ -89,3 +89,6 @@ The worker now validates queued tasks against persisted evidence/case rows, uses
 The 26-Dec-2026 Phase 3 verification identified two environment-specific issues: the worker Docker image's Python 3.11 base was incompatible with the project's scikit-learn 1.10 requirement (now corrected to Python 3.12), and a Windows test compared equivalent long/8.3 short path strings instead of file identity (now corrected with `Path.samefile()`). The focused and full suites must be rerun after pulling these fixes; the failed image build did not create a worker container. See [PHASE_3.md](PHASE_3.md) for exact results and next checks.
 
 Latest Phase 3 check: the user ran the focused Windows detector and worker-guard suites successfully (25/25 tests). Full backend tests and Linux worker build/runtime checks are still pending; see [PHASE_3.md](PHASE_3.md).
+
+
+Latest Phase 3 runtime check: Docker worker is running, native EWF/Sleuth Kit Python bindings import, and two ordinary evidence tasks completed parsing. Model-assisted agents exposed a Docker host Ollama URL policy mismatch; a narrowly scoped, opt-in host-alias allowance and regression tests are committed but await local pull/rebuild/test. E01 extraction itself remains unverified. See [PHASE_3.md](PHASE_3.md).
