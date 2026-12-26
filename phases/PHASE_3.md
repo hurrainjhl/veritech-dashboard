@@ -171,3 +171,18 @@ The earlier forensic-system-prompt smoke test returned a safety refusal; the neu
 - `llm_service._base_url()` accepted the explicitly opted-in Docker host URL.
 - The displayed agent statuses remain from the earlier 09:45 UTC execution and predate the 10:35 UTC worker rebuild. A new manual analysis run is still required to verify entity/timeline agent execution with the rebuilt worker.
 - Compose overlay commands must be run from `E:\\veritech-dashboard\\backend`, where `docker-compose.worker.yml` resides.
+
+
+### Analyst-triggered case re-analysis — implementation, 26-Dec-2026
+
+The user supplied a fresh Case Workspace screenshot that still displayed Entity Extraction and Timeline Reconstruction as failed with the historical localhost restriction. The database timestamps/task IDs remained the earlier 09:45 UTC run; the rebuilt worker started at 10:35 UTC and passed direct Ollama connectivity/inference checks. The case had not actually been re-queued, and the UI did not expose a manual re-analysis action.
+
+Corrections committed:
+- Manual re-analysis now queues every explicitly selected eligible evidence record rather than only the first record in the case.
+- Only records with `validation_status=identified`, a file category, and no active `analyzing` status are eligible.
+- All selected evidence records are set to analyzing and committed before task dispatch, preventing stale status overwrites.
+- Partial queue failures are reported; fully failed dispatch returns an explicit 503.
+- Added authenticated frontend API method and an Evidence Workspace button: `Re-run analysis (N)`, shown only when eligible identified records exist.
+- Added a regression test for dispatching all selected evidence records.
+
+Verification pending: run the new backend test, complete backend suite, frontend build, then use the new button to reprocess the three existing JSON records. Case-scoped agent statuses represent the most recently processed evidence item; verify persisted entities/timeline and per-evidence results separately.
