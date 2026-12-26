@@ -131,16 +131,16 @@ class FileDetectorValidationTests(unittest.TestCase):
 
     def test_plain_text_with_date_field_is_not_misidentified_as_email(self):
         data = (
-            b"VERITECH SYNTHETIC FORENSIC TEST\\n"
-            b"This file contains fictional information for software testing only.\\n\\n"
-            b"Date: 2026-12-20 10:30:00\\n"
-            b"Sender: Alice Morgan\\n"
-            b"Recipient: Bob Carter\\n"
-            b"Message: Please review the project payment record.\\n\\n"
-            b"Transaction: Transfer of USD 250.00\\n"
-            b"Reference: TEST-TRANSFER-001\\n\\n"
-            b"Location: Islamabad, Pakistan\\n"
-            b"Coordinates: 33.6844, 73.0479\\n"
+            b"VERITECH SYNTHETIC FORENSIC TEST\n"
+            b"This file contains fictional information for software testing only.\n\n"
+            b"Date: 2026-12-20 10:30:00\n"
+            b"Sender: Alice Morgan\n"
+            b"Recipient: Bob Carter\n"
+            b"Message: Please review the project payment record.\n\n"
+            b"Transaction: Transfer of USD 250.00\n"
+            b"Reference: TEST-TRANSFER-001\n\n"
+            b"Location: Islamabad, Pakistan\n"
+            b"Coordinates: 33.6844, 73.0479\n"
         )
         result = self.detector.detect_from_bytes(data, "synthetic.txt")
         self.assertEqual(result["detected_format"], "text")
