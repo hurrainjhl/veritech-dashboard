@@ -16,6 +16,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useCases } from '../context/CaseContext';
 import { useToast } from '../context/ToastContext';
+import { api } from '../services/api';
 import {
   CaseRow,
   EvidenceRow,
@@ -54,6 +55,7 @@ export function EvidenceUpload() {
   const [evidenceList, setEvidenceList] = useState<EvidenceRow[]>([]);
   const [pendingUploads, setPendingUploads] = useState<PendingUploadItem[]>([]);
   const [loadingList, setLoadingList] = useState(false);
+  const [isReprocessing, setIsReprocessing] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
   const crossAlertCount: number | null = null;
 
@@ -96,6 +98,33 @@ export function EvidenceUpload() {
   useEffect(() => {
     void loadCaseAndEvidence();
   }, [loadCaseAndEvidence]);
+
+  const eligibleEvidence = evidenceList.filter(
+    (item) =>
+      item.validation_status === 'identified' &&
+      item.status !== 'Processing' &&
+      item.status !== 'Pending',
+  );
+
+  const reprocessCaseEvidence = useCallback(async () => {
+    if (!effectiveCaseId || eligibleEvidence.length === 0 || isReprocessing) return;
+    setIsReprocessing(true);
+    try {
+      const response = await api.analyzeCaseEvidence(
+        effectiveCaseId,
+        eligibleEvidence.map((item) => item.id),
+      );
+      notify(response.message, response.status === 'QUEUED' ? 'success' : 'warning');
+      await loadCaseAndEvidence();
+    } catch (error) {
+      notify(
+        error instanceof Error ? error.message : 'Unable to queue evidence re-analysis.',
+        'error',
+      );
+    } finally {
+      setIsReprocessing(false);
+    }
+  }, [effectiveCaseId, eligibleEvidence, isReprocessing, loadCaseAndEvidence, notify]);
 
   // Refresh backend-owned lifecycle states while evidence is queued or processing.
   useEffect(() => {
@@ -482,6 +511,23 @@ Add files to this case. VERITECH checks file content and records integrity detai
               <span className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
                 {evidenceList.length} item{evidenceList.length === 1 ? '' : 's'}
               </span>
+              {eligibleEvidence.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void reprocessCaseEvidence()}
+                  disabled={isReprocessing}
+                  className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-semibold disabled:opacity-60"
+                  style={{
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-foreground)',
+                    background: 'var(--color-surface-2)',
+                  }}
+                  title={`Re-run analysis for ${eligibleEvidence.length} identified evidence file(s)`}
+                >
+                  {isReprocessing ? <Loader2 size={12} className="animate-spin" /> : <Search size={12} />}
+                  {isReprocessing ? 'Queueing…' : `Re-run analysis (${eligibleEvidence.length})`}
+                </button>
+              )}
             </div>
           </div>
 
