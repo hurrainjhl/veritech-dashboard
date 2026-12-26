@@ -4,6 +4,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 from app.services.parsers.file_detector import FileDetector
 
@@ -94,6 +95,28 @@ class FileDetectorValidationTests(unittest.TestCase):
         result = self.detector.detect_file_type(str(self.write("empty.txt", b"")))
         self.assertEqual(result["validation_status"], "corrupt")
         self.assertFalse(result["is_supported"])
+
+    def test_e01_is_not_queued_when_native_dependencies_are_missing(self):
+        with patch.object(FileDetector, "_missing_e01_dependencies", return_value=["pyewf", "pytsk3"]):
+            result = self.detector.detect_from_bytes(
+                b"EVF\\x09\\x0d\\x0a\\xff\\x00" + b"\\x00" * 64,
+                "disk.E01",
+            )
+        self.assertEqual(result["detected_format"], "e01")
+        self.assertEqual(result["validation_status"], "unsupported")
+        self.assertFalse(result["parser_supported"])
+        self.assertIn("pyewf, pytsk3", result["validation_details"])
+
+    def test_e01_is_identified_when_native_dependencies_are_available(self):
+        with patch.object(FileDetector, "_missing_e01_dependencies", return_value=[]):
+            result = self.detector.detect_from_bytes(
+                b"EVF\\x09\\x0d\\x0a\\xff\\x00" + b"\\x00" * 64,
+                "disk.E01",
+            )
+        self.assertEqual(result["detected_format"], "e01")
+        self.assertEqual(result["validation_status"], "identified")
+        self.assertTrue(result["parser_supported"])
+
 
     def test_plain_text_with_date_field_is_not_misidentified_as_email(self):
         data = (
