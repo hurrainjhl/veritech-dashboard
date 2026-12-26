@@ -621,6 +621,7 @@ def process_evidence(
         )
         
         all_parsed_data = []
+        parse_failures: List[Dict[str, Any]] = []
         all_text_content = []
         all_ips_found = []
         all_locations_found = []
@@ -674,6 +675,39 @@ def process_evidence(
                             "location_string": gps.get('location_string'),
                             "type": "gps_exif"
                         })
+            else:
+                parse_failures.append({
+                    "source_file": rel_name,
+                    "category": current_category,
+                    "error": str(
+                        (parsed_data or {}).get("error")
+                        or (parsed_data or {}).get("parse_error")
+                        or "Parser did not return a successful result."
+                    )[:1000],
+                })
+                logger.warning(
+                    "[Parser Pipeline] Member could not be parsed: %s (%s)",
+                    rel_name,
+                    parse_failures[-1]["error"],
+                )
+
+        if not all_parsed_data:
+            failure_summary = "; ".join(
+                f"{item['source_file']}: {item['error']}"
+                for item in parse_failures[:10]
+            ) or "The archive contained no supported files."
+            raise ValueError(
+                f"No evidence files could be parsed from this upload "
+                f"({len(files_to_process)} file(s) examined). {failure_summary}"
+            )
+
+        if parse_failures:
+            logger.warning(
+                "[Parser Pipeline] Partial parse: %s of %s file(s) failed.",
+                len(parse_failures),
+                len(files_to_process),
+            )
+
         
         # ----------------------------------------------------------------------
         # STEP 5: Run AI Agents (Module 2) across all parsed files
@@ -1092,6 +1126,9 @@ def process_evidence(
             "file_name": os.path.basename(file_path),
             "files_processed": len(files_to_process),
             "files_parsed": len(all_parsed_data),
+            "files_failed": len(parse_failures),
+            "parse_failures": parse_failures[:100],
+            "processing_outcome": "partial" if parse_failures else "complete",
             "is_archive": is_zip,
             "suspicious_text_found": suspicious_texts[:10],
             "threat_indicators": communication_indicators[:50],
@@ -1164,6 +1201,10 @@ def process_evidence(
             "is_disk_image": is_e01,
             "disk_image_extraction": disk_image_analysis,
             "files_processed": len(files_to_process),
+            "files_parsed": len(all_parsed_data),
+            "files_failed": len(parse_failures),
+            "parse_failures": parse_failures[:100],
+            "processing_outcome": "partial" if parse_failures else "complete",
             "file_category": category,
             "mime_type": mime_type,
             "parsed_at": datetime.now(timezone.utc).isoformat(),
@@ -1196,7 +1237,13 @@ def process_evidence(
             db.commit()
         _record_evidence_audit_event(
             db, case_id, evidence_id, "evidence_processing_completed",
-            {"sha256": sha256_hash, "files_processed": len(files_to_process), "files_parsed": len(all_parsed_data)},
+            {
+                "sha256": sha256_hash,
+                "files_processed": len(files_to_process),
+                "files_parsed": len(all_parsed_data),
+                "files_failed": len(parse_failures),
+                "processing_outcome": "partial" if parse_failures else "complete",
+            },
         )
         
         # ----------------------------------------------------------------------
@@ -1212,6 +1259,10 @@ def process_evidence(
             "case_id": case_id,
             "evidence_id": evidence_id,
             "files_processed": len(files_to_process),
+            "files_parsed": len(all_parsed_data),
+            "files_failed": len(parse_failures),
+            "parse_failures": parse_failures[:100],
+            "processing_outcome": "partial" if parse_failures else "complete",
             "is_archive": is_zip,
             "is_disk_image": is_e01,
             "disk_image_extraction": disk_image_analysis,
