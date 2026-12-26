@@ -95,3 +95,6 @@ Latest Phase 3 runtime check: Docker worker is running, native EWF/Sleuth Kit Py
 
 
 Latest Phase 3 verification: 24 LLM service tests pass; the Linux worker image rebuilds and starts, reaches Redis, and reports the configured local Ollama model ready. Actual model generation, evidence reprocessing, and E01 extraction remain to be verified. The worker currently emits a Celery root-user warning; non-root hardening is pending shared-volume permission review. See [PHASE_3.md](PHASE_3.md).
+
+
+Latest Phase 3 check: the user verified actual Ollama generation from inside the Linux worker (neutral arithmetic prompt returned 4), and Compose shows the worker plus PostgreSQL, Redis and Neo4j running. The Celery root-user warning remains a hardening item; substantive evidence/agent results and E01 extraction are still unverified. See [PHASE_3.md](PHASE_3.md).
