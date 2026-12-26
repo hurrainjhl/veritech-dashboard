@@ -39,6 +39,27 @@ interface SummaryData {
   threat_assessment_status?: string;
   ip_addresses_found: string[];
   locations_found: LocationData[];
+  financial_case_analysis?: {
+    transactions_normalized?: number;
+    alert_count?: number;
+    alerts?: Array<Record<string, unknown>>;
+    normalization_warnings?: Array<Record<string, unknown>>;
+    limitations?: string[];
+  };
+  location_track_analysis?: {
+    observations_received?: number;
+    valid_observations?: number;
+    invalid_observations?: Array<Record<string, unknown>>;
+    metadata_consistency_flags?: Array<Record<string, unknown>>;
+    proximity_candidates?: Array<Record<string, unknown>>;
+    movement_segments?: Array<Record<string, unknown>>;
+    speed_review_flags?: Array<Record<string, unknown>>;
+    authenticity_assessment?: string;
+    limitations?: string[];
+  };
+  processing_outcome?: string;
+  files_failed?: number;
+  parse_failures?: Array<Record<string, unknown>>;
   is_local?: boolean;
   entities_found?: {
     emails?: string[];
@@ -284,6 +305,13 @@ export function EvidenceSummary() {
         </button>
       </div>
 
+      {summaryData.summaries.some((summary) => summary.processing_outcome === 'partial' || (summary.files_failed ?? 0) > 0) && (
+        <div className="rounded-lg border px-4 py-3 text-xs" role="status"
+          style={{ background: 'rgba(217,119,6,0.08)', borderColor: 'rgba(217,119,6,0.3)', color: '#d97706' }}>
+          Some archive members could not be parsed. Review each evidence card's processing details; successful members remain available and failed members are not treated as analyzed.
+        </div>
+      )}
+
       {/* Summary Cards */}
       <div className="space-y-4">
         {summaryData.summaries.map((summary) => (
@@ -433,6 +461,95 @@ export function EvidenceSummary() {
                 )}
               </div>
             </div>
+
+            {/* Deterministic financial and geospatial review results */}
+            {(summary.financial_case_analysis || summary.location_track_analysis) && (
+              <div className="mt-5 grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {summary.financial_case_analysis && (
+                  <section className="rounded-lg border p-4" style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface-2)' }}>
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <h4 className="text-sm font-semibold" style={{ color: 'var(--color-foreground)' }}>Financial review candidates</h4>
+                      <span className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
+                        {summary.financial_case_analysis.alert_count ?? summary.financial_case_analysis.alerts?.length ?? 0} candidate(s)
+                      </span>
+                    </div>
+                    {summary.financial_case_analysis.alerts?.length ? (
+                      <div className="space-y-2">
+                        {summary.financial_case_analysis.alerts.slice(0, 4).map((alert, idx) => (
+                          <div key={idx} className="rounded-md p-3" style={{ background: 'var(--color-surface)' }}>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-semibold" style={{ color: 'var(--color-foreground)' }}>
+                                {String(alert.pattern ?? 'Financial review pattern')}
+                              </span>
+                              <span className="text-[10px] uppercase" style={{ color: 'var(--color-muted-foreground)' }}>
+                                {String(alert.severity ?? 'review')}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
+                              {String(alert.interpretation ?? 'Review the source transactions and context.')}
+                            </p>
+                          </div>
+                        ))}
+                        {(summary.financial_case_analysis.alerts.length > 4) && (
+                          <p className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
+                            +{summary.financial_case_analysis.alerts.length - 4} more candidate(s)
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
+                        No deterministic financial review candidates were generated from the extracted transactions.
+                      </p>
+                    )}
+                    <p className="mt-3 text-[11px]" style={{ color: 'var(--color-muted-foreground)' }}>
+                      Statistical patterns are review leads, not proof of fraud, money laundering or structuring.
+                    </p>
+                  </section>
+                )}
+
+                {summary.location_track_analysis && (
+                  <section className="rounded-lg border p-4" style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface-2)' }}>
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <h4 className="text-sm font-semibold" style={{ color: 'var(--color-foreground)' }}>Geospatial review</h4>
+                      <span className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
+                        {summary.location_track_analysis.valid_observations ?? 0} valid observation(s)
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div><span style={{ color: 'var(--color-muted-foreground)' }}>Proximity candidates: </span><strong>{summary.location_track_analysis.proximity_candidates?.length ?? 0}</strong></div>
+                      <div><span style={{ color: 'var(--color-muted-foreground)' }}>Movement segments: </span><strong>{summary.location_track_analysis.movement_segments?.length ?? 0}</strong></div>
+                      <div><span style={{ color: 'var(--color-muted-foreground)' }}>Metadata flags: </span><strong>{summary.location_track_analysis.metadata_consistency_flags?.length ?? 0}</strong></div>
+                      <div><span style={{ color: 'var(--color-muted-foreground)' }}>Speed flags: </span><strong>{summary.location_track_analysis.speed_review_flags?.length ?? 0}</strong></div>
+                    </div>
+                    {(summary.location_track_analysis.metadata_consistency_flags?.length ?? 0) > 0 && (
+                      <div className="mt-3 space-y-2">
+                        {summary.location_track_analysis.metadata_consistency_flags!.slice(0, 3).map((flag, idx) => (
+                          <p key={idx} className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
+                            {String(flag.interpretation ?? flag.type ?? 'Metadata consistency flag')}
+                          </p>
+                        ))}
+                      </div>
+                    )}
+                    <p className="mt-3 text-[11px]" style={{ color: 'var(--color-muted-foreground)' }}>
+                      GPS authenticity cannot be verified from metadata alone. Proximity and movement outputs are device-level review candidates, not proof of a person's presence or travel.
+                    </p>
+                  </section>
+                )}
+              </div>
+            )}
+
+            {summary.parse_failures?.length ? (
+              <div className="mt-4 rounded-lg border p-3" style={{ borderColor: 'rgba(217,119,6,0.3)', background: 'rgba(217,119,6,0.06)' }}>
+                <h4 className="text-xs font-semibold" style={{ color: '#d97706' }}>Parser failures ({summary.files_failed ?? summary.parse_failures.length})</h4>
+                <div className="mt-2 space-y-1">
+                  {summary.parse_failures.slice(0, 3).map((failure, idx) => (
+                    <p key={idx} className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>
+                      {String(failure.source_file ?? 'Unknown artifact')}: {String(failure.error ?? 'Parser failed')}
+                    </p>
+                  ))}
+                </div>
+              </div>
+            ) : null}
 
             {/* Additional Entities */}
             {summary.entities_found && (
