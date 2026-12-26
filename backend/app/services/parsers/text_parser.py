@@ -85,7 +85,9 @@ class TextParser:
 
             # Add metadata
             result["metadata"] = metadata
-            result["success"] = True
+            # A malformed JSON file may be retained as raw text for review, but it
+            # must not be represented as a successful structured JSON parse.
+            result["success"] = not bool(result.get("parse_error"))
 
             return result
 
