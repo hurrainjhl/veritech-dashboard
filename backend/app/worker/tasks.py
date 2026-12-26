@@ -435,7 +435,7 @@ def process_evidence(
             meta={"progress": 20, "step": "Detecting file type and extracting archives"},
         )
         
-        file_detector = FileDetector()
+        file_detector = FileDetector(check_runtime_dependencies=True)
         file_info = file_detector.detect_file_type(file_path)
 
         # Re-identify from the stored bytes. Do not trust the upload filename or
