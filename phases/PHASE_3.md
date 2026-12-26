@@ -98,3 +98,25 @@ The current evidence rows must not be re-uploaded to test this fix. The worker s
 - The `python-magic/libmagic unavailable` warning remains non-fatal; signature and bounded-text detection fallback is active.
 - [ ] Full backend test suite remains to be rerun.
 - [ ] Linux worker image build, native EWF imports and processing of existing queued evidence remain unverified.
+
+
+### Docker worker verification — user-run, 26-Dec-2026
+
+- [x] Docker Engine is available (Docker Desktop, Linux engine; 8 CPUs, approximately 7.7 GiB memory).
+- [x] `veritech-forensic-worker` is running alongside the existing PostgreSQL, Redis and Neo4j containers.
+- [x] `pyewf` and `pytsk3` both import successfully inside the worker container.
+- [x] Worker logs show two tasks returning `parsed_and_analyzed`, each with one parsed file and persisted parsed-data/summary output paths.
+- [ ] The same log excerpt shows Entity and Timeline LLM inference failures, and Location LLM extraction unavailable, because `host.docker.internal:11434` was rejected by the loopback-only Ollama URL guard. These failures do not invalidate the parser-task success, but they mean model-assisted agent analysis is not verified.
+- [ ] Confirm Ollama host reachability, rebuild the worker with the restricted Docker-host opt-in, run the new LLM URL security tests, and verify model availability from inside the worker.
+- [ ] Confirm E01 extraction against a known existing E01 evidence row; the provided task logs are ordinary JSON/text files, not proof of E01 extraction.
+
+### Restricted Docker-host Ollama connectivity correction
+
+Commits:
+- `e929006` — add a disabled-by-default `OLLAMA_ALLOW_DOCKER_HOST` setting.
+- `1e8eb09` — permit the exact `host.docker.internal` hostname only on port 11434 when the opt-in is enabled; loopback remains the default and arbitrary non-loopback URLs remain rejected.
+- `35265fa` — enable the opt-in only in the optional Linux worker Compose overlay.
+- `f2768e3` — add tests for default rejection, explicit opt-in and nonstandard-port rejection.
+- `50e791f` — document safe host reachability checks and Windows Firewall caution.
+
+This correction is committed but not yet pulled, rebuilt or tested in the user's local environment. Do not assume Ollama is reachable until the container-side check succeeds.
