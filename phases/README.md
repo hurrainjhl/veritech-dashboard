@@ -92,3 +92,6 @@ Latest Phase 3 check: the user ran the focused Windows detector and worker-guard
 
 
 Latest Phase 3 runtime check: Docker worker is running, native EWF/Sleuth Kit Python bindings import, and two ordinary evidence tasks completed parsing. Model-assisted agents exposed a Docker host Ollama URL policy mismatch; a narrowly scoped, opt-in host-alias allowance and regression tests are committed but await local pull/rebuild/test. E01 extraction itself remains unverified. See [PHASE_3.md](PHASE_3.md).
+
+
+Latest Phase 3 verification: 24 LLM service tests pass; the Linux worker image rebuilds and starts, reaches Redis, and reports the configured local Ollama model ready. Actual model generation, evidence reprocessing, and E01 extraction remain to be verified. The worker currently emits a Celery root-user warning; non-root hardening is pending shared-volume permission review. See [PHASE_3.md](PHASE_3.md).
