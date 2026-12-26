@@ -1,6 +1,6 @@
 # Phase 3 — Eight-Agent Forensic Orchestration
 
-**Status:** PLANNED  
+**Status:** IN PROGRESS — worker recovery and E01 runtime setup committed; local verification pending  
 **Dependency:** Phase 2 normalized artifacts
 
 ## Objective
@@ -37,3 +37,38 @@ Preserve and mature the eight original specialist agents through evidence-aware 
 - [ ] Findings are traceable to source artifacts and evidence.
 - [ ] Agent failure does not corrupt unrelated evidence processing.
 - [ ] Confidence and limitations are consistently represented.
+
+
+## Implementation log — worker reliability and E01 runtime recovery
+
+The following bounded changes are committed on the active feature branch:
+
+- `3ef418f`, `2d0b38e` — Celery tasks now resolve their case and evidence IDs against persisted PostgreSQL records before touching files or agent state. Stale Redis messages with missing evidence rows, mismatched case IDs or missing cases are ignored rather than processing arbitrary paths or creating foreign-key violations.
+- The worker takes the stored path, filename and SHA-256 from the evidence row as authoritative values. It resolves a case-scoped storage fallback for a shared Linux worker mount; it does not search arbitrary paths.
+- Agent status persistence checks that the parent case exists and rolls back failed writes. Pipeline stops now mark the failing ingestion agent as failed and agents that did not run as skipped, while preserving agents already completed by another evidence item.
+- `3ef418f`, `f94620a` — Removed custom Celery `FAILURE` state metadata that omitted Celery's required exception envelope. Original exceptions are now re-raised for standard backend serialization.
+- `4a6a9fb` — New Celery result keys use the `veritech_v2_` Redis key prefix to isolate malformed task-result metadata left by older worker code. The existing Redis broker/queue is unchanged.
+- `42ec67d`, `8bc71d0`, `e1867ea` — E01 format identification is separated from worker runtime capability checks. The API can identify and queue an E01 even when it runs on Windows; the actual worker checks for both `pyewf` and `pytsk3` before extraction and returns an explicit unsupported reason if either is missing.
+- `118c0a6`, `385462d`, `dd99cc6`, `ddc7bed`, `ee4c259` — Added an optional Linux Docker worker image and Compose overlay. It installs libewf and Sleuth Kit system libraries plus the Python bindings, and shares `backend/storage` with the Windows API process. The existing root Compose file is not modified.
+- `9e34734`, `b3af87d`, `8c715a3`, `ee7dcf0` — Added E01 runtime capability and API/worker separation regression tests.
+- `61d9626`, `f96f1a6` — Added worker guard tests for stale messages, mismatched case IDs, missing cases, orphan agent status prevention and case-scoped storage path resolution.
+- `5725dc7` — Added [FORENSIC_WORKER.md](../backend/FORENSIC_WORKER.md) with safe start/stop and verification instructions.
+
+### Verification still required
+
+- [ ] Pull the feature branch on the Windows checkout.
+- [ ] Run `python -m unittest tests.test_file_detector_validation -v`.
+- [ ] Run `python -m unittest tests.test_worker_task_guards -v`.
+- [ ] Run the full backend test suite.
+- [ ] Stop the Windows Celery worker before starting the Linux worker.
+- [ ] Build the optional worker with `docker compose -f docker-compose.yml -f docker-compose.worker.yml up -d --build forensic-worker`.
+- [ ] Verify `pyewf` and `pytsk3` import successfully inside the container.
+- [ ] Verify the worker can see the same case-scoped evidence file through the shared storage mount.
+- [ ] Confirm stale Redis messages are ignored and the two existing E01 task IDs are consumed or receive a clear terminal outcome.
+- [ ] Confirm evidence status, all eight agent statuses, persisted entities, timeline and graph are consistent after processing.
+
+### Current operational findings
+
+The 26-Dec-2026 worker log showed a stale task referring to a case/evidence path absent from the current database, a foreign-key failure while writing agent status, and a second Celery crash caused by malformed failure metadata. The current case has two E01 records with the same SHA-256; these remain separate evidence records and are not automatically deleted or merged. The Windows environment reported neither `pyewf` nor `pytsk3`; the optional Linux worker is the supported runtime path for E01 extraction.
+
+The current evidence rows must not be re-uploaded to test this fix. The worker should first consume the existing queue safely. No local tests, Docker image build or successful E01 extraction have yet been verified in this development session.
