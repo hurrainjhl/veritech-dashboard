@@ -136,3 +136,18 @@ This correction is committed but not yet pulled, rebuilt or tested in the user's
 - [ ] The worker log emits Celery's superuser/root warning. This is not a startup failure, but the container should be changed to a non-root runtime user after validating shared-volume ownership and write access.
 
 The Compose warning about the obsolete `version` key is non-fatal and comes from the user's existing `backend/docker-compose.yml`; that local file has not been modified.
+
+
+### End-to-end Ollama inference and worker readiness — user-run, 26-Dec-2026
+
+- [x] Neutral model-generation smoke test executed inside veritech-forensic-worker: llm_service.generate_text with a harmless arithmetic system prompt returned exactly 4.
+- [x] Worker logs show Redis connection, registered process_evidence and run_evidence_analysis tasks, concurrency 1, and Celery ready.
+- [x] Compose status confirms veritech-forensic-worker, PostgreSQL, Redis and Neo4j are running; PostgreSQL and Redis report healthy.
+- [ ] Run the full backend regression suite after the focused 25/25 and LLM 24/24 results.
+- [ ] Verify existing evidence rows and task IDs, then confirm queued work reaches terminal states without re-uploading or clearing Redis.
+- [ ] Verify substantive agent outputs, persisted entities, timeline events and graph relationships for a known case.
+- [ ] Verify E01 extraction with a known image and compare extracted artifact hashes/provenance.
+- [ ] Harden the worker from root to a non-root user only after checking storage/model directory ownership and write permissions.
+- [ ] Existing local backend/docker-compose.yml reports the Compose v2 obsolete version warning. It is a local user modification and has not been changed.
+
+The earlier forensic-system-prompt smoke test returned a safety refusal; the neutral arithmetic test with a dedicated harmless system prompt returned 4. This confirms the Ollama model can generate text from inside the worker; it does not indicate a forensic-agent defect.
