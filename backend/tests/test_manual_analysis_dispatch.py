@@ -28,6 +28,7 @@ class ManualAnalysisDispatchTests(unittest.IsolatedAsyncioTestCase):
             file_path="/evidence/case/evidence.txt",
             sha256_hash="a" * 64,
             file_category="text",
+            validation_status="identified",
             original_filename="evidence.txt",
             analysis_status="parsed",
             task_id="old-task",
