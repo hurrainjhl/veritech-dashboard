@@ -23,7 +23,9 @@ cd E:\\veritech-dashboard\\backend
 docker compose -f docker-compose.yml -f docker-compose.worker.yml up -d --build forensic-worker
 ```
 
-The first build installs the backend requirements and native EWF/filesystem libraries. It can take several minutes and requires Docker disk space.
+The worker image uses Python 3.12 because the pinned scikit-learn 1.10 series requires Python 3.12 or newer. The first build installs the backend requirements and native EWF/filesystem libraries. It can take several minutes and requires Docker disk space.
+
+If a previous build failed while resolving `scikit-learn` on Python 3.11, rebuild after pulling the updated Dockerfile. No worker container is created by a failed image build.
 
 ## Verify the runtime
 
