@@ -34,7 +34,7 @@ from app.services.file_service import file_service
 from app.services.report_service import report_service
 from app.services.neo4j_service import neo4j_service, Neo4jWriteError
 from app.services.parsers import FileDetector
-from app.worker.tasks import run_evidence_analysis, process_evidence
+from app.worker.tasks import process_evidence
 from app.api.deps import get_current_user, require_owned_case
 
 router = APIRouter(prefix="/cases", tags=["Case Management & Evidence"])
