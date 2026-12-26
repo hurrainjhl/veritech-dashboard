@@ -182,6 +182,12 @@ class FileDetector:
                 f"required forensic dependencies: {missing}. Configure the E01-capable "
                 "Linux worker before scheduling disk-image extraction."
             )
+        elif detected_format in ("e01", "ex01"):
+            status = "identified"
+            detail = (
+                "E01/EWF signature identified; the assigned processing worker must verify "
+                "native extraction dependencies before parsing."
+            )
         elif category not in self.PARSER_SUPPORTED_CATEGORIES:
             status = "unsupported"
             detail = f"Format {detected_format} is identified but no compatible parser is currently registered."
