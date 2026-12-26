@@ -154,3 +154,11 @@ The earlier forensic-system-prompt smoke test returned a safety refusal; the neu
 
 
 - `633a8be`, `4b4f5dc` — manual case analysis now uses the canonical `process_evidence` worker task instead of the legacy `run_evidence_analysis` path. The API commits `analyzing` before queue dispatch to prevent a stale status write racing with a fast worker, then persists the new task ID. Queue failures are marked failed and returned as an explicit 503. Tests were added; local execution is pending.
+
+
+### User verification — 26-Dec-2026
+
+- New regression tests passed (7/7); complete backend suite passed (117/117, 319.754 seconds).
+- Worker image rebuilt and Celery became ready on Redis with the canonical processing task registered.
+- Existing `zip-01` query shows three individual JSON evidence uploads parsed successfully. Entity Extraction and Timeline Reconstruction failed on the earlier 09:45 UTC run due to the Ollama host URL guard. Since the worker container was rebuilt at 10:35 UTC, those earlier statuses predate the rebuilt worker and must be re-tested after verifying effective container configuration and Ollama reachability.
+- Phase 3 is not complete: successful live execution and persisted findings remain to be verified.
