@@ -89,7 +89,36 @@ class LLMServiceTests(unittest.TestCase):
         self.assertEqual(request.kwargs["json"]["system"], AGENT_SYSTEM_PROMPT)
 
     def test_rejects_non_loopback_ollama_url(self):
-        with patch.object(settings, "OLLAMA_BASE_URL", "http://example.com:11434"):
+        with (
+            patch.object(settings, "OLLAMA_BASE_URL", "http://example.com:11434"),
+            patch.object(settings, "OLLAMA_ALLOW_DOCKER_HOST", False),
+        ):
+            with self.assertRaises(LLMServiceError):
+                LLMService()._endpoint()
+
+    def test_docker_worker_host_requires_explicit_opt_in(self):
+        with (
+            patch.object(settings, "OLLAMA_BASE_URL", "http://host.docker.internal:11434"),
+            patch.object(settings, "OLLAMA_ALLOW_DOCKER_HOST", False),
+        ):
+            with self.assertRaises(LLMServiceError):
+                LLMService()._endpoint()
+
+    def test_docker_worker_host_is_allowed_only_with_opt_in(self):
+        with (
+            patch.object(settings, "OLLAMA_BASE_URL", "http://host.docker.internal:11434"),
+            patch.object(settings, "OLLAMA_ALLOW_DOCKER_HOST", True),
+        ):
+            self.assertEqual(
+                LLMService()._endpoint(),
+                "http://host.docker.internal:11434/api/generate",
+            )
+
+    def test_docker_worker_host_rejects_nonstandard_port(self):
+        with (
+            patch.object(settings, "OLLAMA_BASE_URL", "http://host.docker.internal:11435"),
+            patch.object(settings, "OLLAMA_ALLOW_DOCKER_HOST", True),
+        ):
             with self.assertRaises(LLMServiceError):
                 LLMService()._endpoint()
 
