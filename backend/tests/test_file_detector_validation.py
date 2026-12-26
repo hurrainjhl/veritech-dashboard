@@ -111,7 +111,7 @@ class FileDetectorValidationTests(unittest.TestCase):
     def test_upload_detection_does_not_depend_on_api_host_native_libraries(self):
         with patch.object(FileDetector, "_missing_e01_dependencies", return_value=["pyewf", "pytsk3"]):
             result = self.detector.detect_from_bytes(
-                b"EVF\\x09\\x0d\\x0a\\xff\\x00" + b"\\x00" * 64,
+                b"EVF\x09\x0d\x0a\xff\x00" + b"\x00" * 64,
                 "disk.E01",
             )
         self.assertEqual(result["validation_status"], "identified")
