@@ -80,3 +80,12 @@ The current evidence rows must not be re-uploaded to test this fix. The worker s
 
 
 - `185b68e`, `6f03e75`, `ba85f2c` — The worker overlay now lives beside the existing user-modified `backend/docker-compose.yml`. It joins that Compose project's default network and intentionally has no dependency startup entries, so it does not recreate the existing PostgreSQL, Redis or Neo4j containers. The root Compose file remains untouched.
+
+
+### 26-Dec-2026 local verification update
+
+- The focused detector suite passed all 19 tests. The worker guard suite had 4 passing tests and one Windows-only path assertion failure caused by comparing equivalent long/8.3 short path spellings; the test now uses `Path.samefile()` to compare the actual file identity.
+- The full backend suite ran 107 tests: 106 passed and the same path-alias assertion failed. This is a test portability issue, not evidence of a worker path-resolution failure; rerun both suites after pulling the correction.
+- The optional Linux worker image build failed before container creation because `Dockerfile.worker` used Python 3.11 while `requirements.txt` pins scikit-learn 1.10, whose available releases require Python >=3.12. The worker base image is being moved to Python 3.12; rebuild and native-binding checks remain pending.
+- The Windows `python-magic/libmagic` warning is non-fatal for the test suite; signature and bounded-text heuristics were used.
+- Docker reported no `veritech-forensic-worker` container because the image build failed. Do not retry the `docker exec` dependency check until the build and service startup succeed.
