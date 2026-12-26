@@ -43,3 +43,8 @@ Agent redesign, graph correlation, model training and final report redesign belo
 - The associated agent statuses/audit events were timestamped 09:45 UTC, before the new worker started at 10:35 UTC. At that earlier run, Entity Extraction and Timeline Reconstruction failed because the worker rejected its Ollama host URL; other applicable agents completed and non-applicable agents were skipped. Therefore this output does not yet verify the rebuilt worker's Docker-host opt-in.
 - The runtime case must be re-analyzed after verifying the worker's effective Ollama environment and connectivity. Do not interpret the historical 09:45 UTC agent statuses as the result of the rebuilt worker.
 - Non-fatal local test warning: python-magic/libmagic unavailable in the Windows venv; signature and text heuristics were used.
+
+
+### Case-wide reprocessing control — 26-Dec-2026
+
+Manual re-analysis now queues every explicitly selected eligible evidence record rather than silently processing only the first item. Eligibility requires an identified format, a parser category, and no active processing state. The Evidence Workspace now exposes an authenticated `Re-run analysis (N)` control for eligible records. Task state is committed before dispatch; partial queue failures are reported explicitly. Backend and frontend verification are pending.
