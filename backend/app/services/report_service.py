@@ -287,9 +287,11 @@ class ReportService:
         agent_findings = findings.get("agent_findings", [])
         if agent_findings:
             for item in agent_findings:
+                source_file = item.get("source_file")
+                source_label = " · Source artifact: " + _safe_text(source_file) if source_file else ""
                 story.append(_paragraph(
                     _safe_text(item.get("agent")) + " · " +
-                    _safe_text(item.get("original_filename")) + " · " +
+                    _safe_text(item.get("original_filename")) + source_label + " · " +
                     "Evidence ID: " + _safe_text(item.get("evidence_id")),
                     body,
                 ))
