@@ -120,3 +120,19 @@ Commits:
 - `50e791f` — document safe host reachability checks and Windows Firewall caution.
 
 This correction is committed but not yet pulled, rebuilt or tested in the user's local environment. Do not assume Ollama is reachable until the container-side check succeeds.
+
+
+### Ollama connectivity and worker rebuild — user-run, 26-Dec-2026
+
+- [x] Windows host check: TCP port 11434 reachable over IPv4 at 127.0.0.1. The IPv6 localhost probe failed, but the IPv4 probe succeeded and is the endpoint used for this test.
+- [x] `ollama list` confirms `llama3.1:8b` is installed.
+- [x] `python -m unittest tests.test_llm_service -v` — **24 tests passed, 0 failures, 6.523 seconds**.
+- [x] Optional worker image rebuilt successfully and `veritech-forensic-worker` started.
+- [x] Inside the worker, `llm_service.check_provider_sync()` returned `{'status': 'ready', 'provider': 'ollama', 'model': 'llama3.1:8b', 'error': None}`.
+- [x] Worker logs show connection to Redis, both task registrations, concurrency 1, and Celery ready.
+- [ ] Actual model generation from inside the worker has not yet been tested; provider readiness only verifies the Ollama tags/model-list endpoint.
+- [ ] Process a known evidence item after the worker is running and verify all applicable agent outputs, statuses and persisted findings.
+- [ ] Run a known E01 through the Linux worker and verify extracted filesystem artifacts and source provenance.
+- [ ] The worker log emits Celery's superuser/root warning. This is not a startup failure, but the container should be changed to a non-root runtime user after validating shared-volume ownership and write access.
+
+The Compose warning about the obsolete `version` key is non-fatal and comes from the user's existing `backend/docker-compose.yml`; that local file has not been modified.
