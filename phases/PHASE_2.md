@@ -30,3 +30,5 @@ Turn validated evidence into structured, durable, source-linked artifacts throug
 ## Exclusions
 
 Agent redesign, graph correlation, model training and final report redesign belong to later phases.
+
+- `633a8be` and `31e6213` — manual case re-analysis now dispatches the same ZIP/E01-aware `process_evidence` task as normal uploads. It persists the `analyzing` state before dispatch and only writes the new task ID afterward, preventing a fast worker completion from being overwritten by a stale API status update. Queue failures now mark the evidence failed and return an explicit 503. Regression tests cover dispatch selection and commit ordering.
