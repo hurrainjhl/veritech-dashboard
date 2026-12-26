@@ -107,3 +107,6 @@ Additional pipeline correction: manual re-analysis now uses the same canonical w
 
 
 Docker-to-Ollama connectivity is now verified from inside the forensic worker (HTTP 200; configured model visible; explicit host URL validation passes). Existing agent statuses predate the rebuilt worker, so live re-analysis is still required. Run overlay Compose commands from the backend directory.
+
+
+Case-wide re-analysis control added: the Evidence Workspace can now queue every eligible identified evidence item in a case; the previous manual endpoint only processed the first record. New regression coverage and local frontend/backend verification are pending. See PHASE_2.md and PHASE_3.md.
