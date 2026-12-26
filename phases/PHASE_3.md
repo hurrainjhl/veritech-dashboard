@@ -194,6 +194,6 @@ Verification pending: run the new backend test, complete backend suite, frontend
 - Timeline events from every parsed member are now written into `agent_analysis.timeline.findings.timeline_events`, which is the persisted structure consumed by the case Timeline API. Location and financial aggregate analyses are attached to their respective agent findings.
 - `58fd1b3` — Added focused regression tests for later-file timeline events, communication indicators, financial/location/steganography/vault aggregation, per-file encrypted-file results and applicable-result selection.
 - `b9a3254`, `2aaf562` — Case report generation now includes each per-file agent result and the deterministic case-upload financial/geospatial analyses.
-- `8aed719` — PDF agent-finding entries now identify the archive member/source artifact as well as the uploaded evidence record.
+- `8aed719` — PDF agent-finding entries now identify the archive member/source artifact as well as the uploaded evidence record. `1136a2e` — Long structured findings are bounded in the PDF while the complete per-file findings remain available in the JSON report.
 
 **Verification pending:** Run `python -m unittest tests.test_agent_result_aggregation tests.test_processing_pipeline_regressions -v`, then the full backend suite. Verify a multi-member archive where the first member has no timeline timestamp and a later member does; confirm the Timeline API returns the later event and the generated report preserves its source filename. No test execution is claimed by this GitHub editing session.
