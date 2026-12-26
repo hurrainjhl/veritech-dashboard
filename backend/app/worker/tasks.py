@@ -1320,31 +1320,4 @@ def _extract_ips_basic(text: str) -> List[str]:
     return valid_ips
 
 
-def _update_agent_status_sync(db, case_id: str, agent_name: str, status: str, details: str = None):
-    """Update a case-scoped agent state without creating orphan foreign keys."""
-    try:
-        if db.query(Case.id).filter(Case.id == case_id).first() is None:
-            logger.warning("Skipping agent status update for missing case %s (%s)", case_id, agent_name)
-            return False
-        record = (
-            db.query(AgentStatus)
-            .filter(AgentStatus.case_id == case_id, AgentStatus.agent_name == agent_name)
-            .first()
-        )
-        if record:
-            record.status = status
-            record.details = details
-            record.updated_at = datetime.now(timezone.utc)
-        else:
-            db.add(AgentStatus(
-                case_id=case_id,
-                agent_name=agent_name,
-                status=status,
-                details=details,
-            ))
-        db.commit()
-        return True
-    except Exception:
-        db.rollback()
-        logger.exception("Could not update agent status %s for case %s", agent_name, case_id)
-        return False
+
