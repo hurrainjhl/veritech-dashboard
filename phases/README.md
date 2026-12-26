@@ -9,7 +9,7 @@ This directory is the project execution plan. Each phase has its own Markdown sp
 | 0 | Existing Project Audit | Establish the verified baseline, architecture, gaps and safe implementation order. | Complete — audit only |
 | 1 | Universal Evidence Upload and Identification | Make backend ingestion authoritative; validate evidence identity, integrity and lifecycle. | In progress |
 | 2 | Universal Parsing and Artifact Normalization | Build safe, versioned parser adapters and durable artifact/record provenance. | Planned |
-| 3 | Eight-Agent Forensic Orchestration | Improve evidence-aware routing, execution, aggregation and finding provenance while preserving all eight agents. | Planned |
+| 3 | Eight-Agent Forensic Orchestration | Improve evidence-aware routing, execution, aggregation and finding provenance while preserving all eight agents. | In progress — stale-task guards, case-safe status updates, Celery result isolation and Linux E01 worker committed; verification pending |
 | 4 | Knowledge Graph and Cross-Evidence Correlation | Establish a provenance-aware graph and reliable cross-evidence/cross-case correlation. | Planned |
 | 5 | Analyst Feedback and Controlled Model Evaluation | Turn review feedback into auditable, versioned evaluation data and controlled model improvements. | Planned |
 | 6 | Forensic Reporting and Case Documentation | Produce reproducible reports tied to evidence, hashes, source references, tools and limitations. | In progress — backend report snapshots, PDF/JSON manifests and audit versioning committed; verification pending |
@@ -80,3 +80,8 @@ The first FYP-II technical reporting foundation is committed: authenticated case
 
 
 Report generation was tightened to require matching case/evidence references and source SHA-256 for parser artifacts, and the UI now warns on evidence-validation and scope limitations. Local test/build verification remains pending. See [PHASE_6.md](PHASE_6.md).
+
+
+## Latest Phase 3 work
+
+The worker now validates queued tasks against persisted evidence/case rows, uses the evidence row's stored path and hash, avoids orphan agent-status writes, reports unrun agents as skipped, and relies on Celery's standard exception serialization. An optional Linux Docker worker provides native EWF/Sleuth Kit dependencies while sharing the existing evidence storage. Local tests, image build and E01 processing remain unverified. See [PHASE_3.md](PHASE_3.md) and [backend/FORENSIC_WORKER.md](../backend/FORENSIC_WORKER.md).
