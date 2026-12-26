@@ -68,3 +68,17 @@ docker compose -f docker-compose.yml -f docker-compose.worker.yml stop forensic-
 ```
 
 Do not use `docker compose down -v`, remove containers, or delete volumes as part of routine worker maintenance. Evidence files and case records must be preserved.
+
+
+## Optional Ollama access from the Docker worker
+
+The worker overlay uses `http://host.docker.internal:11434` because `localhost` inside the container refers to the container itself. This is allowed only by the worker overlay's explicit `OLLAMA_ALLOW_DOCKER_HOST=true` setting, and only for the exact Docker Desktop host alias on port 11434. The default application setting remains disabled, and arbitrary non-loopback hosts remain rejected.
+
+The Ollama service on Windows must be reachable from Docker Desktop for model inference to work. Before changing its bind address, verify it is already listening with:
+
+```powershell
+Test-NetConnection -ComputerName localhost -Port 11434
+ollama list
+```
+
+If Ollama is not reachable from the container after the worker update, configure host access deliberately and restrict inbound access with Windows Firewall to the Docker/WSL virtual network. Do not expose the Ollama port to the public internet or an untrusted LAN. Parser and deterministic agent work remain available when Ollama is unavailable.
