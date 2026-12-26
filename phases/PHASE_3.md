@@ -162,3 +162,12 @@ The earlier forensic-system-prompt smoke test returned a safety refusal; the neu
 - Worker image rebuilt and Celery became ready on Redis with the canonical processing task registered.
 - Existing `zip-01` query shows three individual JSON evidence uploads parsed successfully. Entity Extraction and Timeline Reconstruction failed on the earlier 09:45 UTC run due to the Ollama host URL guard. Since the worker container was rebuilt at 10:35 UTC, those earlier statuses predate the rebuilt worker and must be re-tested after verifying effective container configuration and Ollama reachability.
 - Phase 3 is not complete: successful live execution and persisted findings remain to be verified.
+
+
+### Docker-to-Ollama connectivity verified — 26-Dec-2026
+
+- User confirmed the rebuilt worker has `OLLAMA_BASE_URL=http://host.docker.internal:11434`, `OLLAMA_ALLOW_DOCKER_HOST=True`, and model `llama3.1:8b`.
+- From inside the worker, `/api/tags` returned HTTP 200 and listed `llama3.1:8b`.
+- `llm_service._base_url()` accepted the explicitly opted-in Docker host URL.
+- The displayed agent statuses remain from the earlier 09:45 UTC execution and predate the 10:35 UTC worker rebuild. A new manual analysis run is still required to verify entity/timeline agent execution with the rebuilt worker.
+- Compose overlay commands must be run from `E:\\veritech-dashboard\\backend`, where `docker-compose.worker.yml` resides.
