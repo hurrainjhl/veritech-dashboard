@@ -5,6 +5,9 @@ services:
       dockerfile: Dockerfile.worker
     container_name: veritech-forensic-worker
     restart: unless-stopped
+    env_file:
+      - path: ./backend/.env
+        required: false
     environment:
       DATABASE_URL: postgresql+asyncpg://veritech:veritech_secret@postgres:5432/veritech_db
       CELERY_BROKER_URL: redis://redis:6379/0
