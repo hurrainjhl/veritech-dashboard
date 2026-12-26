@@ -52,11 +52,60 @@ sync_engine = create_engine(sync_db_url, pool_pre_ping=True)
 SyncSessionLocal = sessionmaker(bind=sync_engine, expire_on_commit=False)
 
 
+def _get_task_evidence(db, case_id: str, evidence_id: str):
+    """Resolve a queued task against authoritative case/evidence rows.
+
+    Redis can retain messages from an older database or storage location. Never
+    trust the task payload alone to mutate a case or process an arbitrary path.
+    """
+    evidence = db.query(EvidenceFile).filter(EvidenceFile.id == evidence_id).first()
+    if evidence is None:
+        return None, "Queued task has no matching persisted evidence record; stale task ignored."
+    if str(evidence.case_id) != str(case_id):
+        return None, "Queued task case ID does not match the persisted evidence record; task ignored."
+    case_exists = db.query(Case.id).filter(Case.id == case_id).first()
+    if case_exists is None:
+        return None, "Queued task references a case that no longer exists; task ignored."
+    return evidence, None
+
+
+def _resolve_evidence_path(evidence: EvidenceFile) -> str:
+    """Resolve only the path recorded for this evidence, with a case-scoped fallback."""
+    backend_root = Path(__file__).resolve().parents[2]
+    candidates = []
+    stored_path = str(evidence.file_path or "").strip()
+    if stored_path:
+        raw_path = Path(stored_path)
+        candidates.append(raw_path if raw_path.is_absolute() else backend_root / raw_path)
+
+    storage_root = Path(settings.EVIDENCE_STORAGE_DIR)
+    if not storage_root.is_absolute():
+        storage_root = backend_root / storage_root
+    stored_name = Path(str(evidence.filename or "")).name
+    if stored_name:
+        candidates.append(storage_root / str(evidence.case_id) / stored_name)
+
+    checked = set()
+    for candidate in candidates:
+        normalized = candidate.resolve(strict=False)
+        if str(normalized) in checked:
+            continue
+        checked.add(str(normalized))
+        if normalized.is_file():
+            return str(normalized)
+
+    raise FileNotFoundError(
+        "Persisted evidence file is missing. Checked the database file_path and "
+        f"case-scoped storage location for evidence {evidence.id}."
+    )
 
 
 def _record_evidence_audit_event(db, case_id: str, evidence_id: str, action: str, details: Dict[str, Any] = None):
-    """Append a best-effort, case-scoped custody/processing event."""
+    """Append an audit event only while its parent case still exists."""
     try:
+        if db.query(Case.id).filter(Case.id == case_id).first() is None:
+            logger.warning("Skipping audit event %s for missing case %s", action, case_id)
+            return
         db.add(AuditLog(
             case_id=case_id,
             user_id=None,
@@ -128,16 +177,20 @@ def run_evidence_analysis(
         # ----------------------------------------------------------------------
         # STEP 1: Ingest & Chain of Custody Verification
         # ----------------------------------------------------------------------
+        evidence, stale_reason = _get_task_evidence(db, case_id, evidence_id)
+        if evidence is None:
+            logger.warning("Ignoring stale evidence task %s: %s", task_id, stale_reason)
+            return {"status": "ignored", "case_id": case_id, "evidence_id": evidence_id, "message": stale_reason}
+        file_path = _resolve_evidence_path(evidence)
+        sha256_hash = evidence.sha256_hash
+
         self.update_state(
             state="PROGRESS",
             meta={"progress": 15, "step": "Verifying SHA-256 chain of custody and ingesting file"},
         )
         _update_agent_status_sync(db, case_id, "Entity Extraction", "running", "Ingesting file")
 
-        if not os.path.exists(file_path):
-            raise FileNotFoundError(f"Evidence file not found on disk: {file_path}")
-
-        # Verify hash matches original upload record
+        # Verify hash matches the authoritative upload record
         if not file_service.verify_file_integrity(file_path, sha256_hash):
             raise ValueError("Chain of custody breach: computed SHA-256 does not match original record!")
 
@@ -293,18 +346,18 @@ def run_evidence_analysis(
         except Exception:
             pass
 
-        self.update_state(
-            state="FAILURE",
-            meta={"progress": 100, "step": "Analysis failed", "error": str(exc)},
-        )
-        raise exc
+        # Let Celery serialize the original exception into its standard result envelope.
+        raise
     finally:
         db.close()
 
 
 def _update_agent_status_sync(db, case_id: str, agent_name: str, status: str, details: str = None):
-    """Helper to update agent status synchronously in Postgres."""
+    """Update a case-scoped agent state without creating orphan foreign keys."""
     try:
+        if db.query(Case.id).filter(Case.id == case_id).first() is None:
+            logger.warning("Skipping agent status update for missing case %s (%s)", case_id, agent_name)
+            return False
         record = (
             db.query(AgentStatus)
             .filter(AgentStatus.case_id == case_id, AgentStatus.agent_name == agent_name)
@@ -315,16 +368,18 @@ def _update_agent_status_sync(db, case_id: str, agent_name: str, status: str, de
             record.details = details
             record.updated_at = datetime.now(timezone.utc)
         else:
-            record = AgentStatus(
+            db.add(AgentStatus(
                 case_id=case_id,
                 agent_name=agent_name,
                 status=status,
                 details=details,
-            )
-            db.add(record)
+            ))
         db.commit()
-    except Exception as e:
-        print(f"[AgentStatus] Error updating {agent_name}: {e}")
+        return True
+    except Exception:
+        db.rollback()
+        logger.exception("Could not update agent status %s for case %s", agent_name, case_id)
+        return False
 
 
 @celery_app.task(bind=True, name="app.worker.tasks.process_evidence")
@@ -354,14 +409,18 @@ def process_evidence(
         # ----------------------------------------------------------------------
         # STEP 1: Verify file integrity and existence
         # ----------------------------------------------------------------------
+        evidence, stale_reason = _get_task_evidence(db, case_id, evidence_id)
+        if evidence is None:
+            logger.warning("Ignoring stale evidence task %s: %s", task_id, stale_reason)
+            return {"status": "ignored", "case_id": case_id, "evidence_id": evidence_id, "message": stale_reason}
+        file_path = _resolve_evidence_path(evidence)
+        sha256_hash = evidence.sha256_hash
+
         self.update_state(
             state="PROGRESS",
             meta={"progress": 10, "step": "Verifying file integrity"},
         )
-        
-        if not os.path.exists(file_path):
-            raise FileNotFoundError(f"Evidence file not found: {file_path}")
-        
+
         # Verify SHA-256 chain of custody
         if not file_service.verify_file_integrity(file_path, sha256_hash):
             raise ValueError("Chain of custody breach: SHA-256 mismatch!")
@@ -1153,11 +1212,8 @@ def process_evidence(
         except Exception:
             pass
         
-        self.update_state(
-            state="FAILURE",
-            meta={"progress": 100, "step": "Parsing failed", "error": str(exc)},
-        )
-        raise exc
+        # Let Celery serialize the original exception into its standard result envelope.
+        raise
         
     finally:
         # Clean up temporary extraction directory safely (even if files were marked read-only)
@@ -1265,8 +1321,11 @@ def _extract_ips_basic(text: str) -> List[str]:
 
 
 def _update_agent_status_sync(db, case_id: str, agent_name: str, status: str, details: str = None):
-    """Helper to update agent status synchronously in Postgres."""
+    """Update a case-scoped agent state without creating orphan foreign keys."""
     try:
+        if db.query(Case.id).filter(Case.id == case_id).first() is None:
+            logger.warning("Skipping agent status update for missing case %s (%s)", case_id, agent_name)
+            return False
         record = (
             db.query(AgentStatus)
             .filter(AgentStatus.case_id == case_id, AgentStatus.agent_name == agent_name)
@@ -1277,13 +1336,15 @@ def _update_agent_status_sync(db, case_id: str, agent_name: str, status: str, de
             record.details = details
             record.updated_at = datetime.now(timezone.utc)
         else:
-            record = AgentStatus(
+            db.add(AgentStatus(
                 case_id=case_id,
                 agent_name=agent_name,
                 status=status,
                 details=details,
-            )
-            db.add(record)
+            ))
         db.commit()
-    except Exception as e:
-        print(f"[AgentStatus] Error updating {agent_name}: {e}")
+        return True
+    except Exception:
+        db.rollback()
+        logger.exception("Could not update agent status %s for case %s", agent_name, case_id)
+        return False
