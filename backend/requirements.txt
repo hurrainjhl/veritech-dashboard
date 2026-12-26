@@ -45,7 +45,7 @@ aiofiles>=23.2.1
 
 # Evidence Parsers
 python-magic>=0.4.27
-python-magic-bin>=0.4.14  # For Windows
+python-magic-bin>=0.4.14; platform_system == "Windows"  # Windows libmagic bundle
 Pillow>=10.2.0
 exifread>=3.0.0
 extract-msg>=0.48.0  # For .msg email files
