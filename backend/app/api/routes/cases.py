@@ -1244,42 +1244,66 @@ async def trigger_case_analysis(
     if not evidence_list:
         raise HTTPException(status_code=400, detail="No evidence files found to analyze in this case")
 
-    # Use the same canonical ZIP/E01-aware processing task as automatic uploads.
-    # Persist the analyzing state BEFORE dispatch so a fast worker cannot finish and
-    # then have this API request overwrite its terminal status with a stale ORM value.
-    target = evidence_list[0]
-    target.analysis_status = "analyzing"
-    target.task_id = None
+    # Reprocess every explicitly selected evidence item. If no IDs are supplied,
+    # preserve the documented case-level behavior and select all eligible evidence.
+    # The queue is configured with one worker process, so tasks execute serially.
+    eligible = [
+        item for item in evidence_list
+        if item.validation_status == "identified"
+        and item.file_category
+        and item.analysis_status != "analyzing"
+    ]
+    if not eligible:
+        raise HTTPException(
+            status_code=400,
+            detail="No eligible identified evidence files are available to reprocess.",
+        )
+
+    # Commit lifecycle state before dispatch. Only task_id is written after queueing,
+    # so a fast worker's terminal analysis_status cannot be overwritten by this API.
+    for item in eligible:
+        item.analysis_status = "analyzing"
+        item.task_id = None
     await db.commit()
 
-    try:
-        task = process_evidence.delay(
-            case_id=case_id,
-            evidence_id=target.id,
-            file_path=target.file_path,
-            sha256_hash=target.sha256_hash,
-            file_category=target.file_category,
-            is_supported=True,
-        )
-    except Exception as exc:
-        target.analysis_status = "failed"
-        await db.commit()
-        logger.exception(
-            "Could not queue manual evidence processing for case %s, evidence %s",
-            case_id,
-            target.id,
-        )
+    queued = []
+    failures = []
+    for item in eligible:
+        try:
+            task = process_evidence.delay(
+                case_id=case_id,
+                evidence_id=item.id,
+                file_path=item.file_path,
+                sha256_hash=item.sha256_hash,
+                file_category=item.file_category,
+                is_supported=True,
+            )
+            item.task_id = task.id
+            queued.append((item, task.id))
+        except Exception as exc:
+            item.analysis_status = "failed"
+            failures.append(item.original_filename)
+            logger.exception(
+                "Could not queue manual evidence processing for case %s, evidence %s",
+                case_id,
+                item.id,
+            )
+    await db.commit()
+
+    if not queued:
         raise HTTPException(
             status_code=503,
-            detail="Evidence is stored, but its processing task could not be queued.",
-        ) from exc
+            detail="Evidence is stored, but no processing tasks could be queued.",
+        )
 
-    target.task_id = task.id
-    await db.commit()
-
+    first_item, first_task_id = queued[0]
     return AnalyzeResponse(
         case_id=case_id,
-        task_id=task.id,
-        status="QUEUED",
-        message=f"Evidence processing dispatched for '{target.original_filename}'.",
+        task_id=first_task_id,
+        status="QUEUED" if not failures else "PARTIAL",
+        message=(
+            f"Queued {len(queued)} of {len(eligible)} eligible evidence file(s). "
+            f"First: '{first_item.original_filename}'."
+            + (f" Queue failures: {', '.join(failures)}." if failures else "")
+        ),
     )
