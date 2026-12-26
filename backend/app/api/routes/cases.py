@@ -1251,7 +1251,7 @@ async def trigger_case_analysis(
         item for item in evidence_list
         if item.validation_status == "identified"
         and item.file_category
-        and item.analysis_status != "analyzing"
+        and item.analysis_status not in {"analyzing", "processing", "queued"}
     ]
     if not eligible:
         raise HTTPException(
