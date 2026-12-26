@@ -12,6 +12,9 @@ celery_app.conf.update(
     task_serializer="json",
     accept_content=["json"],
     result_serializer="json",
+    # Isolate new task results from malformed FAILURE metadata written by older
+    # worker versions while retaining the existing Redis broker/queue.
+    result_backend_transport_options={"global_keyprefix": "veritech_v2_"},
     timezone="UTC",
     enable_utc=True,
     task_track_started=True,
