@@ -13,7 +13,7 @@ The Windows FastAPI process may continue to run from the project's backend virtu
 
 ## Start the worker
 
-1. Start Docker Desktop and make sure the existing `veritech-postgres`, `veritech-redis` and `veritech-neo4j` containers are healthy.
+1. Start Docker Desktop and make sure the existing `veritech-postgres`, `veritech-redis` and `veritech-neo4j` containers are healthy. The worker overlay deliberately has no `depends_on` entries, so starting it will not start or recreate those existing database containers.
 2. Stop any Windows Celery worker with Ctrl+C. Do not run two workers against the same queue during this recovery.
 3. From the repository root, build and start only the optional worker:
 
