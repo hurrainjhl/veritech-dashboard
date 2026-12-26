@@ -104,3 +104,6 @@ Additional pipeline correction: manual re-analysis now uses the same canonical w
 
 
 26-Dec-2026 verification: the user reports 117/117 backend tests passing, and the forensic-worker image rebuilt successfully. Existing case results show three separate JSON evidence uploads parsed, but two agent failures were recorded before the rebuild due to Ollama host restriction. Live re-analysis against the rebuilt worker remains pending. See PHASE_2.md and PHASE_3.md.
+
+
+Docker-to-Ollama connectivity is now verified from inside the forensic worker (HTTP 200; configured model visible; explicit host URL validation passes). Existing agent statuses predate the rebuilt worker, so live re-analysis is still required. Run overlay Compose commands from the backend directory.
