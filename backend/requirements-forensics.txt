@@ -1,0 +1,4 @@
+# Native EWF and filesystem bindings for the Linux forensic worker.
+# The Dockerfile installs the matching system development libraries first.
+libewf-python>=20240506
+pytsk3
