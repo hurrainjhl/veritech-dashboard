@@ -863,15 +863,35 @@ async def generate_case_report(
                 analysis = parsed_record.get("agent_analysis") or {}
                 if isinstance(analysis, dict):
                     for agent_key, agent_output in analysis.items():
-                        if isinstance(agent_output, dict):
+                        if not isinstance(agent_output, dict):
+                            continue
+                        per_file_results = agent_output.get("per_file_results")
+                        if isinstance(per_file_results, list) and per_file_results:
+                            for file_result in per_file_results:
+                                if not isinstance(file_result, dict):
+                                    continue
+                                agent_findings.append({
+                                    "evidence_id": evidence.id,
+                                    "original_filename": evidence.original_filename,
+                                    "source_sha256": evidence.sha256_hash,
+                                    "agent": agent_key,
+                                    "source_file": file_result.get("source_file"),
+                                    "status": "completed" if file_result.get("success") else "failed",
+                                    "summary": file_result.get("summary") or file_result.get("error"),
+                                    "findings": file_result.get("findings") or {},
+                                    "error": file_result.get("error"),
+                                })
+                        else:
                             agent_findings.append({
                                 "evidence_id": evidence.id,
                                 "original_filename": evidence.original_filename,
                                 "source_sha256": evidence.sha256_hash,
                                 "agent": agent_key,
-                                "status": agent_output.get("status"),
-                                "summary": agent_output.get("summary") or agent_output.get("message"),
+                                "source_file": None,
+                                "status": "completed" if agent_output.get("success") else "failed",
+                                "summary": agent_output.get("summary") or agent_output.get("message") or agent_output.get("error"),
                                 "findings": agent_output.get("findings") or {},
+                                "error": agent_output.get("error"),
                             })
                     entity_result = analysis.get("entity")
                     entity_findings = (
