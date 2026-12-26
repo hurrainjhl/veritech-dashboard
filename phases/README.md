@@ -98,3 +98,6 @@ Latest Phase 3 verification: 24 LLM service tests pass; the Linux worker image r
 
 
 Latest Phase 3 check: the user verified actual Ollama generation from inside the Linux worker (neutral arithmetic prompt returned 4), and Compose shows the worker plus PostgreSQL, Redis and Neo4j running. The Celery root-user warning remains a hardening item; substantive evidence/agent results and E01 extraction are still unverified. See [PHASE_3.md](PHASE_3.md).
+
+
+Additional pipeline correction: manual re-analysis now uses the same canonical worker task as uploads and persists lifecycle state before queueing to avoid stale-status races. New tests cover malformed JSON, nested timeline timestamps, empty/partial archive parsing and manual task dispatch. See [PHASE_2.md](PHASE_2.md) and [PHASE_3.md](PHASE_3.md).
