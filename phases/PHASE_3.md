@@ -89,3 +89,12 @@ The current evidence rows must not be re-uploaded to test this fix. The worker s
 - The optional Linux worker image build failed before container creation because `Dockerfile.worker` used Python 3.11 while `requirements.txt` pins scikit-learn 1.10, whose available releases require Python >=3.12. The worker base image is being moved to Python 3.12; rebuild and native-binding checks remain pending.
 - The Windows `python-magic/libmagic` warning is non-fatal for the test suite; signature and bounded-text heuristics were used.
 - Docker reported no `veritech-forensic-worker` container because the image build failed. Do not retry the `docker exec` dependency check until the build and service startup succeed.
+
+
+### Focused regression verification — user-run on Windows
+
+- [x] `python -m unittest tests.test_file_detector_validation tests.test_worker_task_guards -v` — **25 tests passed, 0 failures, 0.256 seconds** (user-provided PowerShell output).
+- The Windows path alias test now passes with `Path.samefile()`.
+- The `python-magic/libmagic unavailable` warning remains non-fatal; signature and bounded-text detection fallback is active.
+- [ ] Full backend test suite remains to be rerun.
+- [ ] Linux worker image build, native EWF imports and processing of existing queued evidence remain unverified.
