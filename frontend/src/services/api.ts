@@ -264,6 +264,16 @@ export const api = {
   getEvidence: (caseId: string) =>
     apiJson<ApiEvidenceRecord[]>(`/api/cases/${encodeURIComponent(caseId)}/evidence`),
 
+  analyzeCaseEvidence: (caseId: string, evidenceIds: string[]) =>
+    apiJson<{ case_id: string; task_id: string; status: string; message: string }>(
+      `/api/cases/${encodeURIComponent(caseId)}/analyze`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ evidence_ids: evidenceIds }),
+      },
+    ),
+
   getAuditHistory: (caseId: string) =>
     apiJson<ApiAuditHistoryResponse>(`/api/cases/${encodeURIComponent(caseId)}/audit`),
 
