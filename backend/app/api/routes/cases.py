@@ -1244,23 +1244,42 @@ async def trigger_case_analysis(
     if not evidence_list:
         raise HTTPException(status_code=400, detail="No evidence files found to analyze in this case")
 
-    # Dispatch analysis for target evidence
+    # Use the same canonical ZIP/E01-aware processing task as automatic uploads.
+    # Persist the analyzing state BEFORE dispatch so a fast worker cannot finish and
+    # then have this API request overwrite its terminal status with a stale ORM value.
     target = evidence_list[0]
-    task = run_evidence_analysis.delay(
-        case_id=case_id,
-        evidence_id=target.id,
-        file_path=target.file_path,
-        sha256_hash=target.sha256_hash,
-        custom_instruction=request.custom_instruction if request else None,
-    )
+    target.analysis_status = "analyzing"
+    target.task_id = None
+    await db.commit()
+
+    try:
+        task = process_evidence.delay(
+            case_id=case_id,
+            evidence_id=target.id,
+            file_path=target.file_path,
+            sha256_hash=target.sha256_hash,
+            file_category=target.file_category,
+            is_supported=True,
+        )
+    except Exception as exc:
+        target.analysis_status = "failed"
+        await db.commit()
+        logger.exception(
+            "Could not queue manual evidence processing for case %s, evidence %s",
+            case_id,
+            target.id,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Evidence is stored, but its processing task could not be queued.",
+        ) from exc
 
     target.task_id = task.id
-    target.analysis_status = "analyzing"
     await db.commit()
 
     return AnalyzeResponse(
         case_id=case_id,
         task_id=task.id,
         status="QUEUED",
-        message=f"Analysis pipeline dispatched for evidence '{target.original_filename}'.",
+        message=f"Evidence processing dispatched for '{target.original_filename}'.",
     )
