@@ -63,6 +63,24 @@ sync_engine = create_engine(sync_db_url, pool_pre_ping=True)
 SyncSessionLocal = sessionmaker(bind=sync_engine, expire_on_commit=False)
 
 
+def _require_parsed_evidence(
+    parsed_files: List[Dict[str, Any]],
+    parse_failures: List[Dict[str, Any]],
+    examined_count: int,
+) -> None:
+    """Prevent an empty/fully failed archive from being reported as analyzed."""
+    if parsed_files:
+        return
+    failure_summary = "; ".join(
+        f"{item.get('source_file', 'unknown')}: {item.get('error', 'parse failed')}"
+        for item in parse_failures[:10]
+    ) or "The archive contained no supported files."
+    raise ValueError(
+        f"No evidence files could be parsed from this upload "
+        f"({examined_count} file(s) examined). {failure_summary}"
+    )
+
+
 def _get_task_evidence(db, case_id: str, evidence_id: str):
     """Resolve a queued task against authoritative case/evidence rows.
 
@@ -691,15 +709,11 @@ def process_evidence(
                     parse_failures[-1]["error"],
                 )
 
-        if not all_parsed_data:
-            failure_summary = "; ".join(
-                f"{item['source_file']}: {item['error']}"
-                for item in parse_failures[:10]
-            ) or "The archive contained no supported files."
-            raise ValueError(
-                f"No evidence files could be parsed from this upload "
-                f"({len(files_to_process)} file(s) examined). {failure_summary}"
-            )
+        _require_parsed_evidence(
+            all_parsed_data,
+            parse_failures,
+            len(files_to_process),
+        )
 
         if parse_failures:
             logger.warning(
