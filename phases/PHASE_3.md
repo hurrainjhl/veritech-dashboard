@@ -49,7 +49,7 @@ The following bounded changes are committed on the active feature branch:
 - `3ef418f`, `f94620a` — Removed custom Celery `FAILURE` state metadata that omitted Celery's required exception envelope. Original exceptions are now re-raised for standard backend serialization.
 - `4a6a9fb` — New Celery result keys use the `veritech_v2_` Redis key prefix to isolate malformed task-result metadata left by older worker code. The existing Redis broker/queue is unchanged.
 - `42ec67d`, `8bc71d0`, `e1867ea` — E01 format identification is separated from worker runtime capability checks. The API can identify and queue an E01 even when it runs on Windows; the actual worker checks for both `pyewf` and `pytsk3` before extraction and returns an explicit unsupported reason if either is missing.
-- `118c0a6`, `385462d`, `dd99cc6`, `ddc7bed`, `ee4c259` — Added an optional Linux Docker worker image and Compose overlay. It installs libewf and Sleuth Kit system libraries plus the Python bindings, and shares `backend/storage` with the Windows API process. The existing root Compose file is not modified.
+- `118c0a6`, `385462d`, `dd99cc6`, `ddc7bed`, `ee4c259` — Added an optional Linux Docker worker image and backend Compose overlay. It installs libewf and Sleuth Kit system libraries plus the Python bindings, and shares `backend/storage` with the Windows API process. The existing root Compose file is not modified.
 - `9e34734`, `b3af87d`, `8c715a3`, `ee7dcf0` — Added E01 runtime capability and API/worker separation regression tests.
 - `61d9626`, `f96f1a6` — Added worker guard tests for stale messages, mismatched case IDs, missing cases, orphan agent status prevention and case-scoped storage path resolution.
 - `5725dc7` — Added [FORENSIC_WORKER.md](../backend/FORENSIC_WORKER.md) with safe start/stop and verification instructions.
@@ -77,3 +77,6 @@ The current evidence rows must not be re-uploaded to test this fix. The worker s
 - `5f21d9a` — The worker Compose overlay now optionally reads `backend/.env` for model and runtime settings while explicitly overriding container-local database, Redis, Neo4j and storage addresses.
 - `7b84923` — E01 upload identification now explains that native extraction dependencies are checked by the assigned worker, rather than implying the Windows API host itself performs extraction.
 - The non-fatal Windows `python-magic/libmagic` warning remains a fallback-only warning; the Linux worker image installs `libmagic1` and uses signature checks regardless.
+
+
+- `185b68e`, `6f03e75`, `ba85f2c` — The worker overlay now lives beside the existing user-modified `backend/docker-compose.yml`. It joins that Compose project's default network and intentionally has no dependency startup entries, so it does not recreate the existing PostgreSQL, Redis or Neo4j containers. The root Compose file remains untouched.
